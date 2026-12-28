@@ -1,0 +1,261 @@
+// App state: disk numbers, measurements, selection and the cleaning run.
+
+import AppKit
+import SwiftUI
+
+let gb: Int64 = 1_000_000_000
+let autoCleanBelow = 20 * gb
+let warnBelow = 15 * gb
+let swapWarnGB = 8.0
+let uptimeWarnDays = 5.0
+
+enum StepStatus {
+    case waiting, running
+    case finished(Outcome)
+}
+
+struct Step: Identifiable {
+    let item: Item
+    var status: StepStatus = .waiting
+    var freed: Int64 = 0
+    var id: String { item.id }
+}
+
+struct CleanRun {
+    var steps: [Step]
+    let startFree: Int64
+    let automatic: Bool
+    var finished = false
+
+    var progress: Double {
+        let done = steps.filter { if case .finished = $0.status { return true }; return false }.count
+        let running = steps.contains { if case .running = $0.status { return true }; return false }
+        return (Double(done) + (running ? 0.4 : 0)) / Double(max(steps.count, 1))
+    }
+
+    var currentIndex: Int {
+        steps.firstIndex { if case .running = $0.status { return true }; return false } ?? steps.count
+    }
+}
+
+@MainActor
+final class Model: ObservableObject {
+    @Published var free: Int64 = 0
+    @Published var total: Int64 = 0
+    @Published var swapGB = 0.0
+    @Published var uptimeDays = 0.0
+    @Published var sizes: [String: Measurement] = [:]
+    @Published var review: [ReviewSpot] = []
+    @Published var hasFullDiskAccess = fullDiskAccess
+    @Published var scanning = false
+    @Published var selected: Set<String> = []
+    @Published var showConfirm = false
+    @Published var run: CleanRun?
+    @Published var recent: [String] = []
+    private var lastScan = Date.distantPast
+    private var selectionSet = false
+    private var timer: Timer?
+    private var poller: Timer?
+
+    var defaults: UserDefaults { .standard }
+
+    init() {
+        defaults.register(defaults: ["autoClean": true])
+        recent = Array(((try? String(contentsOfFile: logFile, encoding: .utf8)) ?? "")
+            .split(separator: "\n").suffix(8).reversed().map(String.init))
+        refreshQuick()
+        scan()
+        timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        tick()
+    }
+
+    // MARK: Numbers
+
+    var used: Double { total > 0 ? Double(total - free) / Double(total) : 0 }
+    var lowSpace: Bool { total > 0 && free < warnBelow }
+    var healthColor: Color { free < warnBelow ? .red : free < 30 * gb ? .orange : .green }
+    var cleanable: Int64 { items.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
+    var selectedItems: [Item] { items.filter { selected.contains($0.id) && (sizes[$0.id]?.bytes ?? 0) > 0 } }
+    var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
+    var isCleaning: Bool { run.map { !$0.finished } ?? false }
+
+    var restartAdvice: String? {
+        if swapGB >= swapWarnGB { return String(format: "%.0f GB of memory is swapped to disk. Restart to get it back.", swapGB) }
+        if uptimeDays >= uptimeWarnDays { return String(format: "Running for %.0f days. A restart clears swap before it grows.", uptimeDays) }
+        return nil
+    }
+
+    func refreshQuick() {
+        let access = checkFullDiskAccess()
+        if access != fullDiskAccess {
+            fullDiskAccess = access
+            hasFullDiskAccess = access
+            scan()
+        }
+        let space = currentDiskSpace()
+        free = space.free
+        total = space.total
+        // "total = 41984.00M  used = 40911.25M  free = ..."
+        let swap = sh("sysctl -n vm.swapusage").out
+        if let r = swap.range(of: #"used = ([\d.]+)M"#, options: .regularExpression) {
+            swapGB = (Double(swap[r].dropFirst(7).dropLast()) ?? 0) / 1024
+        }
+        let boot = sh("sysctl -n kern.boottime").out // "{ sec = 1766912345, usec = 0 } ..."
+        if let r = boot.range(of: #"sec = (\d+)"#, options: .regularExpression),
+           let sec = Double(boot[r].dropFirst(6)) {
+            uptimeDays = (Date().timeIntervalSince1970 - sec) / 86400
+        }
+    }
+
+    /// Measures every item in the background.
+    func scan() {
+        guard !scanning else { return }
+        scanning = true
+        Task.detached {
+            var results: [String: Measurement] = [:]
+            for item in items { results[item.id] = item.measure() }
+            let spots = measureReviewSpots()
+            let measured = results
+            await MainActor.run {
+                withAnimation(.spring(duration: 0.8)) {
+                    self.sizes = measured
+                    self.review = spots
+                }
+                if !self.selectionSet {
+                    self.selected = Set(items.filter { $0.auto && (measured[$0.id]?.bytes ?? 0) > 0 }.map(\.id))
+                    self.selectionSet = true
+                }
+                self.scanning = false
+                self.lastScan = Date()
+            }
+        }
+    }
+
+    func scanIfStale() {
+        refreshQuick()
+        if Date().timeIntervalSince(lastScan) > 600 { scan() }
+    }
+
+    func toggle(_ id: String) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+    }
+
+    func selectSafe() {
+        selected = Set(items.filter { $0.safety != .manual && (sizes[$0.id]?.bytes ?? 0) > 0 }.map(\.id))
+    }
+
+    // MARK: Log
+
+    func log(_ line: String) {
+        let entry = "\(Date().formatted(date: .abbreviated, time: .shortened))  \(line)"
+        withAnimation { recent.insert(entry, at: 0) }
+        recent = Array(recent.prefix(8))
+        if !exists(logFile) { FileManager.default.createFile(atPath: logFile, contents: nil) }
+        if let handle = FileHandle(forWritingAtPath: logFile) {
+            handle.seekToEndOfFile()
+            handle.write(Data((entry + "\n").utf8))
+            try? handle.close()
+        }
+    }
+
+    // MARK: Cleaning
+
+    /// Cleans the given items one after another, updating `run` as it goes.
+    func clean(_ list: [Item], automatic: Bool) {
+        guard !isCleaning, !list.isEmpty else { return }
+        showConfirm = false
+        run = CleanRun(steps: list.map { Step(item: $0) }, startFree: currentDiskSpace().free, automatic: automatic)
+        if automatic { log("Auto-clean started: \(formatBytes(free)) free") }
+        // Watch free space grow while cleaning.
+        poller = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                withAnimation(.snappy) { self.free = currentDiskSpace().free }
+            }
+        }
+        Task.detached {
+            for (index, item) in list.enumerated() {
+                await MainActor.run { withAnimation(.spring) { self.run?.steps[index].status = .running } }
+                let before = currentDiskSpace().free
+                let outcome = item.clean(automatic)
+                let freed = max(currentDiskSpace().free - before, 0)
+                await MainActor.run {
+                    withAnimation(.spring(duration: 0.5, bounce: 0.4)) {
+                        self.run?.steps[index].status = .finished(outcome)
+                        self.run?.steps[index].freed = freed
+                    }
+                    self.log("\(automatic ? "Auto: " : "")\(item.title): \(outcome.text)")
+                }
+            }
+            await MainActor.run { self.finishRun() }
+        }
+    }
+
+    private func finishRun() {
+        poller?.invalidate()
+        poller = nil
+        refreshQuick()
+        guard var finished = run else { return }
+        finished.finished = true
+        withAnimation(.spring) { run = finished }
+        log("Freed about \(formatBytes(max(free - finished.startFree, 0))), \(formatBytes(free)) free")
+        // Docker may have taken the front while it started and quit; bring the result back.
+        if !finished.automatic { NSApp.activate(ignoringOtherApps: true) }
+        selected.subtract(finished.steps.map(\.id))
+        scan()
+        if finished.automatic {
+            if lowSpace { notify("Still low on space", "\(formatBytes(free)) free after cleaning. Open Disk Helper for more.") }
+            // Nobody asked for this run, so don't leave its summary on screen.
+            Task { try? await Task.sleep(for: .seconds(6)); if self.run?.automatic == true { self.dismissRun() } }
+        }
+    }
+
+    /// Empties the Trash after asking, since that can't be undone.
+    func confirmEmptyTrash() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Empty the Trash?"
+        alert.informativeText = "Everything in the Trash is deleted for good. This can't be undone."
+        alert.addButton(withTitle: "Empty Trash")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let before = currentDiskSpace().free
+        Task.detached {
+            let outcome = emptyTrash()
+            await MainActor.run {
+                self.refreshQuick()
+                self.log("Trash: \(outcome.text), freed about \(formatBytes(max(self.free - before, 0)))")
+            }
+        }
+    }
+
+    func dismissRun() {
+        guard !isCleaning else { return }
+        withAnimation(.spring) { run = nil }
+    }
+
+    /// Every 30 minutes: auto-clean when space is low (at most once a day), and warn about swap.
+    func tick() {
+        refreshQuick()
+        let now = Date().timeIntervalSince1970
+        if defaults.bool(forKey: "autoClean"), total > 0, free < autoCleanBelow, !isCleaning,
+           now - defaults.double(forKey: "lastAutoClean") > 86400 {
+            defaults.set(now, forKey: "lastAutoClean")
+            clean(items.filter(\.auto), automatic: true)
+        } else if lowSpace, now - defaults.double(forKey: "lastLowWarning") > 86400 {
+            defaults.set(now, forKey: "lastLowWarning")
+            notify("Low on space", "\(formatBytes(free)) free. Open Disk Helper in the menu bar.")
+        }
+        if let advice = restartAdvice, now - defaults.double(forKey: "lastRestartWarning") > 86400 {
+            defaults.set(now, forKey: "lastRestartWarning")
+            notify("Time to restart", advice)
+        }
+    }
+}
+
+func notify(_ title: String, _ body: String) {
+    let script = "display notification \"\(body.replacingOccurrences(of: "\"", with: "'"))\" with title \"Disk Helper\" subtitle \"\(title)\""
+    sh("osascript -e \(q(script))")
+}

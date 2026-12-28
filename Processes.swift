@@ -1,0 +1,266 @@
+// Memory and processor use per app, grouped the way people think about apps:
+// all of an app's helper processes count towards the app itself.
+
+import AppKit
+import Darwin
+import SwiftUI
+
+struct ProcSample {
+    let pid: pid_t
+    let path: String
+    let footprint: UInt64   // the "Memory" column in Activity Monitor
+    let cpuNanos: UInt64    // total processor time used so far
+}
+
+private let timebase: mach_timebase_info_data_t = {
+    var info = mach_timebase_info_data_t()
+    mach_timebase_info(&info)
+    return info
+}()
+
+/// Every process of this user that macOS lets us read (system processes owned
+/// by root are not readable and are left out).
+func sampleProcesses() -> [pid_t: ProcSample] {
+    let capacity = Int(proc_listallpids(nil, 0)) + 128
+    var pids = [pid_t](repeating: 0, count: capacity)
+    let count = Int(proc_listallpids(&pids, Int32(capacity * MemoryLayout<pid_t>.size)))
+    var samples: [pid_t: ProcSample] = [:]
+    var pathBuffer = [CChar](repeating: 0, count: 4096)
+    for pid in pids.prefix(max(count, 0)) where pid > 0 {
+        var usage = rusage_info_v4()
+        let ok = withUnsafeMutablePointer(to: &usage) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        guard ok == 0, proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count)) > 0 else { continue }
+        let ticks = usage.ri_user_time + usage.ri_system_time
+        samples[pid] = ProcSample(pid: pid, path: String(cString: pathBuffer), footprint: usage.ri_phys_footprint,
+                                  cpuNanos: ticks * UInt64(timebase.numer) / UInt64(timebase.denom))
+    }
+    return samples
+}
+
+struct AppUsage: Identifiable {
+    let id: String          // app path, or the program name for command-line tools
+    let name: String
+    let subtitle: String
+    let icon: NSImage
+    let isApp: Bool
+    let isSystem: Bool
+    var pids: [pid_t]
+    var memory: UInt64
+    var cpu: Double         // percent of the whole processor (all cores)
+}
+
+/// What a process belongs to: the outermost .app in its path, macOS itself, or a command-line program.
+private func owner(of path: String) -> (key: String, name: String, isApp: Bool, isSystem: Bool) {
+    if let range = path.range(of: ".app/") {
+        let appPath = String(path[..<range.lowerBound]) + ".app"
+        let name = FileManager.default.displayName(atPath: appPath).replacingOccurrences(of: ".app", with: "")
+        let system = appPath.hasPrefix("/System/")
+        return (appPath, name, true, system)
+    }
+    if path.hasPrefix("/System/") || path.hasPrefix("/usr/") && !path.hasPrefix("/usr/local/") || path.hasPrefix("/Library/Apple/") {
+        return ("macOS", "macOS background services", false, true)
+    }
+    let program = (path as NSString).lastPathComponent
+    return ("cli:" + program, program, false, false)
+}
+
+/// Full command lines, to say which project a node or python process is running.
+private func commandLines() -> [pid_t: String] {
+    var lines: [pid_t: String] = [:]
+    for line in sh("ps -U \(getuid()) -o pid=,args=").out.split(separator: "\n") {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard let space = trimmed.firstIndex(of: " "), let pid = pid_t(trimmed[..<space]) else { continue }
+        lines[pid] = String(trimmed[space...]).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: home, with: "~")
+    }
+    return lines
+}
+
+func groupUsage(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], seconds: Double) -> [AppUsage] {
+    let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
+    let args = commandLines()
+    var groups: [String: AppUsage] = [:]
+    for (pid, sample) in current {
+        let used = previous[pid].map { sample.cpuNanos > $0.cpuNanos ? sample.cpuNanos - $0.cpuNanos : 0 } ?? 0
+        let cpu = seconds > 0 ? Double(used) / (seconds * 1e9) / cores * 100 : 0
+        let o = owner(of: sample.path)
+        if groups[o.key] == nil {
+            let icon = o.isApp ? NSWorkspace.shared.icon(forFile: o.key)
+                : NSImage(systemSymbolName: o.isSystem ? "apple.logo" : "terminal.fill", accessibilityDescription: nil) ?? NSImage()
+            groups[o.key] = AppUsage(id: o.key, name: o.name, subtitle: o.isApp || o.isSystem ? "" : (args[pid] ?? sample.path),
+                                     icon: icon, isApp: o.isApp, isSystem: o.isSystem, pids: [], memory: 0, cpu: 0)
+        }
+        groups[o.key]!.pids.append(pid)
+        groups[o.key]!.memory += sample.footprint
+        groups[o.key]!.cpu += cpu
+    }
+    return Array(groups.values)
+}
+
+// MARK: - Whole-Mac numbers
+
+struct MemorySummary {
+    var total: UInt64 = ProcessInfo.processInfo.physicalMemory
+    var used: UInt64 = 0          // app memory + wired + compressed, as Activity Monitor counts it
+    var compressed: UInt64 = 0
+    var pressure = 1              // 1 normal, 2 warning, 4 critical
+}
+
+func memorySummary() -> MemorySummary {
+    var summary = MemorySummary()
+    var stats = vm_statistics64()
+    var size = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &stats) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &size) }
+    }
+    if result == KERN_SUCCESS {
+        let page = UInt64(vm_kernel_page_size)
+        let app = UInt64(stats.internal_page_count) - UInt64(min(stats.purgeable_count, stats.internal_page_count))
+        summary.compressed = UInt64(stats.compressor_page_count) * page
+        summary.used = (app + UInt64(stats.wire_count)) * page + summary.compressed
+    }
+    var level: Int32 = 1
+    var len = MemoryLayout<Int32>.size
+    if sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &len, nil, 0) == 0 { summary.pressure = Int(level) }
+    return summary
+}
+
+/// Processor ticks so far (busy, total), to work out how busy it was between two readings.
+func cpuTicks() -> (busy: UInt64, total: UInt64) {
+    var load = host_cpu_load_info()
+    var size = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &load) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &size) }
+    }
+    guard result == KERN_SUCCESS else { return (0, 0) }
+    let user = UInt64(load.cpu_ticks.0), system = UInt64(load.cpu_ticks.1), idle = UInt64(load.cpu_ticks.2), nice = UInt64(load.cpu_ticks.3)
+    return (user + system + nice, user + system + idle + nice)
+}
+
+// MARK: - Free up memory
+
+/// Remembers when you last used each app, so "Free up memory" only suggests apps you've left alone.
+/// macOS doesn't keep this, so it is watched from the moment Disk Helper starts (at login).
+@MainActor
+final class AppUseTracker {
+    static let shared = AppUseTracker()
+    let since = Date()
+    private(set) var lastUsed: [String: Date] = [:]
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        if let front = NSWorkspace.shared.frontmostApplication?.bundleURL?.path { lastUsed[front] = Date() }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard let path = app?.bundleURL?.path else { return }
+                MainActor.assumeIsolated { AppUseTracker.shared.lastUsed[path] = Date() }
+            }
+        }
+    }
+}
+
+struct BoostCandidate: Identifiable {
+    let app: AppUsage
+    let lastUsed: Date?     // nil: not used since Disk Helper started
+    let idle: Bool          // left alone for a while, so ticked to start with
+    var id: String { app.id }
+}
+
+/// Apps you could quit to free memory, biggest first. Leaves out macOS, Finder, Disk Helper,
+/// menu bar helpers (quitting those can switch features off) and the app in front.
+@MainActor
+func boostCandidates(_ apps: [AppUsage]) -> [BoostCandidate] {
+    let tracker = AppUseTracker.shared
+    let idleAfter: TimeInterval = 30 * 60
+    let running = NSWorkspace.shared.runningApplications
+    let front = NSWorkspace.shared.frontmostApplication
+    return apps.compactMap { app in
+        guard app.isApp, !app.isSystem, app.memory >= 200_000_000,
+              let process = running.first(where: { $0.bundleURL?.path == app.id }),
+              process.activationPolicy == .regular,
+              process.bundleIdentifier != "com.apple.finder",
+              process.processIdentifier != getpid(),
+              process != front else { return nil }
+        let last = tracker.lastUsed[app.id]
+        let idle = Date().timeIntervalSince(last ?? tracker.since) >= idleAfter
+        return BoostCandidate(app: app, lastUsed: last, idle: idle)
+    }
+    .sorted { $0.app.memory > $1.app.memory }
+}
+
+// MARK: - Monitor
+
+@MainActor
+final class ProcessMonitor: ObservableObject {
+    enum Sort: String, CaseIterable { case memory = "Memory", cpu = "Processor" }
+
+    @Published var apps: [AppUsage] = []
+    @Published var memory = MemorySummary()
+    @Published var cpuBusy = 0.0
+    @Published var sort: Sort = .memory
+    @Published var started = false
+    private var previous: [pid_t: ProcSample] = [:]
+    private var previousTicks = cpuTicks()
+    private var previousTime = Date()
+    private var timer: Timer?
+    private var sampling = false
+
+    var sorted: [AppUsage] {
+        apps.sorted { sort == .memory ? $0.memory > $1.memory : $0.cpu > $1.cpu }
+    }
+
+    func start() {
+        guard timer == nil else { return }
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func refresh() {
+        guard !sampling else { return }
+        sampling = true
+        let previous = self.previous
+        let since = Date().timeIntervalSince(previousTime)
+        let oldTicks = previousTicks
+        Task.detached {
+            let current = sampleProcesses()
+            let groups = groupUsage(previous: previous, current: current, seconds: previous.isEmpty ? 0 : since)
+            let mem = memorySummary()
+            let ticks = cpuTicks()
+            await MainActor.run {
+                self.previous = current
+                self.previousTime = Date()
+                self.previousTicks = ticks
+                withAnimation(.spring(duration: 0.6)) {
+                    self.apps = groups
+                    self.memory = mem
+                    let total = Double(ticks.total &- oldTicks.total)
+                    if total > 0 { self.cpuBusy = Double(ticks.busy &- oldTicks.busy) / total * 100 }
+                    self.started = true
+                }
+                self.sampling = false
+            }
+        }
+    }
+
+    /// Asks an app to quit normally (it can still ask to save documents), or ends a command-line program.
+    func quit(_ app: AppUsage) {
+        if app.isApp, let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == app.id }) {
+            running.terminate()
+        } else {
+            app.pids.forEach { kill($0, SIGTERM) }
+        }
+        Task { try? await Task.sleep(for: .seconds(1.5)); refresh() }
+    }
+}

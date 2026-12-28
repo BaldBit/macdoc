@@ -1,0 +1,749 @@
+// The "What's Using Space" tab: how the disk splits up, a ring chart of the
+// current folder (inner ring: what's inside it; outer ring: the biggest items
+// inside each of those), and the biggest single files.
+
+import AppKit
+import SwiftUI
+
+// MARK: - Data
+
+struct Node: Identifiable {
+    let path: String
+    let name: String
+    let isDir: Bool
+    var bytes: Int64?
+    /// Protected by macOS privacy until Disk Helper has Full Disk Access.
+    var locked = false
+    /// The items inside this one (only filled for the current folder's children).
+    var children: [Node] = []
+    var id: String { path }
+}
+
+struct BigFile: Identifiable {
+    let path: String
+    let bytes: Int64
+    let modified: Date?
+    var id: String { path }
+    var name: String { (path as NSString).lastPathComponent }
+    var folder: String { short((path as NSString).deletingLastPathComponent) }
+
+    var inLibrary: Bool { path.hasPrefix("\(home)/Library/") }
+
+    /// A plain explanation for files people shouldn't just delete.
+    var hint: String? {
+        if path.contains("com.docker.docker") { return "Docker's disk. Clean it from the Clean Up tab." }
+        if path.contains("/EdgeUpdater/") || path.contains("/GoogleUpdater/") { return "An app updater's copy. It is replaced on the next update." }
+        if path.contains("/claude-code") { return "A Claude Code version. Old versions are cleaned up by Claude itself." }
+        if inLibrary { return "Inside an app's own data. Remove it from the app, not here." }
+        return nil
+    }
+
+    /// Only plain files outside app data can go to the Trash from here.
+    var canTrash: Bool { !inLibrary && !path.hasSuffix(".app") }
+}
+
+struct Segment: Identifiable {
+    let id: String
+    let name: String
+    let bytes: Int64
+    let color: Color
+    let symbol: String
+    let explain: String
+}
+
+/// Space a file really takes on disk (0 for online-only cloud files and protected places).
+func allocatedSize(_ path: String) -> Int64 {
+    guard !isProtected(path) else { return 0 }
+    let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.totalFileAllocatedSizeKey])
+    return Int64(values?.totalFileAllocatedSize ?? 0)
+}
+
+/// Space used by macOS's own disk areas and by iPhone simulator disks, read from
+/// the disk itself (no folder access needed).
+func apfsVolumes() -> (macOS: Int64, simulators: Int64) {
+    let data = sh("diskutil apfs list -plist").out.data(using: .utf8) ?? Data()
+    guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+          let containers = plist["Containers"] as? [[String: Any]] else { return (0, 0) }
+    var macOS: Int64 = 0, simulators: Int64 = 0
+    for container in containers {
+        let volumes = container["Volumes"] as? [[String: Any]] ?? []
+        let roles = { (v: [String: Any]) in v["Roles"] as? [String] ?? [] }
+        let isMain = volumes.contains { roles($0).contains("Data") }
+        for volume in volumes {
+            let bytes = (volume["CapacityInUse"] as? NSNumber)?.int64Value ?? 0
+            if isMain, !Set(roles(volume)).isDisjoint(with: ["System", "Preboot", "Recovery"]) { macOS += bytes }
+            if (volume["Name"] as? String ?? "").contains("Simulator") { simulators += bytes }
+        }
+    }
+    return (macOS, simulators)
+}
+
+func isSymlink(_ path: String) -> Bool {
+    ((try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType) == .typeSymbolicLink
+}
+
+func swapFileBytes() -> Int64 {
+    let out = sh("sysctl -n vm.swapusage").out // "total = 2048.00M  used = ..."
+    guard let r = out.range(of: #"total = ([\d.]+)M"#, options: .regularExpression) else { return 0 }
+    return Int64((Double(out[r].dropFirst(8).dropLast()) ?? 0) * 1_048_576)
+}
+
+/// The items directly inside `path`, without measuring them. Protected places are
+/// listed as locked; their contents are never read.
+func listNodes(_ path: String) -> [Node] {
+    guard !isProtected(path) else { return [] }
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
+    return names.compactMap { name in
+        let full = (path as NSString).appendingPathComponent(name)
+        if isProtected(full) { return Node(path: full, name: name, isDir: true, locked: true) }
+        var isDir: ObjCBool = false
+        guard !isSymlink(full), FileManager.default.fileExists(atPath: full, isDirectory: &isDir) else { return nil }
+        return Node(path: full, name: name, isDir: isDir.boolValue)
+    }
+}
+
+/// Measures one item and, for a folder, the items inside it (for the outer ring).
+func measureNode(_ node: Node) -> Node {
+    var node = node
+    guard !node.locked else { return node }
+    guard node.isDir else {
+        node.bytes = allocatedSize(node.path)
+        return node
+    }
+    if holdsProtected(node.path) {
+        // Measure around the protected places inside it.
+        node.children = listNodes(node.path).map { child in
+            var child = child
+            if !child.locked { child.bytes = child.isDir ? sizeOf([child.path]) : allocatedSize(child.path) }
+            return child
+        }
+        node.bytes = node.children.reduce(0) { $0 + ($1.bytes ?? 0) }
+    } else {
+        // One du pass gives the folder's total and each folder directly inside it
+        // (macOS du can't list files at the same time, so files are measured directly).
+        var total: Int64 = 0
+        for line in sh("du -k -d 1 \(q(node.path)) 2>/dev/null").out.split(separator: "\n") {
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2, let kb = Int64(parts[0]) else { continue }
+            let path = String(parts[1])
+            if path == node.path {
+                total = kb * 1024
+            } else {
+                node.children.append(Node(path: path, name: (path as NSString).lastPathComponent, isDir: true, bytes: kb * 1024))
+            }
+        }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: node.path)) ?? [] {
+            let path = (node.path as NSString).appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { continue }
+            let bytes = allocatedSize(path)
+            if bytes > 0 { node.children.append(Node(path: path, name: name, isDir: false, bytes: bytes)) }
+        }
+        node.bytes = total
+    }
+    node.children.sort { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
+    return node
+}
+
+// MARK: - Model
+
+@MainActor
+final class SpaceModel: ObservableObject {
+    @Published var current = home
+    @Published var nodes: [Node] = []
+    @Published var measuring = false
+    @Published var segments: [Segment] = []
+    @Published var bigFiles: [BigFile] = []
+    @Published var findingFiles = false
+    var log: (String) -> Void = { _ in }
+    private var cache: [String: [Node]] = [:]
+    private var loadToken = UUID()
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        open(home)
+        findBigFiles()
+    }
+
+    var total: Int64 { nodes.reduce(0) { $0 + ($1.bytes ?? 0) } }
+    var lockedNodes: [Node] { nodes.filter(\.locked) }
+
+    var crumbs: [(name: String, path: String)] {
+        guard current.hasPrefix(home) else { return [((current as NSString).lastPathComponent, current)] }
+        var result = [("Home", home)]
+        var path = home
+        for part in current.dropFirst(home.count).split(separator: "/") {
+            path += "/" + part
+            result.append((String(part), path))
+        }
+        return result
+    }
+
+    var canGoUp: Bool { current != home && current != "/Applications" }
+
+    func goUp() { if canGoUp { open((current as NSString).deletingLastPathComponent) } }
+
+    /// Lists a folder at once, then measures each item; the ring grows as sizes arrive.
+    func open(_ path: String) {
+        guard !isProtected(path) else { return }
+        current = path
+        if let cached = cache[path] {
+            withAnimation(.spring(duration: 0.6)) { nodes = cached }
+            return
+        }
+        let token = UUID()
+        loadToken = token
+        let list = listNodes(path)
+        withAnimation(.spring(duration: 0.4)) { nodes = list }
+        measuring = true
+        Task.detached {
+            for node in list.sorted(by: { !$0.isDir && $1.isDir }) where !node.locked {
+                let measured = measureNode(node)
+                let stop = await MainActor.run { () -> Bool in
+                    guard self.loadToken == token else { return true }
+                    if let i = self.nodes.firstIndex(where: { $0.path == node.path }) {
+                        withAnimation(.spring(duration: 0.6)) {
+                            self.nodes[i] = measured
+                            self.nodes.sort { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
+                        }
+                    }
+                    return false
+                }
+                if stop { return }
+            }
+            await MainActor.run {
+                guard self.loadToken == token else { return }
+                self.measuring = false
+                self.cache[path] = self.nodes
+                if path == home { self.buildOverview(homeBytes: self.total) }
+            }
+        }
+    }
+
+    /// Splits the whole disk into your files, apps, macOS, simulators, shared tools, swap and free space.
+    private func buildOverview(homeBytes: Int64) {
+        Task.detached {
+            let apps = sizeOf(["/Applications"])
+            let shared = sizeOf(["/Library", "/opt/homebrew", "/usr/local"])
+            let working = sizeOf(["/private/var/folders", "/private/var/db", "/private/var/vm"])
+            let volumes = apfsVolumes()
+            let swap = swapFileBytes()
+            let space = currentDiskSpace()
+            let used = space.total - space.free
+            let macOS = volumes.macOS + working
+            let rest = max(used - homeBytes - apps - shared - macOS - volumes.simulators - swap, 0)
+            var segments = [
+                Segment(id: "home", name: "Your files", bytes: homeBytes, color: .purple, symbol: "person.crop.circle.fill",
+                        explain: fullDiskAccess ? "Everything in your home folder: projects, downloads, app data and caches."
+                            : "Your home folder, except the locked folders."),
+                Segment(id: "apps", name: "Applications", bytes: apps, color: .blue, symbol: "square.grid.2x2.fill",
+                        explain: "Apps in the Applications folder."),
+                Segment(id: "macos", name: "macOS", bytes: macOS, color: .gray, symbol: "apple.logo",
+                        explain: "macOS itself, its startup and recovery areas, and its working files. Normal; can't be removed."),
+            ]
+            if volumes.simulators > 0 {
+                segments.append(Segment(id: "sims", name: "iPhone simulators", bytes: volumes.simulators, color: .teal, symbol: "iphone",
+                                        explain: "For running apps in Xcode's simulator. Remove unused ones in Xcode → Settings → Components."))
+            }
+            segments.append(Segment(id: "shared", name: "Shared apps & tools", bytes: shared, color: .indigo, symbol: "shippingbox.fill",
+                                    explain: "Homebrew and data apps keep for every user (/Library)."))
+            if swap > 0 {
+                segments.append(Segment(id: "swap", name: "Swap", bytes: swap, color: .orange, symbol: "memorychip.fill",
+                                        explain: "Memory moved onto the disk. Restarting clears it."))
+            }
+            if rest > 1_000_000_000 {
+                segments.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest, color: .pink,
+                                        symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
+                                        explain: fullDiskAccess ? "Snapshots and system data no app may read."
+                                            : "Desktop, Documents, Downloads, Trash, iCloud and apps' private data. Turn on Full Disk Access to see inside."))
+            }
+            segments.append(Segment(id: "free", name: "Free", bytes: space.free, color: .green, symbol: "checkmark.circle.fill",
+                                    explain: swap > 0 ? "Space you can still use." : "Space you can still use. No swap right now."))
+            let finished = segments
+            await MainActor.run { withAnimation(.spring(duration: 1)) { self.segments = finished } }
+        }
+    }
+
+    /// The biggest single files and app copies in your home folder, found through Spotlight.
+    func findBigFiles() {
+        findingFiles = true
+        Task.detached {
+            let paths = sh("mdfind -onlyin \(q(home)) 'kMDItemFSSize > 200000000' 2>/dev/null").out.split(separator: "\n").map(String.init)
+            var files: [BigFile] = []
+            for path in paths where exists(path) && !isSymlink(path) {
+                var isDir: ObjCBool = false
+                FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+                let bytes = isDir.boolValue ? sizeOf([path]) : allocatedSize(path)
+                guard bytes > 100_000_000 else { continue } // online-only cloud files take no space here
+                let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+                files.append(BigFile(path: path, bytes: bytes, modified: modified))
+            }
+            let top = Array(files.sorted { $0.bytes > $1.bytes }.prefix(20))
+            await MainActor.run {
+                withAnimation(.spring(duration: 0.6)) { self.bigFiles = top }
+                self.findingFiles = false
+            }
+        }
+    }
+
+    /// Moves a file to the Trash after asking; it can be put back from the Trash.
+    func confirmTrash(path: String, bytes: Int64) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Move “\((path as NSString).lastPathComponent)” to the Trash?"
+        alert.informativeText = "\(formatBytes(bytes)) in \(short((path as NSString).deletingLastPathComponent)). You can put it back from the Trash until you empty it; the space is only freed once the Trash is emptied."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+            log("Moved to Trash: \(short(path)) (\(formatBytes(bytes)))")
+            withAnimation(.spring) { bigFiles.removeAll { $0.path == path } }
+            cache = [:]
+            open(current)
+        } catch {
+            log("Couldn't move \(short(path)) to the Trash: \(error.localizedDescription)")
+        }
+    }
+
+    func refresh() {
+        cache = [:]
+        segments = []
+        open(current)
+        findBigFiles()
+        if current != home { open(home); open(current) }
+    }
+}
+
+// MARK: - Ring chart
+
+let ringPalette: [Color] = [.purple, .blue, .cyan, .teal, .green, .yellow, .orange, .pink, .indigo, .mint, .red, .brown]
+
+/// One slice of the ring chart.
+struct Slice: Identifiable {
+    let id: String
+    let name: String
+    let path: String?          // folder to open when clicked (nil for files and "everything else")
+    let bytes: Int64
+    let start: Double          // fraction of the circle, 0...1
+    let end: Double
+    let ring: Int              // 1 inner, 2 outer
+    let color: Color
+    let isRest: Bool
+}
+
+struct ArcShape: Shape {
+    var start: Double
+    var end: Double
+    let inner: CGFloat
+    let outer: CGFloat
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(start, end) }
+        set { start = newValue.first; end = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let gap = min(0.002, (end - start) / 4)
+        let a0 = Angle.radians((start + gap) * 2 * .pi - .pi / 2)
+        let a1 = Angle.radians((end - gap) * 2 * .pi - .pi / 2)
+        var p = Path()
+        p.addArc(center: center, radius: outer, startAngle: a0, endAngle: a1, clockwise: false)
+        p.addArc(center: center, radius: inner, startAngle: a1, endAngle: a0, clockwise: true)
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Lays out the inner ring (items in the folder) and outer ring (biggest items inside each).
+func makeSlices(_ nodes: [Node]) -> [Slice] {
+    let measured = nodes.filter { ($0.bytes ?? 0) > 0 }
+    let total = Double(measured.reduce(0) { $0 + ($1.bytes ?? 0) })
+    guard total > 0 else { return [] }
+    var slices: [Slice] = []
+    var cursor = 0.0
+    var restBytes: Int64 = 0
+    var colorIndex = 0
+    for node in measured {
+        let bytes = node.bytes ?? 0
+        let share = Double(bytes) / total
+        guard share >= 0.012 else { restBytes += bytes; continue }
+        let color = ringPalette[colorIndex % ringPalette.count]
+        colorIndex += 1
+        let start = cursor, end = cursor + share
+        slices.append(Slice(id: node.path, name: node.name, path: node.isDir ? node.path : nil, bytes: bytes,
+                            start: start, end: end, ring: 1, color: color, isRest: false))
+        // Outer ring: the biggest items inside, then everything else in a faded slice.
+        var inner = start
+        var shown: Int64 = 0
+        for (i, child) in node.children.prefix(8).enumerated() {
+            let childBytes = child.bytes ?? 0
+            let childShare = Double(childBytes) / total
+            guard childShare >= 0.004 else { break }
+            slices.append(Slice(id: child.path, name: child.name, path: child.isDir ? child.path : nil, bytes: childBytes,
+                                start: inner, end: inner + childShare, ring: 2,
+                                color: color.opacity(0.85 - Double(i) * 0.06), isRest: false))
+            inner += childShare
+            shown += childBytes
+        }
+        if !node.children.isEmpty, end - inner > 0.003 {
+            slices.append(Slice(id: node.path + "#rest", name: "Everything else in \(node.name)", path: nil,
+                                bytes: bytes - shown, start: inner, end: end, ring: 2, color: color.opacity(0.22), isRest: true))
+        }
+        cursor = end
+    }
+    if restBytes > 0 {
+        slices.append(Slice(id: "#small", name: "Smaller items", path: nil, bytes: restBytes,
+                            start: cursor, end: 1, ring: 1, color: .gray.opacity(0.5), isRest: true))
+    }
+    return slices
+}
+
+struct RingChart: View {
+    @ObservedObject var space: SpaceModel
+    @Binding var hovered: String?
+    let size: CGFloat = 440
+    @State private var sweep = 0.0
+
+    var radii: (center: CGFloat, ring1: CGFloat, gap: CGFloat, ring2: CGFloat) { (84, 150, 156, 212) }
+
+    var body: some View {
+        let slices = makeSlices(space.nodes)
+        let r = radii
+        let focus = slices.first { $0.id == hovered }
+        ZStack {
+            ForEach(slices) { s in
+                ArcShape(start: s.start * sweep, end: s.end * sweep,
+                         inner: s.ring == 1 ? r.center : r.gap, outer: s.ring == 1 ? r.ring1 : r.ring2)
+                    .fill(s.color)
+                    .opacity(hovered == nil || hovered == s.id || hovered == parentID(s, slices) ? 1 : 0.35)
+                    .scaleEffect(hovered == s.id ? 1.025 : 1)
+                    .shadow(color: hovered == s.id ? s.color.opacity(0.8) : .clear, radius: 10)
+            }
+            // Centre: the hovered slice, or the folder itself.
+            VStack(spacing: 4) {
+                if let focus {
+                    Text(focus.name).font(.headline).lineLimit(2).multilineTextAlignment(.center)
+                    Text(formatBytes(focus.bytes)).font(.system(size: 22, weight: .bold, design: .rounded))
+                    Text("\(percent(focus.bytes))% of this folder").font(.caption).foregroundStyle(.secondary)
+                    if focus.path != nil { Text("Click to open").font(.caption2).foregroundStyle(.tertiary) }
+                } else {
+                    Text(space.crumbs.last?.name ?? "").font(.headline).lineLimit(1)
+                    Text(formatBytes(space.total)).font(.system(size: 26, weight: .bold, design: .rounded))
+                        .contentTransition(.numericText())
+                    if space.measuring {
+                        ProgressView().controlSize(.small)
+                    } else if space.canGoUp {
+                        Label("Back", systemImage: "arrow.uturn.left").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(width: r.center * 1.6)
+            .animation(.snappy, value: hovered)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): hovered = hit(point, slices)?.id
+            case .ended: hovered = nil
+            }
+        }
+        .gesture(SpatialTapGesture().onEnded { value in
+            let d = hypot(value.location.x - size / 2, value.location.y - size / 2)
+            if d < r.center {
+                space.goUp()
+            } else if let slice = hit(value.location, slices) {
+                let target = slice.path ?? (slice.ring == 2 ? parentPath(slice, slices) : nil)
+                if let target { hovered = nil; space.open(target) }
+            }
+        })
+        .onAppear { withAnimation(.spring(duration: 1.2, bounce: 0.15)) { sweep = 1 } }
+        .onChange(of: space.current) { _, _ in
+            sweep = 0
+            withAnimation(.spring(duration: 1.0, bounce: 0.15)) { sweep = 1 }
+        }
+    }
+
+    func percent(_ bytes: Int64) -> Int { Int((Double(bytes) / Double(max(space.total, 1)) * 100).rounded()) }
+
+    func parentID(_ s: Slice, _ all: [Slice]) -> String? {
+        guard s.ring == 2 else { return nil }
+        return all.first { $0.ring == 1 && $0.start <= s.start + 1e-9 && $0.end >= s.end - 1e-9 }?.id
+    }
+
+    func parentPath(_ s: Slice, _ all: [Slice]) -> String? {
+        all.first { $0.ring == 1 && $0.start <= s.start + 1e-9 && $0.end >= s.end - 1e-9 }?.path
+    }
+
+    func hit(_ point: CGPoint, _ slices: [Slice]) -> Slice? {
+        let dx = point.x - size / 2, dy = point.y - size / 2
+        let d = hypot(dx, dy)
+        let r = radii
+        let ring: Int
+        if d >= r.center && d <= r.ring1 { ring = 1 } else if d >= r.gap && d <= r.ring2 { ring = 2 } else { return nil }
+        var angle = atan2(dx, -dy) / (2 * .pi)   // 0 at the top, clockwise
+        if angle < 0 { angle += 1 }
+        return slices.first { $0.ring == ring && angle >= $0.start && angle < $0.end }
+    }
+}
+
+// MARK: - Views
+
+struct SpaceView: View {
+    @ObservedObject var space: SpaceModel
+    @ObservedObject var model: Model
+    @State private var hovered: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
+                overview
+                folderPanel
+                bigFilesPanel
+            }
+            .padding(24)
+        }
+        .onAppear { space.start() }
+    }
+
+    // MARK: Overview
+
+    var overview: some View {
+        let total = max(space.segments.reduce(Int64(0)) { $0 + $1.bytes }, 1)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Where your disk space goes").font(.title3.bold())
+                Spacer()
+                Button { space.refresh() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(.borderless).disabled(space.measuring)
+            }
+            if space.segments.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Measuring your folders… this takes about a minute the first time.").foregroundStyle(.secondary)
+                }
+                Shimmer(tint: .purple).frame(height: 26)
+            } else {
+                GeometryReader { geo in
+                    HStack(spacing: 3) {
+                        ForEach(space.segments) { s in
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(s.id == "free" ? AnyShapeStyle(s.color.opacity(0.25))
+                                      : AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom)))
+                                .frame(width: max(4, (geo.size.width - CGFloat(space.segments.count - 1) * 3) * CGFloat(Double(s.bytes) / Double(total))))
+                                .help("\(s.name): \(formatBytes(s.bytes))")
+                        }
+                    }
+                }
+                .frame(height: 26)
+                .transition(.opacity)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .topLeading), count: 4),
+                          alignment: .leading, spacing: 14) {
+                    ForEach(space.segments) { s in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(s.name, systemImage: s.symbol).font(.caption.bold()).foregroundStyle(s.color)
+                            Text(formatBytes(s.bytes)).font(.system(.headline, design: .rounded)).monospacedDigit()
+                            Text(s.explain).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                }
+            }
+        }
+        .panel()
+    }
+
+    // MARK: Folder ring
+
+    var folderPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("What's taking space").font(.title3.bold())
+                if space.measuring { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Home") { space.open(home) }.disabled(space.current == home)
+                Button("Applications") { space.open("/Applications") }.disabled(space.current == "/Applications")
+            }
+            .buttonStyle(.borderless)
+
+            HStack(spacing: 4) {
+                ForEach(Array(space.crumbs.enumerated()), id: \.offset) { index, crumb in
+                    if index > 0 { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
+                    Button(crumb.name) { space.open(crumb.path) }
+                        .buttonStyle(.borderless)
+                        .font(index == space.crumbs.count - 1 ? .callout.bold() : .callout)
+                }
+                Spacer()
+            }
+
+            HStack(alignment: .top, spacing: 24) {
+                RingChart(space: space, hovered: $hovered)
+                legend
+            }
+            Text("Inner ring: what's in this folder. Outer ring: the biggest items inside each of those; the faded part is everything else. Hover to see details, click to go inside, click the middle to go back.")
+                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+        }
+        .panel()
+    }
+
+    var legend: some View {
+        let slices = makeSlices(space.nodes).filter { $0.ring == 1 }
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(slices) { s in
+                HStack(spacing: 10) {
+                    Circle().fill(s.color).frame(width: 10, height: 10)
+                    Text(s.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Text(formatBytes(s.bytes)).font(.subheadline.bold()).monospacedDigit()
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary).opacity(s.path == nil ? 0 : 1)
+                }
+                .padding(.vertical, 5).padding(.horizontal, 10)
+                .background(hovered == s.id ? s.color.opacity(0.18) : .white.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+                .onHover { inside in hovered = inside ? s.id : (hovered == s.id ? nil : hovered) }
+                .onTapGesture { if let p = s.path { hovered = nil; space.open(p) } }
+                .contextMenu {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.id)]) }
+                }
+                // The biggest items inside, matching the outer ring.
+                let inside = (space.nodes.first { $0.path == s.id }?.children ?? [])
+                    .filter { Double($0.bytes ?? 0) / Double(max(space.total, 1)) >= 0.004 }.prefix(3)
+                ForEach(Array(inside)) { child in
+                    HStack(spacing: 8) {
+                        Rectangle().fill(s.color.opacity(0.6)).frame(width: 2, height: 14)
+                        Text(child.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Text(formatBytes(child.bytes ?? 0)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, 26).padding(.trailing, 30)
+                    .background(hovered == child.id ? s.color.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                    .onHover { inside in hovered = inside ? child.id : (hovered == child.id ? nil : hovered) }
+                    .onTapGesture { if child.isDir { hovered = nil; space.open(child.path) } }
+                }
+            }
+            ForEach(space.lockedNodes) { node in
+                HStack(spacing: 10) {
+                    Image(systemName: "lock.fill").font(.caption).foregroundStyle(.orange).frame(width: 10)
+                    Text(node.name).font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Needs Full Disk Access").font(.caption).foregroundStyle(.orange)
+                }
+                .padding(.vertical, 5).padding(.horizontal, 10)
+            }
+            if slices.isEmpty && space.lockedNodes.isEmpty && !space.measuring {
+                Text("This folder is empty.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(.spring(duration: 0.5), value: slices.map(\.id))
+    }
+
+    // MARK: Big files
+
+    var bigFilesPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Biggest files").font(.title3.bold())
+                if space.findingFiles { ProgressView().controlSize(.small) }
+                Spacer()
+            }
+            Text("Single files and app copies over 100 MB that are really on this Mac (online-only cloud files are left out).")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 6) {
+                ForEach(space.bigFiles) { file in
+                    BigFileRow(file: file) { space.confirmTrash(path: file.path, bytes: file.bytes) }
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                }
+            }
+            if space.bigFiles.isEmpty && !space.findingFiles {
+                Text("No big files found.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .panel()
+    }
+}
+
+/// Asks, once, for the single permission that lets Disk Helper see every folder without pop-ups.
+struct FullDiskAccessCard: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "lock.shield.fill").font(.system(size: 30)).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("See everything, with one permission").font(.headline)
+                Text("macOS protects folders like Downloads, Documents, Desktop and other apps' data. Rather than pop up a request for each one, Disk Helper skips them until you turn on Full Disk Access for it once. Then they're measured too, with no more pop-ups.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("In Settings: click +, choose Disk Helper in your Applications folder (in your home folder), then come back and click Restart Disk Helper.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Open Privacy Settings") { openFullDiskAccessSettings() }
+                        .buttonStyle(.borderedProminent).tint(.orange)
+                    Button("Restart Disk Helper") { relaunch() }
+                    Button("Show setup steps") { UserDefaults.standard.set(false, forKey: "onboarded") }
+                        .buttonStyle(.borderless)
+                }
+            }
+            Spacer()
+        }
+        .panel(highlight: .orange)
+    }
+}
+
+func openFullDiskAccessSettings() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles") {
+        NSWorkspace.shared.open(url)
+    }
+}
+
+/// macOS applies Full Disk Access when the app starts, so start a fresh copy.
+func relaunch() {
+    let path = Bundle.main.bundlePath
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/bin/sh")
+    task.arguments = ["-c", "sleep 1; open \(q(path))"]
+    try? task.run()
+    NSApp.terminate(nil)
+}
+
+struct BigFileRow: View {
+    let file: BigFile
+    let trash: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path))
+                .resizable().frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text(file.folder).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                if let hint = file.hint {
+                    Text(hint).font(.caption2).foregroundStyle(.yellow.opacity(0.8)).lineLimit(1)
+                } else if let modified = file.modified {
+                    Text("Changed \(modified.formatted(.relative(presentation: .named)))").font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer()
+            Text(formatBytes(file.bytes)).font(.subheadline.bold()).monospacedDigit()
+            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)]) } label: {
+                Image(systemName: "magnifyingglass")
+            }
+            .buttonStyle(.borderless).help("Show in Finder")
+            if file.canTrash {
+                Button(action: trash) { Image(systemName: "trash") }
+                    .buttonStyle(.borderless).help("Move to Trash")
+            }
+        }
+        .padding(.vertical, 6).padding(.horizontal, 10)
+        .background(.white.opacity(hovering ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .onHover { hovering = $0 }
+    }
+}

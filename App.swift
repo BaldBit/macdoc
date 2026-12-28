@@ -1,0 +1,50 @@
+// Disk Helper: a window and a menu bar icon that show free space and memory
+// swap, and clean the caches that keep filling this Mac.
+// Build and install with ./build.sh
+
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var launchedAtLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        AppUseTracker.shared.start()
+        if launchedAtLogin {
+            // Starting at login shouldn't pop a window; the menu bar icon opens it.
+            DispatchQueue.main.async {
+                NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix("main") == true }.forEach { $0.close() }
+            }
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+}
+
+@main
+struct DiskHelperApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var model = Model()
+
+    var body: some Scene {
+        Window("Disk Helper", id: "main") {
+            MainWindow(model: model)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 980, height: 780)
+
+        MenuBarExtra {
+            MenuPanel(model: model)
+        } label: {
+            Image(systemName: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive")
+            Text(model.total > 0 ? "\(model.free / gb) GB" : "")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}

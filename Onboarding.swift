@@ -1,0 +1,244 @@
+// The welcome screen shown on first launch: the permissions Disk Helper needs,
+// as steps that tick themselves off, so macOS never has to ask again later.
+
+import AppKit
+import Combine
+import ServiceManagement
+import SwiftUI
+
+struct OnboardingView: View {
+    @ObservedObject var model: Model
+    let finish: () -> Void
+    @AppStorage("autoClean") private var autoClean = true
+    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var openedSettings = false
+    @State private var appeared = false
+    private let poll = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    var doneCount: Int { [model.hasFullDiskAccess, openAtLogin, autoClean].filter { $0 }.count }
+
+    var body: some View {
+        ZStack {
+            backdrop.ignoresSafeArea()
+            glow
+            ScrollView {
+                VStack(spacing: 22) {
+                    header
+                    progress
+                    VStack(spacing: 14) {
+                        fullDiskAccessStep.stepAppear(appeared, delay: 0.1)
+                        loginStep.stepAppear(appeared, delay: 0.2)
+                        autoCleanStep.stepAppear(appeared, delay: 0.3)
+                    }
+                    footer.stepAppear(appeared, delay: 0.4)
+                }
+                .frame(maxWidth: 640)
+                .padding(.vertical, 36).padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .onAppear { withAnimation(.spring(duration: 0.8)) { appeared = true } }
+        .onReceive(poll) { _ in
+            if checkFullDiskAccess() != model.hasFullDiskAccess {
+                withAnimation(.spring(duration: 0.6, bounce: 0.4)) { model.refreshQuick() }
+            }
+            openAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+
+    var glow: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            Canvas { gc, size in
+                for (i, color) in [Color.purple, .blue, .pink].enumerated() {
+                    let angle = t / (6 + Double(i) * 2) + Double(i) * 2.1
+                    let center = CGPoint(x: size.width * (0.5 + 0.32 * cos(angle)), y: size.height * (0.35 + 0.22 * sin(angle * 1.3)))
+                    let r = min(size.width, size.height) * 0.45
+                    gc.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)),
+                            with: .radialGradient(Gradient(colors: [color.opacity(0.22), .clear]), center: center, startRadius: 0, endRadius: r))
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
+    var header: some View {
+        VStack(spacing: 12) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().frame(width: 104, height: 104)
+                .shadow(color: .purple.opacity(0.6), radius: 24)
+                .scaleEffect(appeared ? 1 : 0.6)
+                .opacity(appeared ? 1 : 0)
+            Text("Welcome to Disk Helper").font(.system(size: 30, weight: .bold, design: .rounded))
+            Text("Three quick steps, once. After this macOS won't keep asking, and Disk Helper can look after your space by itself.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    var progress: some View {
+        VStack(spacing: 6) {
+            GlowBar(value: Double(doneCount) / 3, tint: doneCount == 3 ? .green : .purple, height: 8)
+            Text(doneCount == 3 ? "All set" : "\(doneCount) of 3 done")
+                .font(.caption.bold()).foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+        }
+        .frame(maxWidth: 320)
+        .animation(.spring(duration: 0.6), value: doneCount)
+    }
+
+    // MARK: Steps
+
+    var fullDiskAccessStep: some View {
+        StepCard(number: 1, done: model.hasFullDiskAccess, tint: .orange, symbol: "lock.shield.fill",
+                 title: "Let Disk Helper see every folder",
+                 text: "macOS guards folders like Downloads, Documents, the Trash, Music and other apps' data, and asks about each one separately. Full Disk Access is one switch that covers them all, so there are no more pop-ups. Disk Helper only measures sizes; it never reads what's inside your files.") {
+            if model.hasFullDiskAccess {
+                Label("Full Disk Access is on", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
+            } else {
+                HStack(alignment: .center, spacing: 14) {
+                    DragAppTile()
+                    VStack(alignment: .leading, spacing: 8) {
+                        instruction(1, "Click Open Settings.")
+                        instruction(2, "Drag the Disk Helper tile into the list, or click + and pick it.")
+                        instruction(3, "Make sure its switch is on.")
+                        HStack {
+                            Button { openFullDiskAccessSettings(); withAnimation { openedSettings = true } } label: {
+                                Label("Open Settings", systemImage: "gearshape.fill")
+                            }
+                            .buttonStyle(.borderedProminent).tint(.orange)
+                            if openedSettings {
+                                Button { relaunch() } label: { Label("Restart Disk Helper", systemImage: "arrow.clockwise") }
+                                    .help("macOS sometimes only applies the switch after a restart")
+                                    .transition(.move(edge: .leading).combined(with: .opacity))
+                            }
+                        }
+                        if openedSettings {
+                            Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart Disk Helper (or Quit & Reopen in Settings).")
+                                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    var loginStep: some View {
+        StepCard(number: 2, done: openAtLogin, tint: .blue, symbol: "power.circle.fill",
+                 title: "Start with your Mac",
+                 text: "Disk Helper sits in the menu bar, shows your free space and warns you before the disk fills up. It uses almost no memory.") {
+            Toggle("Open Disk Helper when I log in", isOn: Binding(get: { openAtLogin }, set: { on in
+                do {
+                    if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                } catch {
+                    model.log("Couldn't change Open at login: \(error.localizedDescription)")
+                }
+                withAnimation(.spring(duration: 0.6, bounce: 0.4)) { openAtLogin = SMAppService.mainApp.status == .enabled }
+            }))
+            .toggleStyle(.switch)
+        }
+    }
+
+    var autoCleanStep: some View {
+        StepCard(number: 3, done: autoClean, tint: .green, symbol: "sparkles",
+                 title: "Clean up by itself",
+                 text: "When free space drops under \(Int(autoCleanBelow / gb)) GB, Disk Helper clears things that come back by themselves: caches, build leftovers and old logs. Never your documents. At most once a day.") {
+            Toggle("Clean automatically when space runs low", isOn: $autoClean.animation(.spring(duration: 0.6, bounce: 0.4)))
+                .toggleStyle(.switch)
+        }
+    }
+
+    func instruction(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(n)").font(.caption.bold()).frame(width: 18, height: 18)
+                .background(.white.opacity(0.12), in: Circle())
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    var footer: some View {
+        VStack(spacing: 8) {
+            Button(action: finish) {
+                Text(doneCount == 3 ? "Start using Disk Helper" : "Continue")
+                    .font(.headline).frame(minWidth: 240).padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent).tint(doneCount == 3 ? .green : .purple).controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            if !model.hasFullDiskAccess {
+                Text("You can skip Full Disk Access: protected folders are then left out, without pop-ups. The orange card in the app brings you back here.")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, 6)
+    }
+}
+
+/// One step: a number that turns into a tick when it's done.
+struct StepCard<Content: View>: View {
+    let number: Int
+    let done: Bool
+    let tint: Color
+    let symbol: String
+    let title: String
+    let text: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            ZStack {
+                Circle().fill(done ? Color.green : tint.opacity(0.18)).frame(width: 40, height: 40)
+                if done {
+                    Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundStyle(.white)
+                        .transition(.scale.combined(with: .opacity))
+                } else {
+                    Text("\(number)").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(tint)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .shadow(color: done ? .green.opacity(0.6) : .clear, radius: 10)
+            VStack(alignment: .leading, spacing: 10) {
+                Label(title, systemImage: symbol).font(.title3.bold()).foregroundStyle(done ? .primary : tint)
+                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                content
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .background(.white.opacity(done ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(done ? Color.green.opacity(0.5) : .white.opacity(0.1), lineWidth: done ? 1.5 : 1))
+        .animation(.spring(duration: 0.6, bounce: 0.4), value: done)
+    }
+}
+
+/// The app itself, ready to be dragged into the Full Disk Access list.
+struct DragAppTile: View {
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 58, height: 58)
+            Text("Disk Helper").font(.caption.bold())
+            Label("Drag me", systemImage: "hand.draw.fill").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(.white.opacity(hovering ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).foregroundStyle(.orange.opacity(0.7)))
+        .scaleEffect(hovering ? 1.05 : 1)
+        .animation(.spring(duration: 0.3), value: hovering)
+        .onHover { hovering = $0 }
+        .onDrag { NSItemProvider(contentsOf: Bundle.main.bundleURL) ?? NSItemProvider() }
+        .help("Drag this into the Full Disk Access list in System Settings")
+    }
+}
+
+extension View {
+    func stepAppear(_ shown: Bool, delay: Double) -> some View {
+        opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 16)
+            .animation(.spring(duration: 0.7).delay(delay), value: shown)
+    }
+}
