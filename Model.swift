@@ -1,3 +1,4 @@
+import Combine
 // App state: disk numbers, measurements, selection and the cleaning run.
 
 import AppKit
@@ -90,8 +91,16 @@ final class Model: ObservableObject {
 
     var defaults: UserDefaults { .standard }
 
+    /// Keeps the menu bar item's hover text up to date.
+    private var toolTipWatch: AnyCancellable?
+
     init() {
         defaults.register(defaults: ["autoClean": true])
+        toolTipWatch = objectWillChange
+            .debounce(for: .seconds(0.5), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { if let self { setMenuBarToolTip(self.menuBarToolTip) } }
+            }
         recent = Array(((try? String(contentsOfFile: logFile, encoding: .utf8)) ?? "")
             .split(separator: "\n").suffix(8).reversed().map(String.init))
         refreshQuick()

@@ -67,7 +67,7 @@ A plain version of Activity Monitor. Every app's helper processes are added toge
 
 <img src="docs/images/panel.png" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
 
-MacDoc lives in the menu bar, showing your free gigabytes and whether a VPN is on. Click it for:
+MacDoc lives in the menu bar, showing your free gigabytes and a shield with a tick while a VPN is on. It matches the other menu bar icons, and turns orange under 20 GB free and red under 15 GB. Point at it for the details; click it for:
 
 - Processor, memory and disk at a glance
 - A switch for each VPN

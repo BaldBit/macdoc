@@ -153,47 +153,78 @@ struct VPNBlock: View {
 
 // MARK: - Menu bar item
 
-/// The menu bar item, as on the website: a soft pill with the free space, and a dot for
-/// VPNs (green and glowing while one is connected, grey while none is; no dot without VPNs).
-/// It's drawn in colour, so it follows the menu bar's light or dark look itself.
+/// The menu bar item: the free space, and a shield for VPNs (filled with a tick while one
+/// is connected, outlined while none is; none at all without VPNs). Normally drawn as a
+/// template, so macOS tints it like its own icons on any wallpaper and highlights it while
+/// the panel is open. Colour only when space needs attention: orange under the automatic
+/// cleaning line, red (with a warning sign) under the warning line.
 struct MenuBarLabel: View {
     @ObservedObject var model: Model
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Image(nsImage: menuBarImage(
             symbol: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive",
             text: model.total > 0 ? "\(model.free / gb) GB" : "",
             vpn: model.vpnConnected,
-            warn: model.lowSpace && !model.isCleaning,
-            dark: scheme == .dark))
+            alert: alertColor))
+    }
+
+    private var alertColor: Color? {
+        guard model.total > 0, !model.isCleaning else { return nil }
+        if model.free < warnBelow { return .red }
+        if model.free < autoCleanBelow { return .orange }
+        return nil
+    }
+}
+
+extension Model {
+    /// The menu bar item's hover text: free space, and which VPNs are connected.
+    var menuBarToolTip: String {
+        var lines = [String]()
+        if total > 0 { lines.append("\(formatBytes(free)) free of \(formatBytes(total))") }
+        if isCleaning { lines.append("Cleaning…") }
+        if !vpns.isEmpty {
+            let on = vpns.filter { $0.status == "Connected" }.map(\.name)
+            lines.append(on.isEmpty ? "VPN: not connected" : "VPN: \(on.joined(separator: ", ")) connected")
+        }
+        return lines.joined(separator: "\n")
     }
 }
 
 @MainActor
-func menuBarImage(symbol: String, text: String, vpn: Bool?, warn: Bool, dark: Bool) -> NSImage {
-    let ink: Color = dark ? .white : .black
-    let view = HStack(spacing: 5) {
-        if let vpn {
-            Circle()
-                .fill(vpn ? Color.green : ink.opacity(0.35))
-                .frame(width: 6, height: 6)
-                .shadow(color: vpn ? .green : .clear, radius: 2.5)
-        }
+func menuBarImage(symbol: String, text: String, vpn: Bool?, alert: Color?) -> NSImage {
+    let view = HStack(spacing: 4) {
         Image(systemName: symbol)
-            .foregroundStyle(warn ? Color.orange : ink)
         if !text.isEmpty { Text(text).monospacedDigit() }
+        if let vpn {
+            Image(systemName: vpn ? "checkmark.shield.fill" : "shield")
+                .padding(.leading, 2)
+        }
     }
-    .font(.system(size: 12.5, weight: .semibold))
-    .foregroundStyle(ink)
-    .padding(.horizontal, 7)
-    .frame(height: 18)
-    .background(ink.opacity(dark ? 0.2 : 0.1), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-    .padding(.vertical, 2)
+    .font(.system(size: 13, weight: .medium))
+    .foregroundStyle(alert ?? .black)
     .fixedSize()
+    .frame(height: 16)
     let renderer = ImageRenderer(content: view)
     renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
     let image = renderer.nsImage ?? NSImage()
-    image.isTemplate = false
+    image.isTemplate = alert == nil
     return image
+}
+
+/// SwiftUI's menu bar item has no tooltip of its own, so this sets it on the item's button.
+/// The button appears a moment after launch, so this tries again briefly until it's there.
+@MainActor
+func setMenuBarToolTip(_ tip: String, attempt: Int = 0) {
+    func find(_ view: NSView) -> NSButton? {
+        if let button = view as? NSButton { return button }
+        return view.subviews.lazy.compactMap(find).first
+    }
+    let buttons = NSApp.windows
+        .filter { String(describing: type(of: $0)).contains("StatusBar") }
+        .compactMap { $0.contentView.flatMap(find) }
+    buttons.forEach { $0.toolTip = tip }
+    if buttons.isEmpty, attempt < 10 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { setMenuBarToolTip(tip, attempt: attempt + 1) }
+    }
 }
