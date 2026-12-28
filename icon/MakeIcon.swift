@@ -1,4 +1,5 @@
-// Draws the app icon (1024 px) and writes AppIcon.icns. Run: icon/make-icon.sh
+// Draws the MacDoc app icon (a disk ring chart with a doctor's cross) and writes
+// AppIcon.png and AppIcon.icns. Run: icon/make-icon.sh
 import AppKit
 import SwiftUI
 
@@ -11,20 +12,6 @@ struct Arc: Shape {
         p.addArc(center: c, radius: outer, startAngle: a0, endAngle: a1, clockwise: false)
         p.addArc(center: c, radius: inner, startAngle: a1, endAngle: a0, clockwise: true)
         p.closeSubpath()
-        return p
-    }
-}
-
-/// A four-pointed sparkle.
-struct Sparkle: Shape {
-    func path(in r: CGRect) -> Path {
-        let c = CGPoint(x: r.midX, y: r.midY), w = r.width / 2, k = w * 0.22
-        var p = Path()
-        p.move(to: CGPoint(x: c.x, y: c.y - w))
-        p.addQuadCurve(to: CGPoint(x: c.x + w, y: c.y), control: CGPoint(x: c.x + k, y: c.y - k))
-        p.addQuadCurve(to: CGPoint(x: c.x, y: c.y + w), control: CGPoint(x: c.x + k, y: c.y + k))
-        p.addQuadCurve(to: CGPoint(x: c.x - w, y: c.y), control: CGPoint(x: c.x - k, y: c.y + k))
-        p.addQuadCurve(to: CGPoint(x: c.x, y: c.y - w), control: CGPoint(x: c.x - k, y: c.y - k))
         return p
     }
 }
@@ -57,10 +44,12 @@ struct Icon: View {
                     .fill(LinearGradient(colors: [s.2, s.3], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 1024, height: 1024)
             }
-            // Sparkles in the middle: a tidy disk.
-            Sparkle().fill(LinearGradient(colors: [.white, Color(red: 1, green: 0.92, blue: 0.6)], startPoint: .top, endPoint: .bottom))
-                .frame(width: 240, height: 240)
-            Sparkle().fill(.white.opacity(0.9)).frame(width: 74, height: 74).offset(x: 102, y: -96)
+            // A doctor's cross in the middle: MacDoc looks after your Mac.
+            ZStack {
+                RoundedRectangle(cornerRadius: 26, style: .continuous).frame(width: 92, height: 250)
+                RoundedRectangle(cornerRadius: 26, style: .continuous).frame(width: 250, height: 92)
+            }
+            .foregroundStyle(LinearGradient(colors: [.white, Color(red: 0.86, green: 0.93, blue: 1.0)], startPoint: .top, endPoint: .bottom))
         }
         .frame(width: 1024, height: 1024)
     }

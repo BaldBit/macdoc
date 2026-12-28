@@ -1,4 +1,4 @@
-// Disk Helper: a window and a menu bar icon that show free space and memory
+// MacDoc: a window and a menu bar icon that show free space and memory
 // swap, and clean the caches that keep filling this Mac.
 // Build and install with ./build.sh
 
@@ -28,12 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct DiskHelperApp: App {
+struct MacDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = Model()
 
     var body: some Scene {
-        Window("Disk Helper", id: "main") {
+        Window("MacDoc", id: "main") {
             MainWindow(model: model)
         }
         .windowStyle(.hiddenTitleBar)
@@ -42,8 +42,10 @@ struct DiskHelperApp: App {
         MenuBarExtra {
             MenuPanel(model: model)
         } label: {
-            Image(systemName: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive")
-            Text(model.total > 0 ? "\(model.free / gb) GB" : "")
+            Image(nsImage: menuBarImage(
+                symbol: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive",
+                text: model.total > 0 ? "\(model.free / gb) GB" : "",
+                vpn: model.vpnConnected))
         }
         .menuBarExtraStyle(.window)
     }

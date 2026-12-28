@@ -1,4 +1,4 @@
-// The Disk Helper window, the menu bar panel and their animated pieces.
+// The MacDoc window, the menu bar panel and their animated pieces.
 
 import AppKit
 import ServiceManagement
@@ -246,6 +246,8 @@ struct MainWindow: View {
         }
         .padding(4)
         .background(.white.opacity(0.06), in: Capsule())
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .leading) { AppBadge().padding(.leading, 24) }
         .padding(.top, 30)   // clear of the window's traffic-light buttons
         .padding(.bottom, 4)
     }
@@ -283,7 +285,7 @@ struct MainWindow: View {
 
     var subline: String {
         model.scanning ? "Measuring what can be cleaned…"
-            : "Disk Helper found \(formatBytes(model.cleanable)) of caches and leftovers. Pick what to clean below; nothing is deleted until you confirm."
+            : "MacDoc found \(formatBytes(model.cleanable)) of caches and leftovers. Pick what to clean below; nothing is deleted until you confirm."
     }
 
     func stat(_ title: String, _ value: String, _ symbol: String, _ tint: Color) -> some View {
@@ -351,7 +353,7 @@ struct MainWindow: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Review yourself").font(.title3.bold())
-                Text("Disk Helper never deletes these for you: they can hold things you want to keep.")
+                Text("MacDoc never deletes these for you: they can hold things you want to keep.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
@@ -772,6 +774,7 @@ struct MenuPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            AppBadge(size: 22)
             HStack(spacing: 16) {
                 ZStack {
                     Ring(value: model.used, tint: model.healthColor, lineWidth: 9)
@@ -807,7 +810,7 @@ struct MenuPanel: View {
             Button {
                 open()
             } label: {
-                Label("Open Disk Helper", systemImage: "macwindow").frame(maxWidth: .infinity)
+                Label("Open MacDoc", systemImage: "macwindow").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).tint(.purple).controlSize(.large)
 
@@ -838,5 +841,17 @@ struct MenuPanel: View {
     func open() {
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// The app's icon and name.
+struct AppBadge: View {
+    var size: CGFloat = 30
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: size, height: size)
+            Text("MacDoc").font(.system(size: size * 0.55, weight: .bold, design: .rounded))
+        }
     }
 }

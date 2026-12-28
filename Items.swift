@@ -1,4 +1,4 @@
-// The things Disk Helper can clean, and the places it only points you to.
+// The things MacDoc can clean, and the places it only points you to.
 
 import AppKit
 import Foundation
@@ -84,7 +84,7 @@ func appCachesMeasure() -> Measurement {
 
 // MARK: - Old logs
 
-let oldLogsFind = "find \(q(userLogs)) -type f -mtime +\(oldLogDays) ! -name 'Disk Helper.log'"
+let oldLogsFind = "find \(q(userLogs)) -type f -mtime +\(oldLogDays) ! -name 'MacDoc.log'"
 
 func oldLogsMeasure() -> Measurement {
     let kb = Int64(sh(oldLogsFind + " -exec du -sk {} + 2>/dev/null | awk '{s+=$1} END {print s+0}'").out) ?? 0
@@ -216,7 +216,7 @@ let items: [Item] = [
          }),
 ]
 
-// MARK: - Places to review yourself (never cleaned by Disk Helper)
+// MARK: - Places to review yourself (never cleaned by MacDoc)
 
 struct ReviewSpot: Identifiable {
     let id: String
@@ -241,7 +241,7 @@ func measureReviewSpots() -> [ReviewSpot] {
     var spots: [ReviewSpot] = []
     if !fullDiskAccess {
         spots.append(ReviewSpot(id: "locked", title: "Downloads, Trash and backups", symbol: "lock.fill", tint: .orange,
-                                explain: "macOS protects these folders. Turn on Full Disk Access for Disk Helper (see the card at the top) to see their sizes, with no pop-ups.",
+                                explain: "macOS protects these folders. Turn on Full Disk Access for MacDoc (see the card at the top) to see their sizes, with no pop-ups.",
                                 bytes: nil, openPath: "\(home)/Downloads"))
         return spots
     }

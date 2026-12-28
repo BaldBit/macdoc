@@ -1,20 +1,20 @@
 #!/bin/zsh
-# Builds "build/Disk Helper.app" for Apple silicon and Intel Macs (macOS 15 or later).
+# Builds "build/MacDoc.app" for Apple silicon and Intel Macs (macOS 15 or later).
 #   ./build.sh            build only
 #   ./build.sh --install  build, then install in ~/Applications and open it
 # VERSION=1.2.0 ./build.sh sets the version shown in Finder.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${VERSION:-1.0.1}"
-APP="build/Disk Helper.app"
+VERSION="${VERSION:-1.0.2}"
+APP="build/MacDoc.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
 
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos15.0" *.swift -o "build/obj/DiskHelper-$arch"
+  swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos15.0" *.swift -o "build/obj/MacDoc-$arch"
 done
-lipo -create build/obj/DiskHelper-* -output "$APP/Contents/MacOS/DiskHelper"
+lipo -create build/obj/MacDoc-* -output "$APP/Contents/MacOS/MacDoc"
 rm -rf build/obj
 cp icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
@@ -23,10 +23,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Disk Helper</string>
-  <key>CFBundleDisplayName</key><string>Disk Helper</string>
+  <key>CFBundleName</key><string>MacDoc</string>
+  <key>CFBundleDisplayName</key><string>MacDoc</string>
   <key>CFBundleIdentifier</key><string>local.diskhelper</string>
-  <key>CFBundleExecutable</key><string>DiskHelper</string>
+  <key>CFBundleExecutable</key><string>MacDoc</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -74,10 +74,13 @@ codesign -dr - "$APP" 2>&1 | tail -1
 echo "Built $APP ($VERSION)"
 
 if [[ "${1:-}" == "--install" ]]; then
+  pkill -x MacDoc 2>/dev/null || true
+  # The app used to be called Disk Helper; remove that copy so only one runs.
   pkill -x DiskHelper 2>/dev/null || true
-  mkdir -p ~/Applications
   rm -rf ~/Applications/"Disk Helper.app"
+  mkdir -p ~/Applications
+  rm -rf ~/Applications/"MacDoc.app"
   cp -R "$APP" ~/Applications/
-  open ~/Applications/"Disk Helper.app"
-  echo "Installed ~/Applications/Disk Helper.app"
+  open ~/Applications/"MacDoc.app"
+  echo "Installed ~/Applications/MacDoc.app"
 fi

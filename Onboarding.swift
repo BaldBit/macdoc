@@ -1,4 +1,4 @@
-// The welcome screen shown on first launch: the permissions Disk Helper needs,
+// The welcome screen shown on first launch: the permissions MacDoc needs,
 // as steps that tick themselves off, so macOS never has to ask again later.
 
 import AppKit
@@ -70,8 +70,8 @@ struct OnboardingView: View {
                 .shadow(color: .purple.opacity(0.6), radius: 24)
                 .scaleEffect(appeared ? 1 : 0.6)
                 .opacity(appeared ? 1 : 0)
-            Text("Welcome to Disk Helper").font(.system(size: 30, weight: .bold, design: .rounded))
-            Text("Three quick steps, once. After this macOS won't keep asking, and Disk Helper can look after your space by itself.")
+            Text("Welcome to MacDoc").font(.system(size: 30, weight: .bold, design: .rounded))
+            Text("Three quick steps, once. After this macOS won't keep asking, and MacDoc can look after your space by itself.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -92,8 +92,8 @@ struct OnboardingView: View {
 
     var fullDiskAccessStep: some View {
         StepCard(number: 1, done: model.hasFullDiskAccess, tint: .orange, symbol: "lock.shield.fill",
-                 title: "Let Disk Helper see every folder",
-                 text: "macOS guards folders like Downloads, Documents, the Trash, Music and other apps' data, and asks about each one separately. Full Disk Access is one switch that covers them all, so there are no more pop-ups. Disk Helper only measures sizes; it never reads what's inside your files.") {
+                 title: "Let MacDoc see every folder",
+                 text: "macOS guards folders like Downloads, Documents, the Trash, Music and other apps' data, and asks about each one separately. Full Disk Access is one switch that covers them all, so there are no more pop-ups. MacDoc only measures sizes; it never reads what's inside your files.") {
             if model.hasFullDiskAccess {
                 Label("Full Disk Access is on", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
             } else {
@@ -101,7 +101,7 @@ struct OnboardingView: View {
                     DragAppTile()
                     VStack(alignment: .leading, spacing: 8) {
                         instruction(1, "Click Open Settings.")
-                        instruction(2, "Drag the Disk Helper tile into the list, or click + and pick it.")
+                        instruction(2, "Drag the MacDoc tile into the list, or click + and pick it.")
                         instruction(3, "Make sure its switch is on. Already listed and on? Select it, click −, then add it again: an older copy may be listed.")
                         HStack {
                             Button { openFullDiskAccessSettings(); withAnimation { openedSettings = true } } label: {
@@ -109,13 +109,13 @@ struct OnboardingView: View {
                             }
                             .buttonStyle(.borderedProminent).tint(.orange)
                             if openedSettings {
-                                Button { relaunch() } label: { Label("Restart Disk Helper", systemImage: "arrow.clockwise") }
+                                Button { relaunch() } label: { Label("Restart MacDoc", systemImage: "arrow.clockwise") }
                                     .help("macOS sometimes only applies the switch after a restart")
                                     .transition(.move(edge: .leading).combined(with: .opacity))
                             }
                         }
                         if openedSettings {
-                            Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart Disk Helper (or Quit & Reopen in Settings).")
+                            Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart MacDoc (or Quit & Reopen in Settings).")
                                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -127,8 +127,8 @@ struct OnboardingView: View {
     var loginStep: some View {
         StepCard(number: 2, done: openAtLogin, tint: .blue, symbol: "power.circle.fill",
                  title: "Start with your Mac",
-                 text: "Disk Helper sits in the menu bar, shows your free space and warns you before the disk fills up. It uses almost no memory.") {
-            Toggle("Open Disk Helper when I log in", isOn: Binding(get: { openAtLogin }, set: { on in
+                 text: "MacDoc sits in the menu bar, shows your free space and warns you before the disk fills up. It uses almost no memory.") {
+            Toggle("Open MacDoc when I log in", isOn: Binding(get: { openAtLogin }, set: { on in
                 do {
                     if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 } catch {
@@ -143,7 +143,7 @@ struct OnboardingView: View {
     var autoCleanStep: some View {
         StepCard(number: 3, done: autoClean, tint: .green, symbol: "sparkles",
                  title: "Clean up by itself",
-                 text: "When free space drops under \(Int(autoCleanBelow / gb)) GB, Disk Helper clears things that come back by themselves: caches, build leftovers and old logs. Never your documents. At most once a day.") {
+                 text: "When free space drops under \(Int(autoCleanBelow / gb)) GB, MacDoc clears things that come back by themselves: caches, build leftovers and old logs. Never your documents. At most once a day.") {
             Toggle("Clean automatically when space runs low", isOn: $autoClean.animation(.spring(duration: 0.6, bounce: 0.4)))
                 .toggleStyle(.switch)
         }
@@ -160,7 +160,7 @@ struct OnboardingView: View {
     var footer: some View {
         VStack(spacing: 8) {
             Button(action: finish) {
-                Text(doneCount == 3 ? "Start using Disk Helper" : "Continue")
+                Text(doneCount == 3 ? "Start using MacDoc" : "Continue")
                     .font(.headline).frame(minWidth: 240).padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent).tint(doneCount == 3 ? .green : .purple).controlSize(.large)
@@ -220,7 +220,7 @@ struct DragAppTile: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 58, height: 58)
-            Text("Disk Helper").font(.caption.bold())
+            Text("MacDoc").font(.caption.bold())
             Label("Drag me", systemImage: "hand.draw.fill").font(.caption2).foregroundStyle(.secondary)
         }
         .padding(12)

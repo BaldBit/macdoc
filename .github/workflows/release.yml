@@ -1,4 +1,4 @@
-# Builds Disk Helper and publishes it as a GitHub release. It only runs when you
+# Builds MacDoc and publishes it as a GitHub release. It only runs when you
 # start it yourself: Actions → Release → Run workflow, and type the new version.
 # Nothing runs on pushes, so no Mac build minutes are used by accident.
 name: Release
@@ -35,8 +35,8 @@ jobs:
 
       - name: Package
         run: |
-          ZIP="Disk-Helper-${TAG#v}.zip"
-          ditto -c -k --sequesterRsrc --keepParent "build/Disk Helper.app" "$ZIP"
+          ZIP="MacDoc-${TAG#v}.zip"
+          ditto -c -k --sequesterRsrc --keepParent "build/MacDoc.app" "$ZIP"
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
       - name: Publish the release
@@ -47,8 +47,8 @@ jobs:
           ## Install
 
           1. Download **$ZIP** below and double-click it.
-          2. Drag **Disk Helper** into your Applications folder and open it.
-          3. Disk Helper isn't notarised by Apple, so macOS first says it can't check it. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+          2. Drag **MacDoc** into your Applications folder and open it.
+          3. MacDoc isn't notarised by Apple, so macOS first says it can't check it. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
           4. Follow the three steps on the welcome screen.
 
           Needs macOS 15 or later (Apple silicon or Intel).
@@ -56,5 +56,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" --clobber
           else
-            gh release create "$TAG" "$ZIP" --title "Disk Helper ${TAG#v}" --notes-file notes.md --target "$GITHUB_SHA"
+            gh release create "$TAG" "$ZIP" --title "MacDoc ${TAG#v}" --notes-file notes.md --target "$GITHUB_SHA"
           fi

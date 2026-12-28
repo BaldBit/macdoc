@@ -1,4 +1,4 @@
-// Shell helpers, measurements and the list of things Disk Helper can clean.
+// Shell helpers, measurements and the list of things MacDoc can clean.
 
 import AppKit
 import Foundation
@@ -7,7 +7,7 @@ import SwiftUI
 // MARK: - Shell helpers
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-let logFile = "\(home)/Library/Logs/Disk Helper.log"
+let logFile = "\(home)/Library/Logs/MacDoc.log"
 
 /// Apps opened from Finder don't get the shell's PATH, so build one that finds
 /// Homebrew, Docker, uv and the newest nvm Node (where pnpm lives).
@@ -43,7 +43,7 @@ func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\
 
 // MARK: - Privacy-protected places
 //
-// macOS asks the user before an app reads these. Disk Helper asks for one
+// macOS asks the user before an app reads these. MacDoc asks for one
 // permission (Full Disk Access) instead, and until it has it, never touches
 // them, so scanning never pops up a permission request.
 
@@ -90,7 +90,7 @@ func checkFullDiskAccess() -> Bool {
 /// Updated by the app whenever it refreshes; read from any thread.
 nonisolated(unsafe) var fullDiskAccess = checkFullDiskAccess()
 
-/// True for a place Disk Helper must not touch right now.
+/// True for a place MacDoc must not touch right now.
 func isProtected(_ path: String) -> Bool {
     !fullDiskAccess && protectedPaths.contains { path == $0 || path.hasPrefix($0 + "/") }
 }
@@ -252,7 +252,7 @@ func rememberDockerFreeable(_ bytes: Int64) {
 func dockerMeasure() -> Measurement {
     let total = sizeOf([dockerData])
     let totalNote = total > 0 ? "Docker takes \(formatBytes(total)) in all; the rest is its system, images in use and volumes"
-        : "Docker's total size shows once Disk Helper has Full Disk Access"
+        : "Docker's total size shows once MacDoc has Full Disk Access"
     if dockerRunning() {
         // Volumes are kept by the prune, so they don't count.
         let rows = sh("docker system df --format '{{.Type}}|{{.Size}}|{{.Reclaimable}}'").out.split(separator: "\n").map {

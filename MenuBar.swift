@@ -170,3 +170,29 @@ struct VPNBlock: View {
         }
     }
 }
+
+// MARK: - Menu bar icon
+
+/// The menu bar item: free space, plus a shield when VPNs are set up: filled with a
+/// tick while at least one is connected, crossed out while none is. Drawn as one
+/// template image so macOS tints it like the other menu bar icons.
+@MainActor
+func menuBarImage(symbol: String, text: String, vpn: Bool?) -> NSImage {
+    let view = HStack(spacing: 4) {
+        Image(systemName: symbol)
+        if !text.isEmpty { Text(text) }
+        if let vpn {
+            Image(systemName: vpn ? "checkmark.shield.fill" : "shield.slash")
+                .padding(.leading, 3)
+        }
+    }
+    .font(.system(size: 13, weight: .medium))
+    .foregroundStyle(.black)
+    .fixedSize()
+    .frame(height: 16)
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+    let image = renderer.nsImage ?? NSImage()
+    image.isTemplate = true
+    return image
+}

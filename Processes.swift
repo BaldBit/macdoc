@@ -141,7 +141,7 @@ func cpuTicks() -> (busy: UInt64, total: UInt64) {
 // MARK: - Free up memory
 
 /// Remembers when you last used each app, so "Free up memory" only suggests apps you've left alone.
-/// macOS doesn't keep this, so it is watched from the moment Disk Helper starts (at login).
+/// macOS doesn't keep this, so it is watched from the moment MacDoc starts (at login).
 @MainActor
 final class AppUseTracker {
     static let shared = AppUseTracker()
@@ -166,12 +166,12 @@ final class AppUseTracker {
 
 struct BoostCandidate: Identifiable {
     let app: AppUsage
-    let lastUsed: Date?     // nil: not used since Disk Helper started
+    let lastUsed: Date?     // nil: not used since MacDoc started
     let idle: Bool          // left alone for a while, so ticked to start with
     var id: String { app.id }
 }
 
-/// Apps you could quit to free memory, biggest first. Leaves out macOS, Finder, Disk Helper,
+/// Apps you could quit to free memory, biggest first. Leaves out macOS, Finder, MacDoc,
 /// menu bar helpers (quitting those can switch features off) and the app in front.
 @MainActor
 func boostCandidates(_ apps: [AppUsage]) -> [BoostCandidate] {

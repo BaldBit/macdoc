@@ -275,7 +275,7 @@ struct BoostSheet: View {
     var chooser: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Free up memory", systemImage: "wand.and.sparkles").font(.title2.bold())
-            Text("Quitting an app gives all its memory back. Apps you haven't used for 30 minutes are ticked. Each app quits normally, so it can ask you to save first. Clearing memory without quitting apps (what “memory cleaners” do) only slows a Mac down, so Disk Helper doesn't do that.")
+            Text("Quitting an app gives all its memory back. Apps you haven't used for 30 minutes are ticked. Each app quits normally, so it can ask you to save first. Clearing memory without quitting apps (what “memory cleaners” do) only slows a Mac down, so MacDoc doesn't do that.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(spacing: 6) {
@@ -333,7 +333,7 @@ struct BoostSheet: View {
 
     func lastUsedText(_ c: BoostCandidate) -> String {
         guard let last = c.lastUsed else {
-            return "Not used since Disk Helper started \(AppUseTracker.shared.since.formatted(.relative(presentation: .named)))"
+            return "Not used since MacDoc started \(AppUseTracker.shared.since.formatted(.relative(presentation: .named)))"
         }
         return c.idle ? "Last used \(last.formatted(.relative(presentation: .named)))" : "In use recently"
     }

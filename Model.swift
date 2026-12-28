@@ -56,6 +56,9 @@ final class Model: ObservableObject {
     private var selectionSet = false
     private var timer: Timer?
     private var poller: Timer?
+    private var vpnTimer: Timer?
+    /// nil when no VPN is set up; otherwise whether at least one is connected.
+    @Published var vpnConnected: Bool?
 
     var defaults: UserDefaults { .standard }
 
@@ -69,6 +72,19 @@ final class Model: ObservableObject {
             Task { @MainActor in self?.tick() }
         }
         tick()
+        checkVPN()
+        vpnTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkVPN() }
+        }
+    }
+
+    /// For the shield in the menu bar.
+    func checkVPN() {
+        Task.detached {
+            let vpns = listVPNs()
+            let state: Bool? = vpns.isEmpty ? nil : vpns.contains { $0.status == "Connected" }
+            await MainActor.run { if self.vpnConnected != state { self.vpnConnected = state } }
+        }
     }
 
     // MARK: Numbers
@@ -206,7 +222,7 @@ final class Model: ObservableObject {
         selected.subtract(finished.steps.map(\.id))
         scan()
         if finished.automatic {
-            if lowSpace { notify("Still low on space", "\(formatBytes(free)) free after cleaning. Open Disk Helper for more.") }
+            if lowSpace { notify("Still low on space", "\(formatBytes(free)) free after cleaning. Open MacDoc for more.") }
             // Nobody asked for this run, so don't leave its summary on screen.
             Task { try? await Task.sleep(for: .seconds(6)); if self.run?.automatic == true { self.dismissRun() } }
         }
@@ -246,7 +262,7 @@ final class Model: ObservableObject {
             clean(items.filter(\.auto), automatic: true)
         } else if lowSpace, now - defaults.double(forKey: "lastLowWarning") > 86400 {
             defaults.set(now, forKey: "lastLowWarning")
-            notify("Low on space", "\(formatBytes(free)) free. Open Disk Helper in the menu bar.")
+            notify("Low on space", "\(formatBytes(free)) free. Open MacDoc in the menu bar.")
         }
         if let advice = restartAdvice, now - defaults.double(forKey: "lastRestartWarning") > 86400 {
             defaults.set(now, forKey: "lastRestartWarning")
@@ -256,6 +272,6 @@ final class Model: ObservableObject {
 }
 
 func notify(_ title: String, _ body: String) {
-    let script = "display notification \"\(body.replacingOccurrences(of: "\"", with: "'"))\" with title \"Disk Helper\" subtitle \"\(title)\""
+    let script = "display notification \"\(body.replacingOccurrences(of: "\"", with: "'"))\" with title \"MacDoc\" subtitle \"\(title)\""
     sh("osascript -e \(q(script))")
 }

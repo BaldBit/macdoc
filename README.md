@@ -1,28 +1,28 @@
-# Disk Helper
+# MacDoc
 
 A Mac app that shows how full your disk is, explains what can be cleaned, and cleans it with live progress. It also lives in the menu bar (drive icon with the free GB).
 
 ## Download
 
-1. Download **Disk-Helper-x.y.z.zip** from the [latest release](https://github.com/BaldBit/disk-helper/releases/latest) and double-click it.
-2. Drag **Disk Helper** into your Applications folder.
-3. Open it. The app isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Disk Helper. (Or run `xattr -dr com.apple.quarantine "/Applications/Disk Helper.app"` once.)
+1. Download **MacDoc-x.y.z.zip** from the [latest release](https://github.com/BaldBit/macdoc/releases/latest) and double-click it.
+2. Drag **MacDoc** into your Applications folder.
+3. Open it. The app isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to MacDoc. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` once.)
 4. The welcome screen walks you through three steps: **Full Disk Access** (one switch, so macOS never pops up a request for each protected folder), **open at login**, and **automatic cleaning**. Each step ticks itself off when it's done.
 
 Needs macOS 15 or later, on Apple silicon or Intel.
 
-Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. If you used 1.0.0, remove Disk Helper from the Full Disk Access list (select it, click −) and add it again once.
+Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2. If you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
 
 ## Build it yourself
 
 ```bash
-./build.sh            # builds build/Disk Helper.app (Apple silicon + Intel)
+./build.sh            # builds build/MacDoc.app (Apple silicon + Intel)
 ./build.sh --install  # also copies it to ~/Applications and opens it
 ```
 
 Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon. To publish a release: on GitHub open **Actions → Release → Run workflow** and type the new version (for example `1.0.2`). It builds, tags and publishes it. Nothing else runs on GitHub.
 
-Opening the app yourself shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open Disk Helper**, to bring the window back.
+Opening the app yourself shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open MacDoc**, to bring the window back.
 
 ## The window
 
@@ -30,7 +30,7 @@ Opening the app yourself shows the window; starting at login only puts the icon 
 - **Cards**: one per cache, with its size, a safety badge and a checkbox. **What gets deleted** opens what is removed, what happens afterwards, and the exact folders, projects or devices involved.
 - **Review & clean**: a confirmation sheet lists everything selected and its size before anything is deleted.
 - **Cleaning screen**: each step is ticked off as it runs, with a progress bar, a live "freed so far" count from the disk itself, and a summary when it finishes.
-- **Review yourself**: Downloads (with its biggest files), Trash (with Empty Trash, after asking), iPhone backups, Xcode archives and Time Machine snapshots. Disk Helper never deletes these on its own.
+- **Review yourself**: Downloads (with its biggest files), Trash (with Empty Trash, after asking), iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
 - **Recent activity**: the last things done.
 
 ## Cleanup items
@@ -56,7 +56,7 @@ A plain version of Activity Monitor. Every app's helper processes are added toge
 
 Every 30 minutes, if free space is under 20 GB, it cleans the items marked automatic (at most once a day). Docker is skipped if it isn't running, Flutter caches are only cleared in projects not built for 14 days, and `node_modules` is never cleaned automatically. It sends a notification if space stays low or a restart is due (at most once a day each).
 
-Everything it does is written to `~/Library/Logs/Disk Helper.log`.
+Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 ## Files
 
