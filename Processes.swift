@@ -204,6 +204,10 @@ final class ProcessMonitor: ObservableObject {
     @Published var cpuBusy = 0.0
     @Published var sort: Sort = .memory
     @Published var started = false
+    /// The last two minutes, one reading every 2 seconds (0...1), for the live graphs.
+    @Published var cpuHistory: [Double] = []
+    @Published var memoryHistory: [Double] = []
+    private var users = 0
     private var previous: [pid_t: ProcSample] = [:]
     private var previousTicks = cpuTicks()
     private var previousTime = Date()
@@ -214,7 +218,9 @@ final class ProcessMonitor: ObservableObject {
         apps.sorted { sort == .memory ? $0.memory > $1.memory : $0.cpu > $1.cpu }
     }
 
+    /// Several screens use the monitor; it runs while at least one of them is showing.
     func start() {
+        users += 1
         guard timer == nil else { return }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -223,6 +229,8 @@ final class ProcessMonitor: ObservableObject {
     }
 
     func stop() {
+        users = max(users - 1, 0)
+        guard users == 0 else { return }
         timer?.invalidate()
         timer = nil
     }
@@ -248,6 +256,10 @@ final class ProcessMonitor: ObservableObject {
                     let total = Double(ticks.total &- oldTicks.total)
                     if total > 0 { self.cpuBusy = Double(ticks.busy &- oldTicks.busy) / total * 100 }
                     self.started = true
+                }
+                if !previous.isEmpty {
+                    self.cpuHistory = Array((self.cpuHistory + [self.cpuBusy / 100]).suffix(60))
+                    self.memoryHistory = Array((self.memoryHistory + [Double(mem.used) / Double(max(mem.total, 1))]).suffix(60))
                 }
                 self.sampling = false
             }

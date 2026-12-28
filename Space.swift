@@ -66,6 +66,9 @@ struct Segment: Identifiable, Codable {
 /// What the What's Using Space tab measured, kept between launches so it doesn't
 /// measure everything again each time the app starts.
 struct SpaceSnapshot: Codable {
+    /// Bumped when what's measured changes, so older saved results are measured again.
+    static let currentVersion = 2
+    var version = SpaceSnapshot.currentVersion
     var date: Date
     var fullDiskAccess: Bool
     var folders: [String: [Node]]
@@ -156,18 +159,21 @@ func measureNode(_ node: Node) -> Node {
         // One du pass gives the folder's total and each folder directly inside it
         // (macOS du can't list files at the same time, so files are measured directly).
         var total: Int64 = 0
-        for line in sh("du -k -d 1 \(q(node.path)) 2>/dev/null").out.split(separator: "\n") {
+        // An app is one folder, Contents, so look inside that instead.
+        let contents = node.path + "/Contents"
+        let folder = node.path.hasSuffix(".app") && exists(contents) ? contents : node.path
+        for line in sh("du -k -d 1 \(q(folder)) 2>/dev/null").out.split(separator: "\n") {
             let parts = line.split(separator: "\t", maxSplits: 1)
             guard parts.count == 2, let kb = Int64(parts[0]) else { continue }
             let path = String(parts[1])
-            if path == node.path {
+            if path == folder {
                 total = kb * 1024
             } else {
                 node.children.append(Node(path: path, name: (path as NSString).lastPathComponent, isDir: true, bytes: kb * 1024))
             }
         }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: node.path)) ?? [] {
-            let path = (node.path as NSString).appendingPathComponent(name)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+            let path = (folder as NSString).appendingPathComponent(name)
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { continue }
             let bytes = allocatedSize(path)
@@ -201,7 +207,7 @@ final class SpaceModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        if let saved = SpaceSnapshot.load(), saved.fullDiskAccess == fullDiskAccess, let homeNodes = saved.folders[home] {
+        if let saved = SpaceSnapshot.load(), saved.version == SpaceSnapshot.currentVersion, saved.fullDiskAccess == fullDiskAccess, let homeNodes = saved.folders[home] {
             cache = saved.folders
             nodes = homeNodes
             segments = saved.segments
@@ -645,7 +651,17 @@ struct SpaceView: View {
 
             HStack(alignment: .top, spacing: 24) {
                 RingChart(space: space, hovered: $hovered)
-                legend
+                // As tall as the ring; scrolls, and follows what you point at on the ring.
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        legend.padding(.trailing, 12)
+                    }
+                    .scrollIndicators(.visible)
+                    .onChange(of: hovered) { _, id in
+                        if let id { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id) } }
+                    }
+                }
+                .frame(height: 440)
             }
             Text("Inner ring: what's in this folder. Outer ring: the biggest items inside each of those; the faded part is everything else. Hover to see details, click to go inside, click the middle to go back.")
                 .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)

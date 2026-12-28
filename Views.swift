@@ -55,7 +55,9 @@ struct Ring: View {
             Circle().stroke(.white.opacity(0.08), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: shown)
-                .stroke(AngularGradient(colors: [tint.opacity(0.5), tint, tint.opacity(0.9)], center: .center),
+                // The gradient starts and ends on the same shade, so the rounded start cap
+                // (which pokes back past 12 o'clock) doesn't show a hard colour edge.
+                .stroke(AngularGradient(colors: [tint.opacity(0.6), tint, tint.opacity(0.6)], center: .center),
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .shadow(color: tint.opacity(0.6), radius: 10)
@@ -255,6 +257,14 @@ struct MainWindow: View {
     // MARK: Hero
 
     var hero: some View {
+        VStack(spacing: 18) {
+            heroTop
+            Dashboard(model: model, monitor: monitor, tab: $tab)
+        }
+        .panel()
+    }
+
+    var heroTop: some View {
         HStack(spacing: 28) {
             ZStack {
                 Ring(value: model.used, tint: model.healthColor)
@@ -263,20 +273,15 @@ struct MainWindow: View {
                     Text("free of \(formatBytes(model.total))").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 200, height: 200)
+            .frame(width: 170, height: 170)
+            .padding(10)
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(headline).font(.title2.bold())
                 Text(subline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    stat("Used", "\(Int(model.used * 100))%", "internaldrive.fill", model.healthColor)
-                    stat("Swap", model.swapGB < 0.05 ? "None" : String(format: "%.1f GB", model.swapGB), "memorychip.fill", model.swapGB >= swapWarnGB ? .orange : .blue)
-                    stat("Up for", "\(Int(model.uptimeDays)) days", "clock.fill", model.uptimeDays >= uptimeWarnDays ? .orange : .purple)
-                    stat("Can free", "up to \(gbText(model.cleanable)) GB", "sparkles", .mint)
-                }
             }
+            Spacer(minLength: 0)
         }
-        .panel()
     }
 
     var headline: String {
@@ -286,17 +291,6 @@ struct MainWindow: View {
     var subline: String {
         model.scanning ? "Measuring what can be cleaned…"
             : "MacDoc found \(formatBytes(model.cleanable)) of caches and leftovers. Pick what to clean below; nothing is deleted until you confirm."
-    }
-
-    func stat(_ title: String, _ value: String, _ symbol: String, _ tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(tint).font(.title3)
-            Text(value).font(.headline).lineLimit(1)
-            Text(title).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     func restartBanner(_ text: String) -> some View {
