@@ -142,9 +142,10 @@ struct Confetti: View {
 // MARK: - Main window
 
 enum Tab: String, CaseIterable {
-    case storage = "Clean Up", space = "What's Using Space", memory = "Memory & Processor"
+    case overview = "Overview", storage = "Clean Up", space = "Disk Space", memory = "Apps & Memory"
     var symbol: String {
         switch self {
+        case .overview: return "gauge.with.dots.needle.67percent"
         case .storage: return "sparkles"
         case .space: return "chart.bar.xaxis"
         case .memory: return "memorychip.fill"
@@ -156,7 +157,8 @@ struct MainWindow: View {
     @ObservedObject var model: Model
     @StateObject private var monitor = ProcessMonitor()
     @StateObject private var space = SpaceModel()
-    @State private var tab: Tab = .storage
+    @StateObject private var sys = SystemMonitor()
+    @State private var tab: Tab = .overview
     @State private var appeared = false
     @State private var expanded: String?
     @AppStorage("onboarded") private var onboarded = false
@@ -168,6 +170,9 @@ struct MainWindow: View {
             VStack(spacing: 0) {
                 tabBar
                 switch tab {
+                case .overview:
+                    OverviewView(sys: sys, monitor: monitor, model: model, tab: $tab)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 case .storage:
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
@@ -209,7 +214,7 @@ struct MainWindow: View {
             }
         }
         .preferredColorScheme(.dark)
-        .frame(minWidth: 860, minHeight: 640)
+        .frame(minWidth: 940, minHeight: 680)
         .sheet(isPresented: $model.showConfirm) { ConfirmSheet(model: model) }
         .onAppear {
             // A Dock icon and a place in Cmd-Tab while the window is open, so it
@@ -257,11 +262,7 @@ struct MainWindow: View {
     // MARK: Hero
 
     var hero: some View {
-        VStack(spacing: 18) {
-            heroTop
-            Dashboard(model: model, monitor: monitor, tab: $tab)
-        }
-        .panel()
+        heroTop.panel()
     }
 
     var heroTop: some View {

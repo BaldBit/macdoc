@@ -24,7 +24,20 @@ Needs the Xcode command line tools. Releases are signed with the project's certi
 
 Opening the app yourself shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open MacDoc**, to bring the window back.
 
-## The window
+## Overview tab
+
+The first tab is a live picture of the whole Mac, updated every 1.5 seconds:
+
+- **Header**: the Mac's name, chip, macOS version, memory, time since restart, VPN and temperature.
+- **Processor**: total load with a two-minute graph (point at it to read any moment) and a bar for each core.
+- **Memory**: what it's made of (apps, macOS, compressed, cached files, free), how tight it is, and a graph.
+- **Network**: download and upload speed with a graph.
+- **Storage**: space used and free, disk read and write speed, and a button to Clean Up.
+- **Battery** (laptops): charge, charging state, battery health and charge cycles.
+- **Busiest apps**: the top five by processor or memory.
+- **Checkup**: disk space, memory, swap, temperature and whether a restart is due, each green or orange.
+
+## Clean Up tab
 
 - **Disk ring**: free space, with tiles for space used, swap, days since restart and how much can be freed. A banner suggests a restart when swap passes 8 GB or the Mac has run 5+ days.
 - **Cards**: one per cache, with its size, a safety badge and a checkbox. **What gets deleted** opens what is removed, what happens afterwards, and the exact folders, projects or devices involved.
@@ -39,14 +52,14 @@ Automatic and safe: Docker unused images and cache, app caches in `~/Library/Cac
 
 Only when you choose: Dart and Flutter package downloads, Maven and Gradle downloads, and `node_modules` in idle projects.
 
-## What's Using Space tab
+## Disk Space tab
 
 - **Where your disk space goes**: one bar splitting the disk into your files, Applications, macOS, iPhone simulators, shared apps & tools, swap, locked folders and free space.
 - **What's taking space**: a ring chart of the current folder. The inner ring is what's in it, the outer ring the biggest items inside each of those (the faded part is everything else). Hover for details, click to go inside, click the middle to go back. Folders macOS protects are shown locked until Full Disk Access is on; they are never opened, so there are no permission pop-ups.
 - **Biggest files**: files and app copies over 100 MB that are really on this Mac, found with Spotlight. Each says what it is when it shouldn't simply be deleted (Docker's disk, app updater copies, files synced with the cloud).
 - **Move to Trash** (after asking) is offered only for files outside `~/Library`; they can be put back from the Trash.
 
-## Memory & Processor tab
+## Apps & Memory tab
 
 A plain version of Activity Monitor. Every app's helper processes are added together, so each app is one row. It shows how much memory and processor each app uses (refreshed every 2 seconds), whether memory is fine, tight or overloaded, how busy the processor is, and swap. Each app has a Quit button, which asks first and lets the app ask to save your work.
 

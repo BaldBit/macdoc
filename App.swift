@@ -37,7 +37,7 @@ struct MacDocApp: App {
             MainWindow(model: model)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 980, height: 780)
+        .defaultSize(width: 1080, height: 880)
 
         MenuBarExtra {
             MenuPanel(model: model)
