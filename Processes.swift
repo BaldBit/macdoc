@@ -10,6 +10,7 @@ struct ProcSample {
     let path: String
     let footprint: UInt64   // the "Memory" column in Activity Monitor
     let cpuNanos: UInt64    // total processor time used so far
+    var written: UInt64 = 0 // bytes written to disk so far
 }
 
 private let timebase: mach_timebase_info_data_t = {
@@ -34,7 +35,8 @@ func sampleProcesses() -> [pid_t: ProcSample] {
         guard ok == 0, proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count)) > 0 else { continue }
         let ticks = usage.ri_user_time + usage.ri_system_time
         samples[pid] = ProcSample(pid: pid, path: String(cString: pathBuffer), footprint: usage.ri_phys_footprint,
-                                  cpuNanos: ticks * UInt64(timebase.numer) / UInt64(timebase.denom))
+                                  cpuNanos: ticks * UInt64(timebase.numer) / UInt64(timebase.denom),
+                                  written: usage.ri_diskio_byteswritten)
     }
     return samples
 }
@@ -57,7 +59,7 @@ nonisolated(unsafe) private var ownerCache: [String: (key: String, name: String,
 nonisolated(unsafe) private var iconCache: [String: NSImage] = [:]
 private let cacheLock = NSLock()
 
-private func owner(of path: String) -> (key: String, name: String, isApp: Bool, isSystem: Bool) {
+func owner(of path: String) -> (key: String, name: String, isApp: Bool, isSystem: Bool) {
     cacheLock.lock(); defer { cacheLock.unlock() }
     if let known = ownerCache[path] { return known }
     let found = findOwner(of: path)
@@ -218,7 +220,9 @@ func boostCandidates(_ apps: [AppUsage]) -> [BoostCandidate] {
 
 @MainActor
 final class ProcessMonitor: ObservableObject {
-    enum Sort: String, CaseIterable { case memory = "Memory", cpu = "Processor" }
+    enum Sort: String, CaseIterable { case memory = "Memory", cpu = "Processor"
+        static var options: [(value: Sort, name: String, order: String)] { allCases.map { ($0, $0.rawValue, "highest first") } }
+    }
 
     @Published var apps: [AppUsage] = []
     @Published var memory = MemorySummary()

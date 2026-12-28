@@ -15,11 +15,12 @@ MacDoc measures every part of the disk, cleans the caches that are safe to delet
 
 ## Why MacDoc
 
-"Your disk is almost full" doesn't say what filled it. Storage settings lump much of it into "System Data". Cleaner apps scare you with red numbers and want a subscription. MacDoc does three things instead:
+"Your disk is almost full" doesn't say what filled it. Storage settings lump much of it into "System Data". Cleaner apps scare you with red numbers and want a subscription. MacDoc does four things instead:
 
 - **Shows the whole disk adding up.** Used plus free equals your disk's size, split into your files, apps, macOS, simulators and the rest, so nothing hides.
 - **Cleans what is safe to clean.** Developer and app caches that grow quietly (Docker, Xcode, npm, pnpm, Homebrew, Flutter, logs), each with a plain explanation of what goes. Nothing is deleted until you confirm.
 - **Tells you what your Mac is doing.** Processor, memory, network, batteries and apps, in words instead of Activity Monitor's columns.
+- **Remembers what happened.** A week of history shows when the Mac slowed down, lost space or drained its battery, and which app was likely behind it.
 
 ## Overview
 
@@ -63,6 +64,21 @@ A plain version of Activity Monitor. Every app's helper processes are added toge
 
 **Free up memory** lists the apps holding the most memory, ticks the ones you haven't used for 30 minutes, and quits the ones you choose (each can still ask to save your work). It never "cleans" memory without quitting apps, as memory cleaners do: on a Mac that only slows things down.
 
+**Installed** lists your apps by size and uninstalls one together with what it leaves behind. Files carrying the app's own identifier are ticked; ones that only share its name are listed under **Check first** for you to decide. Files outside your home folder are shown but left alone. It also finds leftovers of apps that are already gone. Everything goes to the Trash.
+
+**Startup** shows the background helpers apps install, when each runs and whether it's running, with a switch for yours. Helpers for the whole Mac are listed but need an administrator, and apps that open at login are managed in System Settings, one click away.
+
+## History
+
+MacDoc takes one reading a minute while it runs and keeps 7 days on your Mac:
+
+- A timeline of processor, memory, free space and battery. Point at any moment to see the busiest apps
+- **What happened**, in plain words: slowdowns, 5 GB or more of space disappearing within an hour, and fast battery drain, in use or asleep
+- The app most likely behind each one, when the readings support it, and how often it has happened this week
+- Which apps used the processor and wrote to the disk most
+
+macOS doesn't let apps read some system processes, or programs that start and finish between two readings, so MacDoc says when it can't tell.
+
 ## Menu bar
 
 <img src="docs/images/panel.png" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
@@ -83,7 +99,7 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 The gear beside the tabs (or **⌘,**) opens a small Settings popup:
 
-- **Open at login** and **clean automatically**
+- **Open at login**, **clean automatically** and **keep a 7-day history** (with a button to delete it)
 - **Menu bar:** show or remove MacDoc's menu bar item, choose processor, memory, disk space and VPN, and show or hide percentages. Without the item, open MacDoc from Applications; it keeps cleaning in the background either way
 - **Updates:** MacDoc checks for a new version once a day and offers to install it; **Check now** looks straight away
 - **Theme:** MacDoc, Sunset, Ocean, Forest or Graphite recolours the window and menu bar panel
@@ -93,7 +109,7 @@ The gear beside the tabs (or **⌘,**) opens a small Settings popup:
 
 ## Private by design
 
-- **No account, no analytics.** MacDoc reads your disk and system on your Mac and sends nothing anywhere. The only thing it fetches is the list of releases from GitHub, once a day, to see if there's a new version; you can turn that off in Settings.
+- **No account, no analytics.** MacDoc reads your disk and system on your Mac and sends nothing anywhere. Its history, which includes the names of apps you used, stays in a folder only your account can read. The only thing it fetches is the list of releases from GitHub, once a day, to see if there's a new version; you can turn that off in Settings.
 - **You confirm every deletion.** Your own files go to the Trash, so you can put them back.
 - **Permissions asked once.** The welcome screen explains Full Disk Access and Bluetooth and why each helps. Both are optional.
 
@@ -113,6 +129,7 @@ Opening the app shows the window; starting at login only puts the icon in the me
 ```bash
 ./build.sh            # builds build/MacDoc.app (Apple silicon + Intel)
 ./build.sh --install  # also copies it to ~/Applications and opens it
+./Tests/run.sh        # checks the removal and history rules, on made-up data
 ```
 
 Needs the Xcode command line tools. The first build downloads [Sparkle](https://sparkle-project.org) (the update framework) into `vendor/` and checks its checksum. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon.
@@ -130,6 +147,8 @@ To try an update before releasing it, build a copy that reads a local feed: `FEE
 | `Smooth.swift` | Animated rings, bars, numbers and charts drawn with Core Animation, so live updates stay light |
 | `Space.swift` | Disk Space measuring and the ring chart |
 | `Processes.swift`, `ProcessesView.swift` | Per-app memory and processor use, and its tab |
+| `Uninstall.swift`, `Startup.swift`, `AppsView.swift` | Finding an app's files, background helpers, and their screens |
+| `History.swift`, `HistoryView.swift` | The minute-by-minute recorder, the rules for what happened, and the History tab |
 | `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |
 | `Views.swift`, `MenuBar.swift`, `Onboarding.swift` | The window, Clean Up, the menu bar panel and the welcome screen |
 | `Settings.swift`, `Theme.swift`, `Updates.swift` | The Settings popup, the colour themes and shared button and scroll bar styles, and updates (Sparkle) |
