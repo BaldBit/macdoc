@@ -202,11 +202,30 @@
   .mbar .left b { font-weight: 700; }
   .mbar .right { margin-left: auto; display: flex; gap: 14px; align-items: center; }
   .mbar svg { width: 16px; height: 16px; }
-  .mbar .md { display: flex; align-items: center; gap: 5px; padding: 2px 4px; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .mbar .md .vpn { margin-left: 2px; }
+  .mbar .md { display: flex; align-items: center; gap: 9px; padding: 2px 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .mbar .mr { display: flex; align-items: center; gap: 4px; }
+  .mbar .mr svg { width: 18px; height: 18px; color: #fff; }
+  .mbar .mr .trk { fill: none; stroke: rgb(0 0 0 / .45); stroke-width: 2.4; }
+  /* The used part: white, drawn round from the top as the scene comes into view. */
+  .mbar .mr .use { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 10px 10px;
+    stroke-dasharray: 50.27; stroke-dashoffset: 50.27; transition: stroke-dashoffset 1.2s var(--ease) .5s; }
+  .desk.in .mbar .mr .use { stroke-dashoffset: calc(50.27 * (1 - var(--p) / 100)); }
+  .mbar .md .vpn { width: 15px; height: 15px; }
+  .mbar span { white-space: nowrap; }
+  @media (max-width: 1180px) { .mbar .left span:nth-of-type(3) { display: none; } }
   .drop { position: absolute; top: 38px; right: 14px; width: min(270px, 72%); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .12);
     transform-origin: 85% 0; transform: translateY(-14px) scale(.92); opacity: 0; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1), opacity .4s; }
   .desk.in .drop { transform: none; opacity: 1; transition-delay: .35s; }
+  /* Make it yours */
+  .yours { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .sw { display: grid; justify-items: center; gap: 8px; padding: 10px 10px 8px; border-radius: 16px; border: 1px solid var(--line); background: rgb(255 255 255 / .03);
+    color: var(--muted); font: 600 13px var(--text); cursor: pointer; transition: transform .2s var(--ease), border-color .2s, color .2s; }
+  .sw span { width: 52px; height: 10px; border-radius: 99px; background: linear-gradient(90deg, var(--a), var(--b)); }
+  .sw:hover { transform: translateY(-2px); color: var(--ink); }
+  .sw.on { border-color: #fff; color: var(--ink); box-shadow: 0 0 0 1px #fff inset; }
+  .settings-shot { margin: 0; justify-self: center; width: min(380px, 100%); border-radius: 18px; overflow: hidden;
+    box-shadow: 0 40px 90px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .1), 0 0 80px color-mix(in srgb, var(--magenta) 25%, transparent); }
   .feature-list { display: grid; gap: 22px; margin: 0; padding: 0; list-style: none; }
   .feature-list li { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-items: start; }
   .feature-list .ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
@@ -261,7 +280,7 @@
   footer .links a:hover { color: var(--ink); }
 
   @media (max-width: 900px) {
-    .live, .menubar-scene, .promises { grid-template-columns: 1fr; }
+    .live, .menubar-scene, .promises, .yours { grid-template-columns: 1fr; }
     .story { grid-template-columns: 1fr; gap: 0; }
     .pin { display: none; }
     .chapter { min-height: 0; opacity: 1; padding: 40px 0; }
@@ -280,6 +299,9 @@
     .install-steps { grid-template-columns: 1fr; }
     .desk { min-height: 700px; }
     .mbar .left span, .mbar .hide-s { display: none; }
+    .swatches { gap: 7px; }
+    .sw { padding: 9px 7px 7px; font-size: 12px; }
+    .sw span { width: 40px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -476,7 +498,7 @@
           <div class="right">
             <svg class="hide-s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>
             <svg class="hide-s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="3"/><rect x="4.5" y="9.5" width="11" height="5" rx="1" fill="currentColor"/><path d="M22 11v2"/></svg>
-            <span class="md" title="17.7 GB free · VPN connected"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 14h4"/></svg><span>17.7 GB</span><svg class="vpn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="currentColor"/><path d="M8.5 12l2.4 2.4 4.6-4.8" fill="none" stroke="#141028" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="md" title="Disk 93% used · Memory 62% · VPN connected"><span class="mr"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv" data-ring="disk">93%</span></span><span class="mr"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:62"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv" data-ring="mem">62%</span></span><svg class="vpn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span>
             <span>Mon 9:41</span>
           </div>
         </div>
@@ -484,8 +506,8 @@
       </div>
       <div>
         <div class="kicker reveal" style="--tint:var(--green)">Menu bar</div>
-        <h2 class="reveal">Free space, one glance away.</h2>
-        <p class="sub reveal">MacDoc sits in the menu bar with a ring each for disk, processor and memory, and a green shield while a VPN is on. Click it for the essentials.</p>
+        <h2 class="reveal">Your Mac, one glance away.</h2>
+        <p class="sub reveal">Small rings in the menu bar fill as disk space and memory are used, with a green shield while a VPN is on. Add the processor, hide the numbers, or show just the icon. Click it for the essentials.</p>
         <ul class="feature-list" style="margin-top:36px">
           <li class="reveal" style="--c:var(--blue)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span><div><b>Processor, memory and disk</b><span>Three bars that glide to their new value.</span></div></li>
           <li class="reveal" style="--c:var(--green); --d:.08s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg></span><div><b>A switch for each VPN</b><span>Connect or disconnect without opening settings.</span></div></li>
@@ -493,6 +515,31 @@
           <li class="reveal" style="--c:var(--magenta); --d:.24s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 2.5c-1 1 1 2 0 3.5M12 2.5c-1 1 1 2 0 3.5"/></svg></span><div><b>Keep awake</b><span>Stop the Mac and its screen from sleeping, until you say so.</span></div></li>
         </ul>
       </div>
+    </div>
+  </section>
+
+  <section class="wrap block" id="yours">
+    <div class="yours">
+      <div>
+        <div class="kicker reveal" style="--tint:var(--magenta)">Settings</div>
+        <h2 class="reveal">Make it yours.</h2>
+        <p class="sub reveal">The gear beside the tabs opens a small Settings card. Pick a theme and the whole window changes colour. Try it on this page:</p>
+        <div class="swatches reveal" role="group" aria-label="Theme">
+          <button class="sw on" type="button" data-a="#D33AF0" data-b="#3A86FF" aria-pressed="true" style="--a:#D33AF0; --b:#3A86FF"><span></span>MacDoc</button>
+          <button class="sw" type="button" data-a="#F5548C" data-b="#FF9933" aria-pressed="false" style="--a:#F5548C; --b:#FF9933"><span></span>Sunset</button>
+          <button class="sw" type="button" data-a="#21CCD9" data-b="#3373FF" aria-pressed="false" style="--a:#21CCD9; --b:#3373FF"><span></span>Ocean</button>
+          <button class="sw" type="button" data-a="#4DD973" data-b="#1AA69E" aria-pressed="false" style="--a:#4DD973; --b:#1AA69E"><span></span>Forest</button>
+          <button class="sw" type="button" data-a="#B8B8B8" data-b="#737373" aria-pressed="false" style="--a:#B8B8B8; --b:#737373"><span></span>Graphite</button>
+        </div>
+        <ul class="feature-list" style="margin-top:40px">
+          <li class="reveal" style="--c:var(--blue)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="4" rx="1.5"/><path d="M6 13h12M6 17h8"/></svg></span><div><b>Your menu bar, your way</b><span>Choose processor, memory, disk space and VPN, show or hide the percentages, or remove it.</span></div></li>
+          <li class="reveal" style="--c:var(--green); --d:.08s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/><path d="M12 8v5l3 2"/></svg></span><div><b>Updates itself</b><span>A red dot on the gear when a new version is ready. One click installs it, checked against the project's signing key.</span></div></li>
+          <li class="reveal" style="--c:var(--orange); --d:.16s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/><circle cx="12" cy="12" r="9"/></svg></span><div><b>Login and automatic cleaning</b><span>Two switches, in one place.</span></div></li>
+        </ul>
+      </div>
+      <figure class="settings-shot reveal">
+        <img src="images/settings.jpg" width="776" height="1668" loading="lazy" alt="MacDoc's Settings card: open at login, automatic cleaning, menu bar choices, updates, five themes and links.">
+      </figure>
     </div>
   </section>
 
@@ -525,7 +572,7 @@
       <li style="--i:0"><b>Download</b><p>Get the zip from the latest release on GitHub and double-click it.</p></li>
       <li style="--i:1"><b>Move it</b><p>Drag MacDoc into your Applications folder.</p></li>
       <li style="--i:2"><b>Open it once</b><p>MacDoc isn't notarised by Apple yet, so macOS asks first. In System Settings, Privacy &amp; Security, click Open Anyway.</p></li>
-      <li style="--i:3"><b>Follow the welcome</b><p>It walks you through Full Disk Access, opening at login and automatic cleaning.</p></li>
+      <li style="--i:3"><b>Follow the welcome</b><p>It walks you through Full Disk Access, opening at login and automatic cleaning. From then on, MacDoc updates itself.</p></li>
     </ol>
     <p class="note reveal" style="margin-top:34px">Prefer the Terminal? After moving it, run <code>xattr -dr com.apple.quarantine /Applications/MacDoc.app</code></p>
   </section>
@@ -584,6 +631,25 @@
   }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   onScroll();
+
+  // Theme picker: the page takes the theme's two colours, as the app's window does.
+  document.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.sw').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', o === b); });
+    document.documentElement.style.setProperty('--magenta', b.dataset.a);
+    document.documentElement.style.setProperty('--blue', b.dataset.b);
+  }));
+
+  // The menu bar's memory ring drifts a little, as it does on a real Mac.
+  const memRing = document.querySelector('.mbar .use.mem'), memText = document.querySelector('.mbar [data-ring="mem"]');
+  if (memRing && !reduce) {
+    let m = 62;
+    setInterval(() => {
+      if (!$('#desk').classList.contains('in') || document.hidden) return;
+      m = clamp(m + (Math.random() - .5) * 6, 52, 74);
+      memRing.style.setProperty('--p', m.toFixed(1));
+      memText.textContent = Math.round(m) + '%';
+    }, 2000);
+  }
 
   // Reveal on scroll.
   const seen = new IntersectionObserver((entries) => entries.forEach((e) => {

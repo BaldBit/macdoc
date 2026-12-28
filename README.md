@@ -81,7 +81,9 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 ## Settings, themes and updates
 
-The gear beside the tabs (or **⌘,**) opens a small Settings popup:
+<img src="docs/images/settings.jpg" width="300" align="right" alt="MacDoc's Settings card">
+
+The gear beside the tabs (or **⌘,**) opens a small Settings card:
 
 - **Open at login** and **clean automatically**
 - **Menu bar:** show or remove MacDoc's menu bar item, choose processor, memory, disk space and VPN, and show or hide percentages. Without the item, open MacDoc from Applications; it keeps cleaning in the background either way
