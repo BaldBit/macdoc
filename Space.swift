@@ -718,6 +718,37 @@ struct SpaceView: View {
 
     // MARK: Overview
 
+    // The bar's pieces are built in small steps: one long expression here
+    // made the compiler on GitHub's Mac runners give up type-checking it.
+    private func segmentWidth(_ s: Segment, in width: CGFloat) -> CGFloat {
+        let total = max(space.segments.reduce(Int64(0)) { $0 + $1.bytes }, 1)
+        let room = width - CGFloat(space.segments.count - 1) * 3
+        return max(4, room * CGFloat(Double(s.bytes) / Double(total)))
+    }
+
+    private func segmentFill(_ s: Segment) -> AnyShapeStyle {
+        if s.id == "free" { return AnyShapeStyle(s.color.opacity(0.25)) }
+        if s.id == "measuring" { return AnyShapeStyle(s.color.opacity(0.08)) }
+        return AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom))
+    }
+
+    private func segmentBar(_ s: Segment, width: CGFloat, lit: String?) -> some View {
+        let isLit = lit == s.id
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        return shape
+            .fill(segmentFill(s))
+            .overlay { if s.isPending { PendingSweep(tint: s.id == "measuring" ? .white : s.color) } }
+            .overlay { shape.strokeBorder(.white.opacity(isLit ? 0.9 : 0), lineWidth: 2) }
+            .frame(width: width)
+            .opacity(lit == nil || isLit ? 1 : 0.3)
+            .scaleEffect(y: isLit ? 1.25 : 1)
+            .shadow(color: isLit ? s.color.opacity(0.8) : .clear, radius: 8)
+            .onHover { inside in
+                if inside { hoveredSegment = s.id } else if hoveredSegment == s.id { hoveredSegment = nil }
+            }
+            .help("\(s.name): \(formatBytes(s.bytes))")
+    }
+
     var overview: some View {
         let total = max(space.segments.reduce(Int64(0)) { $0 + $1.bytes }, 1)
         let free = space.segments.first { $0.id == "free" }?.bytes ?? 0
@@ -760,20 +791,7 @@ struct SpaceView: View {
                     GeometryReader { geo in
                         HStack(spacing: 3) {
                             ForEach(space.segments) { s in
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(s.id == "free" || s.id == "measuring" ? AnyShapeStyle(s.color.opacity(s.id == "free" ? 0.25 : 0.08))
-                                          : AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom)))
-                                    .overlay { if s.isPending { PendingSweep(tint: s.id == "measuring" ? .white : s.color) } }
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .strokeBorder(.white.opacity(lit == s.id ? 0.9 : 0), lineWidth: 2)
-                                    }
-                                    .frame(width: max(4, (geo.size.width - CGFloat(space.segments.count - 1) * 3) * CGFloat(Double(s.bytes) / Double(total))))
-                                    .opacity(lit == nil || lit == s.id ? 1 : 0.3)
-                                    .scaleEffect(y: lit == s.id ? 1.25 : 1)
-                                    .shadow(color: lit == s.id ? s.color.opacity(0.8) : .clear, radius: 8)
-                                    .onHover { inside in hoveredSegment = inside ? s.id : (hoveredSegment == s.id ? nil : hoveredSegment) }
-                                    .help("\(s.name): \(formatBytes(s.bytes))")
+                                segmentBar(s, width: segmentWidth(s, in: geo.size.width), lit: lit)
                             }
                         }
                     }
