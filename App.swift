@@ -44,10 +44,7 @@ struct MacDocApp: App {
         MenuBarExtra {
             MenuPanel(model: model).themed()
         } label: {
-            Image(nsImage: menuBarImage(
-                symbol: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive",
-                text: model.total > 0 ? "\(model.free / gb) GB" : "",
-                vpn: model.vpnConnected))
+            MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
     }

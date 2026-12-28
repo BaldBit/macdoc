@@ -2,10 +2,11 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// The gear beside the tabs. Opens Settings in a small popup (also with Command-comma).
+/// The gear beside the tabs. Opens the Settings card (also with Command-comma).
+/// A red dot on it means a new version is waiting.
 struct SettingsButton: View {
-    @ObservedObject var model: Model
-    @State private var open = false
+    @Binding var open: Bool
+    @ObservedObject private var updates = Updates.shared
 
     var body: some View {
         Button { open.toggle() } label: {
@@ -14,15 +15,70 @@ struct SettingsButton: View {
                 .foregroundStyle(open ? .primary : .secondary)
                 .frame(width: 34, height: 34)
                 .background(.white.opacity(open ? 0.14 : 0.06), in: Circle())
+                .overlay(alignment: .topTrailing) {
+                    if updates.available != nil {
+                        Circle().fill(.red)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 1.5))
+                            .shadow(color: .red.opacity(0.7), radius: 4)
+                            .offset(x: 1, y: -1)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .keyboardShortcut(",", modifiers: .command)
-        .help("Settings (⌘,)")
-        .accessibilityLabel("Settings")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            SettingsView(model: model).themed()
+        .help(updates.available.map { "MacDoc \($0) is ready to install. Open Settings to update." } ?? "Settings (⌘,)")
+        .accessibilityLabel(updates.available == nil ? "Settings" : "Settings, update available")
+        .animation(.spring(duration: 0.4), value: updates.available)
+    }
+}
+
+/// Settings as a card in the window, with a pointer up to the gear. Card and pointer are
+/// one shape filled by one backdrop, so their colours always match.
+struct SettingsPopup: View {
+    @ObservedObject var model: Model
+    var close: () -> Void
+    /// From the card's right edge to the middle of the gear above it.
+    private let pointerInset: CGFloat = 25
+
+    var body: some View {
+        let shape = Callout(pointerInset: pointerInset)
+        ViewThatFits(in: .vertical) {
+            SettingsView(model: model)
+            ScrollView { SettingsView(model: model) }.themedScroll()
         }
+        .padding(.top, Callout.pointerHeight)
+        .frame(width: 380)
+        .background(Backdrop().clipShape(shape))
+        .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 1))
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+        .background {
+            // Escape closes the card.
+            Button("", action: close).keyboardShortcut(.cancelAction).opacity(0)
+        }
+    }
+}
+
+/// A rounded card with a small pointer on its top edge.
+struct Callout: Shape {
+    static let pointerHeight: CGFloat = 8
+    var pointerInset: CGFloat
+    var radius: CGFloat = 16
+
+    func path(in rect: CGRect) -> Path {
+        let body = CGRect(x: rect.minX, y: rect.minY + Self.pointerHeight, width: rect.width, height: rect.height - Self.pointerHeight)
+        var path = Path(roundedRect: body, cornerRadius: radius, style: .continuous)
+        let tip = CGPoint(x: rect.maxX - pointerInset, y: rect.minY)
+        var pointer = Path()
+        pointer.move(to: CGPoint(x: tip.x - 9, y: body.minY + 0.5))
+        pointer.addQuadCurve(to: CGPoint(x: tip.x, y: tip.y), control: CGPoint(x: tip.x - 3, y: body.minY))
+        pointer.addQuadCurve(to: CGPoint(x: tip.x + 9, y: body.minY + 0.5), control: CGPoint(x: tip.x + 3, y: body.minY))
+        pointer.closeSubpath()
+        path.addPath(pointer)
+        return path
     }
 }
 
@@ -45,16 +101,21 @@ struct SettingsView: View {
             }
 
             section("General", symbol: "slider.horizontal.3") {
-                Toggle("Open MacDoc when I log in", isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
-                Toggle("Clean automatically when free space is under \(Int(autoCleanBelow / gb)) GB", isOn: $autoClean)
+                switchRow("Open MacDoc when I log in", isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
+                switchRow("Clean automatically when free space is under \(Int(autoCleanBelow / gb)) GB", isOn: $autoClean)
             }
 
             section("Updates", symbol: "arrow.triangle.2.circlepath") {
-                Toggle("Check for updates once a day", isOn: $updates.automatic)
+                switchRow("Check for updates once a day", isOn: $updates.automatic)
                 HStack {
-                    Text(lastChecked).font(.caption).foregroundStyle(.secondary)
+                    if let version = updates.available {
+                        Label("MacDoc \(version) is ready", systemImage: "arrow.down.circle.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.red)
+                    } else {
+                        Text(lastChecked).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Button("Check now") { updates.checkNow() }
+                    Button(updates.available == nil ? "Check now" : "Update") { updates.checkNow() }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(!updates.canCheck)
                 }
@@ -86,9 +147,16 @@ struct SettingsView: View {
         .tint(palette.accent)
         .padding(20)
         .frame(width: 380)
-        .background(Backdrop())
-        .preferredColorScheme(.dark)
         .onAppear { openAtLogin = SMAppService.mainApp.status == .enabled }
+    }
+
+    /// A setting on the left, its switch lined up on the right.
+    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Text(title).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Toggle(title, isOn: isOn).labelsHidden()
+        }
     }
 
     private func section<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {

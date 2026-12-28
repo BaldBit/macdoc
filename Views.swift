@@ -123,6 +123,7 @@ struct MainWindow: View {
     @State private var forward = true
     @State private var appeared = false
     @State private var expanded: String?
+    @State private var showSettings = false
     @AppStorage("onboarded") private var onboarded = false
     @Namespace private var tabSpace
 
@@ -160,6 +161,18 @@ struct MainWindow: View {
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
 
+            if showSettings {
+                // A click anywhere outside the card closes it.
+                Color.black.opacity(0.25).ignoresSafeArea()
+                    .onTapGesture { closeSettings() }
+                    .transition(.opacity)
+                SettingsPopup(model: model) { closeSettings() }
+                    .padding(.top, 70).padding(.trailing, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
+                    .zIndex(1)
+            }
+
             if !onboarded {
                 OnboardingView(model: model) { withAnimation(.spring(duration: 0.6)) { onboarded = true } }
                     .transition(.opacity.combined(with: .scale(scale: 1.03)))
@@ -179,6 +192,8 @@ struct MainWindow: View {
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
+
+    func closeSettings() { withAnimation(.spring(duration: 0.3, bounce: 0.15)) { showSettings = false } }
 
     // MARK: Tabs
 
@@ -248,7 +263,12 @@ struct MainWindow: View {
         .background(.white.opacity(0.06), in: Capsule())
         .frame(maxWidth: .infinity)
         .overlay(alignment: .leading) { AppBadge().padding(.leading, 24) }
-        .overlay(alignment: .trailing) { SettingsButton(model: model).padding(.trailing, 24) }
+        .overlay(alignment: .trailing) {
+            SettingsButton(open: Binding(get: { showSettings }, set: { on in
+                withAnimation(.spring(duration: 0.3, bounce: 0.15)) { showSettings = on }
+            }))
+            .padding(.trailing, 24)
+        }
         .padding(.top, 30)   // clear of the window's traffic-light buttons
         .padding(.bottom, 4)
     }

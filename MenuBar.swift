@@ -151,28 +151,49 @@ struct VPNBlock: View {
     }
 }
 
-// MARK: - Menu bar icon
+// MARK: - Menu bar item
 
-/// The menu bar item: free space, plus a shield when VPNs are set up: filled with a
-/// tick while at least one is connected, crossed out while none is. Drawn as one
-/// template image so macOS tints it like the other menu bar icons.
-@MainActor
-func menuBarImage(symbol: String, text: String, vpn: Bool?) -> NSImage {
-    let view = HStack(spacing: 4) {
-        Image(systemName: symbol)
-        if !text.isEmpty { Text(text) }
-        if let vpn {
-            Image(systemName: vpn ? "checkmark.shield.fill" : "shield.slash")
-                .padding(.leading, 3)
-        }
+/// The menu bar item, as on the website: a soft pill with the free space, and a dot for
+/// VPNs (green and glowing while one is connected, grey while none is; no dot without VPNs).
+/// It's drawn in colour, so it follows the menu bar's light or dark look itself.
+struct MenuBarLabel: View {
+    @ObservedObject var model: Model
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Image(nsImage: menuBarImage(
+            symbol: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive",
+            text: model.total > 0 ? "\(model.free / gb) GB" : "",
+            vpn: model.vpnConnected,
+            warn: model.lowSpace && !model.isCleaning,
+            dark: scheme == .dark))
     }
-    .font(.system(size: 13, weight: .medium))
-    .foregroundStyle(.black)
+}
+
+@MainActor
+func menuBarImage(symbol: String, text: String, vpn: Bool?, warn: Bool, dark: Bool) -> NSImage {
+    let ink: Color = dark ? .white : .black
+    let view = HStack(spacing: 5) {
+        if let vpn {
+            Circle()
+                .fill(vpn ? Color.green : ink.opacity(0.35))
+                .frame(width: 6, height: 6)
+                .shadow(color: vpn ? .green : .clear, radius: 2.5)
+        }
+        Image(systemName: symbol)
+            .foregroundStyle(warn ? Color.orange : ink)
+        if !text.isEmpty { Text(text).monospacedDigit() }
+    }
+    .font(.system(size: 12.5, weight: .semibold))
+    .foregroundStyle(ink)
+    .padding(.horizontal, 7)
+    .frame(height: 18)
+    .background(ink.opacity(dark ? 0.2 : 0.1), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+    .padding(.vertical, 2)
     .fixedSize()
-    .frame(height: 16)
     let renderer = ImageRenderer(content: view)
     renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
     let image = renderer.nsImage ?? NSImage()
-    image.isTemplate = true
+    image.isTemplate = false
     return image
 }
