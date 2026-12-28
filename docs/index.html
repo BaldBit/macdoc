@@ -253,7 +253,12 @@
   @keyframes float { 50% { transform: translateY(-12px) rotate(-3deg); } }
   .finale .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 36px; }
   footer { border-top: 1px solid var(--line); padding: 30px 0 50px; font-size: 14px; color: var(--muted); }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 28px; justify-content: space-between; align-items: center; }
+  footer .made { display: grid; gap: 4px; }
+  footer .made a { color: var(--ink); font-weight: 700; text-decoration: none; background: linear-gradient(90deg, var(--magenta), var(--blue)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+  footer .links a { text-decoration: none; color: var(--muted); transition: color .2s; }
+  footer .links a:hover { color: var(--ink); }
 
   @media (max-width: 900px) {
     .live, .menubar-scene, .promises { grid-template-columns: 1fr; }
@@ -544,8 +549,15 @@
 
 <footer>
   <div class="wrap">
-    <span>MacDoc is free and open source under the MIT License.</span>
-    <a href="https://github.com/BaldBit/macdoc">Source and issues on GitHub</a>
+    <div class="made">
+      <span>Made by <a href="https://github.com/BaldBit">BaldBit</a></span>
+      <span>MacDoc is free and open source under the MIT License.</span>
+    </div>
+    <nav class="links" aria-label="Elsewhere">
+      <a href="https://www.roshanind.dev/">Portfolio</a>
+      <a href="https://github.com/BaldBit">GitHub profile</a>
+      <a href="https://github.com/BaldBit/macdoc">Source and issues</a>
+    </nav>
   </div>
 </footer>
 
