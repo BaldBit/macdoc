@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MacDoc: find out what filled your Mac's disk</title>
-<meta name="description" content="MacDoc measures your whole disk, cleans the caches that are safe to delete, and shows what your Mac is doing right now. Free and open source, for macOS 15 and later.">
+<meta name="description" content="MacDoc measures your whole disk, cleans the caches that are safe to delete, uninstalls apps with what they leave behind, and shows what your Mac is doing now and what it did all week. Free and open source, for macOS 15 and later.">
 <meta name="theme-color" content="#0C0A1A">
 <meta property="og:title" content="MacDoc">
 <meta property="og:description" content="Find out what filled your Mac's disk, and get the space back.">
@@ -439,7 +439,7 @@
 
   <section class="wrap block" id="tour">
     <div class="kicker reveal" style="--tint:var(--magenta)">A tour</div>
-    <h2 class="reveal" style="max-width:20ch">Three tabs that answer "where did my space go?"</h2>
+    <h2 class="reveal" style="max-width:24ch">Where did my space go, and what slowed my Mac down?</h2>
     <div class="story">
       <div class="chapters">
         <article class="chapter active" data-i="0" data-glow="rgb(255 159 46 / .35)" style="--tint:var(--orange)">
@@ -475,6 +475,28 @@
           </ul>
           <div class="inline-shot window"><img src="images/apps.jpg" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab with one row per app and a Quit button."></div>
         </article>
+        <article class="chapter" data-i="3" data-glow="rgb(255 159 46 / .35)" style="--tint:var(--orange)">
+          <div class="kicker">Uninstall &amp; Startup</div>
+          <h3>Remove an app and what it leaves behind.</h3>
+          <p>Dragging an app to the Trash leaves its caches, settings and helpers on your disk. MacDoc finds them, shows you the list, and moves what you tick to the Trash.</p>
+          <ul>
+            <li>Files that only share the app's name wait for you to decide</li>
+            <li>Leftovers of apps you already deleted, found too</li>
+            <li>See the background helpers apps install, and switch yours off</li>
+          </ul>
+          <div class="inline-shot window"><img src="images/uninstall.jpg" width="2360" height="1800" loading="lazy" alt="Uninstalling an app: the app, its own files ticked, and one file under Check first left unticked."></div>
+        </article>
+        <article class="chapter" data-i="4" data-glow="rgb(52 210 123 / .35)" style="--tint:var(--green)">
+          <div class="kicker">History</div>
+          <h3>See what happened while you weren't looking.</h3>
+          <p>MacDoc takes one reading a minute while it runs and keeps the last 7 days on your Mac. When something goes wrong, it says so in plain words and, when it can tell, names the app most likely behind it.</p>
+          <ul>
+            <li>Processor, memory, free space and battery on one timeline</li>
+            <li>Slowdowns, sudden loss of space and fast battery drain</li>
+            <li>Which apps used the processor and wrote to the disk most</li>
+          </ul>
+          <div class="inline-shot window"><img src="images/history.jpg" width="2360" height="2020" loading="lazy" alt="The History tab: a 24-hour timeline, then a list of what happened with the likely app for each."></div>
+        </article>
       </div>
       <div class="pin" aria-hidden="true">
         <div class="glow" id="glow"></div>
@@ -484,6 +506,8 @@
             <img class="active" src="images/cleanup.jpg" alt="" decoding="async">
             <img src="images/space.jpg" alt="" decoding="async">
             <img src="images/apps.jpg" alt="" decoding="async">
+            <img src="images/uninstall.jpg" alt="" decoding="async">
+            <img src="images/history.jpg" alt="" decoding="async">
           </div>
         </div>
       </div>
@@ -534,11 +558,11 @@
         <ul class="feature-list" style="margin-top:40px">
           <li class="reveal" style="--c:var(--blue)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="4" rx="1.5"/><path d="M6 13h12M6 17h8"/></svg></span><div><b>Your menu bar, your way</b><span>Choose processor, memory, disk space and VPN, show or hide the percentages, or remove it.</span></div></li>
           <li class="reveal" style="--c:var(--green); --d:.08s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/><path d="M12 8v5l3 2"/></svg></span><div><b>Updates itself</b><span>A red dot on the gear when a new version is ready. One click installs it, checked against the project's signing key.</span></div></li>
-          <li class="reveal" style="--c:var(--orange); --d:.16s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/><circle cx="12" cy="12" r="9"/></svg></span><div><b>Login and automatic cleaning</b><span>Two switches, in one place.</span></div></li>
+          <li class="reveal" style="--c:var(--orange); --d:.16s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/><circle cx="12" cy="12" r="9"/></svg></span><div><b>Login, cleaning and history</b><span>One switch each, and a button that deletes the history.</span></div></li>
         </ul>
       </div>
       <figure class="settings-shot reveal">
-        <img src="images/settings.jpg" width="776" height="1668" loading="lazy" alt="MacDoc's Settings card: open at login, automatic cleaning, menu bar choices, updates, five themes and links.">
+        <img src="images/settings.jpg" width="776" height="1818" loading="lazy" alt="MacDoc's Settings card: open at login, automatic cleaning, the 7-day history, menu bar choices, updates, five themes and links.">
       </figure>
     </div>
   </section>
@@ -559,7 +583,7 @@
       <h2 class="reveal" style="text-align:center">Your Mac stays yours.</h2>
       <p class="sub reveal" style="text-align:center; margin-inline:auto">MacDoc has no account and no analytics. It reads your disk and your system on your Mac, and that is where everything stays.</p>
       <div class="promises">
-        <div class="card reveal" style="--c:var(--green)"><h3>Nothing sent anywhere</h3><p>No tracking, no telemetry. Once a day it asks GitHub if there's a new version, and you can turn that off. The source is there for anyone to check.</p></div>
+        <div class="card reveal" style="--c:var(--green)"><h3>Nothing sent anywhere</h3><p>No tracking, no telemetry. Once a day it asks GitHub if there's a new version, and you can turn that off. The 7-day history stays on your Mac, and you can switch it off. The source is there for anyone to check.</p></div>
         <div class="card reveal" style="--c:var(--blue); --d:.1s"><h3>You confirm every deletion</h3><p>Caches are cleaned only after you review them. Your own files go to the Trash, so you can put them back.</p></div>
         <div class="card reveal" style="--c:var(--magenta); --d:.2s"><h3>Free, for good</h3><p>No subscription and no locked features. MIT licensed: read it, build it, change it.</p></div>
       </div>
