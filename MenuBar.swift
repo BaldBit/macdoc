@@ -155,23 +155,39 @@ struct VPNBlock: View {
 
 // MARK: - Menu bar item
 
-/// The menu bar item, in white: a ring each for the disk (HD), processor
-/// (CPU) and memory (RAM) with its figure beside it, then a green shield while a VPN is on
-/// (nothing while none is). A ring turns red when that part needs attention.
+/// What the menu bar item shows, chosen in Settings. The defaults are registered in Model.
+struct MenuBarChoice {
+    var cpu = false, memory = true, disk = true, vpn = true
+    /// Percentages beside the rings, or the rings alone.
+    var values = true
+}
+
+/// The menu bar item, in white: a small ring per chosen part (disk, processor, memory) with
+/// its icon inside, filled white for what's used over a dark track for what isn't, and its
+/// percentage beside it if chosen; then a green shield while a VPN is on (nothing while off).
+/// A ring turns red when that part needs attention. With nothing to show, MacDoc's icon.
 @MainActor
-func menuBarImage(model: Model, stats: SystemStats) -> NSImage {
+func menuBarImage(model: Model, stats: SystemStats, choice: MenuBarChoice) -> NSImage {
     let mem = stats.memory
     let memShare = Double(mem.used) / Double(max(mem.total, 1))
-    let view = HStack(spacing: 6) {
-        if model.total > 0 {
-            MenuBarRing(label: "HD", share: model.used, alert: model.free < warnBelow)
-            Text("\(model.free / gb) GB")
+    var rings: [(icon: String, share: Double, alert: Bool)] = []
+    if choice.disk, model.total > 0 { rings.append(("internaldrive", model.used, model.free < warnBelow)) }
+    if choice.cpu { rings.append(("cpu", stats.cpu / 100, stats.cpu > 90)) }
+    if choice.memory { rings.append(("memorychip", memShare, mem.pressure >= 4)) }
+    let shield = choice.vpn && model.vpnConnected == true
+
+    let view = HStack(spacing: choice.values ? 5 : 6) {
+        if rings.isEmpty && !shield {
+            MenuBarGlyph()
         }
-        MenuBarRing(label: "CPU", share: stats.cpu / 100, alert: stats.cpu > 90)
-        Text("\(Int(stats.cpu.rounded()))%")
-        MenuBarRing(label: "RAM", share: memShare, alert: mem.pressure >= 4)
-        Text("\(Int((memShare * 100).rounded()))%")
-        if model.vpnConnected == true {
+        ForEach(rings.indices, id: \.self) { i in
+            MenuBarRing(icon: rings[i].icon, share: rings[i].share, alert: rings[i].alert)
+            if choice.values {
+                Text("\(Int((rings[i].share * 100).rounded()))%")
+                    .padding(.trailing, i < rings.count - 1 || shield ? 2 : 0)
+            }
+        }
+        if shield {
             Image(systemName: "shield.fill")
                 .font(.system(size: 14))
                 .foregroundStyle(Color(red: 0.20, green: 0.80, blue: 0.40))
@@ -183,7 +199,7 @@ func menuBarImage(model: Model, stats: SystemStats) -> NSImage {
     // A soft edge so the white stays readable on light menu bars too.
     .shadow(color: .black.opacity(0.45), radius: 0.8, y: 0.3)
     .fixedSize()
-    .frame(height: 22)
+    .frame(height: 20)
     let renderer = ImageRenderer(content: view)
     renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
     let image = renderer.nsImage ?? NSImage()
@@ -191,23 +207,42 @@ func menuBarImage(model: Model, stats: SystemStats) -> NSImage {
     return image
 }
 
-/// A small ring filled to how much is used, with its name inside.
+/// A small ring with an icon inside: white for what's used, a dark track for what isn't.
 struct MenuBarRing: View {
-    let label: String
+    let icon: String
     let share: Double
     let alert: Bool
 
     var body: some View {
         ZStack {
-            Circle().stroke(.white.opacity(0.35), lineWidth: 1.6)
+            Circle().stroke(.black.opacity(0.35), lineWidth: 2.2)
             Circle()
                 .trim(from: 0, to: min(max(share, 0.02), 1))
-                .stroke(alert ? Color.red : .white, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .stroke(alert ? Color.red : .white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(label)
-                .font(.system(size: 7.5, weight: .heavy).width(.condensed))
+            Image(systemName: icon)
+                .font(.system(size: icon == "cpu" ? 8.5 : 7.5, weight: .bold))
         }
-        .frame(width: 22, height: 22)
+        .frame(width: 18, height: 18)
+    }
+}
+
+/// MacDoc's icon in white (the segmented disk ring with the cross), for when nothing else is shown.
+struct MenuBarGlyph: View {
+    private let segments: [(Double, Double)] = [(0.0, 0.38), (0.38, 0.60), (0.60, 0.76), (0.76, 0.86)]
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<segments.count, id: \.self) { i in
+                Circle()
+                    .trim(from: segments[i].0 + 0.035, to: segments[i].1 - 0.035)
+                    .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+            RoundedRectangle(cornerRadius: 0.6).frame(width: 3, height: 9)
+            RoundedRectangle(cornerRadius: 0.6).frame(width: 9, height: 3)
+        }
+        .frame(width: 18, height: 18)
     }
 }
 

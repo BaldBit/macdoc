@@ -124,6 +124,7 @@ struct MainWindow: View {
     @State private var appeared = false
     @State private var expanded: String?
     @State private var showSettings = false
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("onboarded") private var onboarded = false
     @Namespace private var tabSpace
 
@@ -187,6 +188,7 @@ struct MainWindow: View {
             // can't get lost behind other apps (for example when Docker starts).
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
+            AppDelegate.openMainWindow = { [openWindow] in openWindow(id: "main") }
             model.scanIfStale()
             withAnimation { appeared = true }
         }

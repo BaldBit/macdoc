@@ -7,6 +7,24 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchedAtLogin = false
+    /// Opens the main window; set once the window has been shown.
+    @MainActor static var openMainWindow: (() -> Void)?
+
+    /// Opening MacDoc again (from Applications, Spotlight or the Dock) brings the window back,
+    /// which matters when the menu bar item is turned off in Settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows {
+            MainActor.assumeIsolated {
+                NSApp.activate(ignoringOtherApps: true)
+                AppDelegate.openMainWindow?()
+            }
+        }
+        return true
+    }
+
+    /// Closing the window never quits MacDoc, even with the menu bar item turned off:
+    /// automatic cleaning and the low-space warnings keep running in the background.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         let event = NSAppleEventManager.shared().currentAppleEvent
@@ -35,6 +53,13 @@ struct MacDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = Model()
     @StateObject private var stats = SystemStats.shared
+    // What the menu bar shows, set in Settings (defaults registered in Model).
+    @AppStorage("menuBar") private var menuBar = true
+    @AppStorage("menuBarCPU") private var showCPU = false
+    @AppStorage("menuBarMemory") private var showMemory = true
+    @AppStorage("menuBarDisk") private var showDisk = true
+    @AppStorage("menuBarVPN") private var showVPN = true
+    @AppStorage("menuBarValues") private var showValues = true
 
     var body: some Scene {
         Window("MacDoc", id: "main") {
@@ -43,10 +68,11 @@ struct MacDocApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 880)
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $menuBar) {
             MenuPanel(model: model).themed()
         } label: {
-            Image(nsImage: menuBarImage(model: model, stats: stats))
+            Image(nsImage: menuBarImage(model: model, stats: stats, choice: MenuBarChoice(
+                cpu: showCPU, memory: showMemory, disk: showDisk, vpn: showVPN, values: showValues)))
         }
         .menuBarExtraStyle(.window)
     }

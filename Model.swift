@@ -95,7 +95,9 @@ final class Model: ObservableObject {
     private var toolTipWatch: AnyCancellable?
 
     init() {
-        defaults.register(defaults: ["autoClean": true])
+        defaults.register(defaults: ["autoClean": true, "menuBar": true, "menuBarCPU": false,
+                                     "menuBarMemory": true, "menuBarDisk": true, "menuBarVPN": true,
+                                     "menuBarValues": true])
         toolTipWatch = objectWillChange
             .debounce(for: .seconds(0.5), scheduler: RunLoop.main)
             .sink { [weak self] _ in

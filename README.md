@@ -67,7 +67,7 @@ A plain version of Activity Monitor. Every app's helper processes are added toge
 
 <img src="docs/images/panel.png" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
 
-MacDoc lives in the menu bar: a ring each for the disk (HD), processor (CPU) and memory (RAM) with free gigabytes and percentages beside them, and a green shield while a VPN is on. A ring turns red when that part needs attention. Point at it for the details; click it for:
+MacDoc lives in the menu bar: a small ring each for disk space and memory (and processor, if you choose), filled white for what's used, with the percentage beside it, and a green shield while a VPN is on. A ring turns red when that part needs attention. Settings chooses what shows, hides the percentages, or removes the item; with nothing chosen it shows MacDoc's icon. Point at it for the details; click it for:
 
 - Processor, memory and disk at a glance
 - A switch for each VPN
@@ -84,6 +84,7 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 The gear beside the tabs (or **⌘,**) opens a small Settings popup:
 
 - **Open at login** and **clean automatically**
+- **Menu bar:** show or remove MacDoc's menu bar item, choose processor, memory, disk space and VPN, and show or hide percentages. Without the item, open MacDoc from Applications; it keeps cleaning in the background either way
 - **Updates:** MacDoc checks for a new version once a day and offers to install it; **Check now** looks straight away
 - **Theme:** MacDoc, Sunset, Ocean, Forest or Graphite recolours the window and menu bar panel
 - The version, and links to the source and its author

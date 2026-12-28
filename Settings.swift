@@ -104,6 +104,12 @@ struct SettingsView: View {
     @ObservedObject private var updates = Updates.shared
     @AppStorage("autoClean") private var autoClean = true
     @AppStorage("theme") private var theme = Palette.standard.id
+    @AppStorage("menuBar") private var menuBar = true
+    @AppStorage("menuBarCPU") private var showCPU = false
+    @AppStorage("menuBarMemory") private var showMemory = true
+    @AppStorage("menuBarDisk") private var showDisk = true
+    @AppStorage("menuBarVPN") private var showVPN = true
+    @AppStorage("menuBarValues") private var showValues = true
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @Environment(\.palette) private var palette
 
@@ -120,6 +126,28 @@ struct SettingsView: View {
             section("General", symbol: "slider.horizontal.3") {
                 switchRow("Open MacDoc when I log in", isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
                 switchRow("Clean automatically when free space is under \(Int(autoCleanBelow / gb)) GB", isOn: $autoClean)
+            }
+
+            section("Menu bar", symbol: "menubar.rectangle") {
+                switchRow("Show MacDoc in the menu bar", isOn: $menuBar)
+                if menuBar {
+                    Text("Show").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 8) {
+                        checkbox("Processor", symbol: "cpu", isOn: $showCPU)
+                        checkbox("Memory", symbol: "memorychip", isOn: $showMemory)
+                        checkbox("Disk space", symbol: "internaldrive", isOn: $showDisk)
+                        checkbox("VPN", symbol: "checkmark.shield", isOn: $showVPN)
+                    }
+                    switchRow("Show percentages", isOn: $showValues)
+                    if !showCPU && !showMemory && !showDisk && !showVPN {
+                        Text("Nothing chosen: the menu bar shows MacDoc's icon.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("To open MacDoc again, open it from your Applications folder.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             section("Updates", symbol: "arrow.triangle.2.circlepath") {
@@ -165,6 +193,11 @@ struct SettingsView: View {
         .padding(20)
         .frame(width: 380)
         .onAppear { openAtLogin = SMAppService.mainApp.status == .enabled }
+    }
+
+    private func checkbox(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) { Label(title, systemImage: symbol) }
+            .toggleStyle(.checkbox)
     }
 
     /// A setting on the left, its switch lined up on the right.
