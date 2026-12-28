@@ -33,7 +33,8 @@ The first tab is a live picture of the whole Mac, updated every 1.5 seconds:
 - **Memory**: what it's made of (apps, macOS, compressed, cached files, free), how tight it is, and a graph.
 - **Network**: download and upload speed with a graph.
 - **Storage**: space used and free, disk read and write speed, and a button to Clean Up.
-- **Battery** (laptops): charge, charging state, battery health and charge cycles.
+- **VPN**: every VPN set up on the Mac, with a switch to connect or disconnect each one.
+- **Batteries**: this Mac's charge, time left, health and charge cycles, plus each connected Bluetooth device (mouse, keyboard, headphones) and its level. AirPods and Apple accessories report on their own; many other devices share their level only once you allow Bluetooth for MacDoc (asked once, on the welcome screen or with the Allow button). Devices report a percentage only, not time left.
 - **Busiest apps**: the top five by processor or memory.
 - **Checkup**: disk space, memory, swap, temperature and whether a restart is due, each green or orange.
 

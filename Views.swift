@@ -785,10 +785,12 @@ struct MenuPanel: View {
 
             Divider()
             StatsBlock(stats: stats, model: model)
-            if !stats.vpns.isEmpty {
+            if !model.vpns.isEmpty {
                 Divider()
-                VPNBlock(stats: stats)
+                VPNBlock(model: model)
             }
+            Divider()
+            BatteryBlock()
             Divider()
 
             if let run = model.run, !run.finished {

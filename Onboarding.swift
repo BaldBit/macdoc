@@ -15,7 +15,9 @@ struct OnboardingView: View {
     @State private var appeared = false
     private let poll = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
-    var doneCount: Int { [model.hasFullDiskAccess, openAtLogin, autoClean].filter { $0 }.count }
+    @ObservedObject private var bt = BluetoothMonitor.shared
+    let stepCount = 4
+    var doneCount: Int { [model.hasFullDiskAccess, openAtLogin, autoClean, bt.bluetoothAllowed].filter { $0 }.count }
 
     var body: some View {
         ZStack {
@@ -29,8 +31,9 @@ struct OnboardingView: View {
                         fullDiskAccessStep.stepAppear(appeared, delay: 0.1)
                         loginStep.stepAppear(appeared, delay: 0.2)
                         autoCleanStep.stepAppear(appeared, delay: 0.3)
+                        bluetoothStep.stepAppear(appeared, delay: 0.4)
                     }
-                    footer.stepAppear(appeared, delay: 0.4)
+                    footer.stepAppear(appeared, delay: 0.5)
                 }
                 .frame(maxWidth: 640)
                 .padding(.vertical, 36).padding(.horizontal, 24)
@@ -71,7 +74,7 @@ struct OnboardingView: View {
                 .scaleEffect(appeared ? 1 : 0.6)
                 .opacity(appeared ? 1 : 0)
             Text("Welcome to MacDoc").font(.system(size: 30, weight: .bold, design: .rounded))
-            Text("Three quick steps, once. After this macOS won't keep asking, and MacDoc can look after your space by itself.")
+            Text("A few quick steps, once. After this macOS won't keep asking, and MacDoc can look after your space by itself.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -79,8 +82,8 @@ struct OnboardingView: View {
 
     var progress: some View {
         VStack(spacing: 6) {
-            GlowBar(value: Double(doneCount) / 3, tint: doneCount == 3 ? .green : .purple, height: 8)
-            Text(doneCount == 3 ? "All set" : "\(doneCount) of 3 done")
+            GlowBar(value: Double(doneCount) / Double(stepCount), tint: doneCount == stepCount ? .green : .purple, height: 8)
+            Text(doneCount == stepCount ? "All set" : "\(doneCount) of \(stepCount) done")
                 .font(.caption.bold()).foregroundStyle(.secondary)
                 .contentTransition(.numericText())
         }
@@ -140,6 +143,22 @@ struct OnboardingView: View {
         }
     }
 
+    var bluetoothStep: some View {
+        StepCard(number: 4, done: bt.bluetoothAllowed, tint: .cyan, symbol: "dot.radiowaves.left.and.right",
+                 title: "Battery levels of your devices",
+                 text: "Many mice, keyboards and headphones share their battery level over Bluetooth. MacDoc only reads that level; it never connects to anything new.") {
+            if bt.bluetoothAllowed {
+                Label("Bluetooth is allowed", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
+            } else if bt.permissionDenied {
+                Text("Bluetooth was turned off for MacDoc. Switch it on in System Settings → Privacy & Security → Bluetooth.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button { bt.allowBluetooth() } label: { Label("Allow Bluetooth", systemImage: "dot.radiowaves.left.and.right") }
+                    .buttonStyle(.borderedProminent).tint(.cyan)
+            }
+        }
+    }
+
     var autoCleanStep: some View {
         StepCard(number: 3, done: autoClean, tint: .green, symbol: "sparkles",
                  title: "Clean up by itself",
@@ -160,10 +179,10 @@ struct OnboardingView: View {
     var footer: some View {
         VStack(spacing: 8) {
             Button(action: finish) {
-                Text(doneCount == 3 ? "Start using MacDoc" : "Continue")
+                Text(doneCount == stepCount ? "Start using MacDoc" : "Continue")
                     .font(.headline).frame(minWidth: 240).padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent).tint(doneCount == 3 ? .green : .purple).controlSize(.large)
+            .buttonStyle(.borderedProminent).tint(doneCount == stepCount ? .green : .purple).controlSize(.large)
             .keyboardShortcut(.defaultAction)
             if !model.hasFullDiskAccess {
                 Text("You can skip Full Disk Access: protected folders are then left out, without pop-ups. The orange card in the app brings you back here.")

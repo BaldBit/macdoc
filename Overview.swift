@@ -180,6 +180,7 @@ struct OverviewView: View {
     @ObservedObject var model: Model
     @Binding var tab: Tab
     @State private var topBy: ProcessMonitor.Sort = .cpu
+    @ObservedObject private var bt = BluetoothMonitor.shared
 
     var body: some View {
         ScrollView {
@@ -193,14 +194,15 @@ struct OverviewView: View {
                 HStack(spacing: 14) {
                     networkCard
                     storageCard
-                    if sys.battery != nil { batteryCard }
+                    if !model.vpns.isEmpty { vpnCard }
                 }
                 .frame(height: 220)
                 HStack(spacing: 14) {
-                    topAppsCard.frame(maxWidth: .infinity)
+                    batteryCard.frame(maxWidth: .infinity)
                     checkupCard.frame(width: 300)
                 }
                 .frame(height: 300)
+                topAppsCard.frame(height: 290)
             }
             .padding(24)
         }
@@ -383,16 +385,41 @@ struct OverviewView: View {
         }
     }
 
+    var vpnCard: some View {
+        let on = model.vpns.filter(\.isOn).count
+        return Card(title: "VPN", symbol: "lock.shield", index: 4, accessory: {
+            Text(on > 0 ? "\(on) connected" : "Not connected").font(.caption.weight(.semibold))
+                .foregroundStyle(on > 0 ? .green : .secondary)
+        }) {
+            ScrollView { VPNBlock(model: model, showTitle: false) }
+        }
+    }
+
     var batteryCard: some View {
-        let b = sys.battery!
+        Card(title: "Batteries", symbol: "battery.75percent", index: 5, accessory: {
+            Text("\(bt.devices.count) Bluetooth device\(bt.devices.count == 1 ? "" : "s")").font(.caption)
+        }) {
+            HStack(alignment: .top, spacing: 22) {
+                if let b = sys.battery { macBattery(b).frame(width: 230) }
+                if sys.battery != nil { Divider() }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Connected devices").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ScrollView { BTDeviceList(bt: bt) }
+                }
+            }
+        }
+    }
+
+    func macBattery(_ b: BatteryInfo) -> some View {
         let tint: Color = b.percent <= 15 && !b.onPower ? .red : b.percent <= 30 && !b.onPower ? .orange : .green
-        return Card(title: "Battery", symbol: b.charging ? "battery.100percent.bolt" : "battery.75percent", index: 4) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                BigValue(value: "\(b.percent)", unit: "%")
+                Label("This Mac", systemImage: "laptopcomputer").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(b.charging ? "Charging" : b.onPower ? "On power" : "On battery").font(.caption.weight(.semibold))
                     .foregroundStyle(b.charging || b.onPower ? .green : .secondary)
             }
+            BigValue(value: "\(b.percent)", unit: "%")
             // The battery itself, filling to the charge level.
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -406,11 +433,10 @@ struct OverviewView: View {
                 }
             }
             .frame(height: 22)
-            Spacer(minLength: 0)
             HStack(spacing: 18) {
+                if let minutes = b.minutesLeft { fact(b.charging ? "Until full" : "Time left", "\(minutes / 60)h \(minutes % 60)m") }
                 if let health = b.health { fact("Health", "\(health)%") }
                 if let cycles = b.cycles { fact("Cycles", "\(cycles)") }
-                if let minutes = b.minutesLeft { fact(b.charging ? "Until full" : "Left", "\(minutes / 60)h \(minutes % 60)m") }
             }
         }
     }
@@ -429,7 +455,7 @@ struct OverviewView: View {
             .sorted { topBy == .cpu ? $0.cpu > $1.cpu : $0.memory > $1.memory }
             .prefix(5)
         let top = max(apps.map { topBy == .cpu ? $0.cpu : Double($0.memory) }.max() ?? 1, topBy == .cpu ? 10 : 1)
-        return Card(title: "Busiest apps", symbol: "square.stack.3d.up", index: 5, accessory: {
+        return Card(title: "Busiest apps", symbol: "square.stack.3d.up", index: 7, accessory: {
             Picker("", selection: $topBy.animation(.spring(duration: 0.5))) {
                 Text("Processor").tag(ProcessMonitor.Sort.cpu)
                 Text("Memory").tag(ProcessMonitor.Sort.memory)

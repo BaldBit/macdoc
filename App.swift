@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppUseTracker.shared.start()
+        BluetoothMonitor.shared.start()
         if launchedAtLogin {
             // Starting at login shouldn't pop a window; the menu bar icon opens it.
             DispatchQueue.main.async {

@@ -36,9 +36,6 @@ func listVPNs() -> [VPNService] {
 final class SystemStats: ObservableObject {
     @Published var cpu = 0.0
     @Published var memory = MemorySummary()
-    @Published var vpns: [VPNService] = []
-    /// A VPN that didn't connect from here (it may need its own app to sign in).
-    @Published var vpnTrouble: VPNService?
     private var ticks = cpuTicks()
     private var timer: Timer?
 
@@ -60,34 +57,17 @@ final class SystemStats: ObservableObject {
         Task.detached {
             let now = cpuTicks()
             let mem = memorySummary()
-            let vpns = listVPNs()
             await MainActor.run {
                 let total = Double(now.total &- old.total)
                 withAnimation(.spring(duration: 0.5)) {
                     if total > 0 { self.cpu = Double(now.busy &- old.busy) / total * 100 }
                     self.memory = mem
-                    self.vpns = vpns
                 }
                 self.ticks = now
             }
         }
     }
 
-    func toggle(_ vpn: VPNService) {
-        vpnTrouble = nil
-        let turnOn = !vpn.isOn
-        Task.detached {
-            sh("scutil --nc \(turnOn ? "start" : "stop") \(q(vpn.id))")
-            // Give it a moment; VPN apps that need a sign-in won't connect from here.
-            for _ in 0..<6 {
-                try? await Task.sleep(for: .seconds(1))
-                let now = listVPNs().first { $0.id == vpn.id }
-                await MainActor.run { withAnimation { self.vpns = self.vpns.map { $0.id == vpn.id ? (now ?? $0) : $0 } } }
-                if let now, now.isOn == turnOn, !now.busy { return }
-            }
-            if turnOn { await MainActor.run { withAnimation { self.vpnTrouble = vpn } } }
-        }
-    }
 }
 
 // MARK: - Views
@@ -132,12 +112,13 @@ struct StatsBlock: View {
 
 /// One switch per VPN.
 struct VPNBlock: View {
-    @ObservedObject var stats: SystemStats
+    @ObservedObject var model: Model
+    var showTitle = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("VPN", systemImage: "lock.shield").font(.callout.weight(.semibold))
-            ForEach(stats.vpns) { vpn in
+            if showTitle { Label("VPN", systemImage: "lock.shield").font(.callout.weight(.semibold)) }
+            ForEach(model.vpns) { vpn in
                 HStack(spacing: 8) {
                     Circle().fill(vpn.status == "Connected" ? Color.green : vpn.busy ? .orange : .gray.opacity(0.5))
                         .frame(width: 8, height: 8)
@@ -146,12 +127,12 @@ struct VPNBlock: View {
                         Text(vpn.busy ? "\(vpn.status)…" : vpn.status).font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Toggle("", isOn: Binding(get: { vpn.isOn }, set: { _ in stats.toggle(vpn) }))
+                    Toggle("", isOn: Binding(get: { vpn.isOn }, set: { _ in model.toggleVPN(vpn) }))
                         .toggleStyle(.switch).labelsHidden().controlSize(.small)
                         .disabled(vpn.busy)
                 }
             }
-            if let trouble = stats.vpnTrouble {
+            if let trouble = model.vpnTrouble {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
                     VStack(alignment: .leading, spacing: 4) {

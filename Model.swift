@@ -57,8 +57,12 @@ final class Model: ObservableObject {
     private var timer: Timer?
     private var poller: Timer?
     private var vpnTimer: Timer?
+    /// The VPNs set up on this Mac, checked every 5 seconds.
+    @Published var vpns: [VPNService] = []
+    /// A VPN that didn't connect from MacDoc (it may need its own app to sign in).
+    @Published var vpnTrouble: VPNService?
     /// nil when no VPN is set up; otherwise whether at least one is connected.
-    @Published var vpnConnected: Bool?
+    var vpnConnected: Bool? { vpns.isEmpty ? nil : vpns.contains { $0.status == "Connected" } }
 
     var defaults: UserDefaults { .standard }
 
@@ -82,8 +86,24 @@ final class Model: ObservableObject {
     func checkVPN() {
         Task.detached {
             let vpns = listVPNs()
-            let state: Bool? = vpns.isEmpty ? nil : vpns.contains { $0.status == "Connected" }
-            await MainActor.run { if self.vpnConnected != state { self.vpnConnected = state } }
+            await MainActor.run { if self.vpns != vpns { withAnimation { self.vpns = vpns } } }
+        }
+    }
+
+    /// Connects or disconnects a VPN, then watches until it settles.
+    func toggleVPN(_ vpn: VPNService) {
+        vpnTrouble = nil
+        let turnOn = !vpn.isOn
+        Task.detached {
+            sh("scutil --nc \(turnOn ? "start" : "stop") \(q(vpn.id))")
+            // VPN apps that need a sign-in won't connect from here.
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .seconds(1))
+                let vpns = listVPNs()
+                await MainActor.run { withAnimation { self.vpns = vpns } }
+                if let now = vpns.first(where: { $0.id == vpn.id }), now.isOn == turnOn, !now.busy { return }
+            }
+            if turnOn { await MainActor.run { withAnimation { self.vpnTrouble = vpn } } }
         }
     }
 
