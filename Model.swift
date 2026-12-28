@@ -113,8 +113,17 @@ final class Model: ObservableObject {
         tick()
         checkVPN()
         vpnTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkVPN() }
+            Task { @MainActor in self?.checkVPN(); self?.refreshFree() }
         }
+    }
+
+    /// Keeps the menu bar ring and the window true whatever frees or fills the disk, such as
+    /// emptying the Trash in Finder. Small changes are skipped, since each one redraws the window.
+    private func refreshFree() {
+        let now = currentDiskSpace()
+        guard now.total > 0, !isCleaning, abs(now.free - free) >= 50_000_000 else { return }
+        free = now.free
+        total = now.total
     }
 
     /// For the shield in the menu bar.

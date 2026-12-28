@@ -103,6 +103,7 @@ struct SettingsView: View {
     @ObservedObject var model: Model
     @ObservedObject private var updates = Updates.shared
     @AppStorage("autoClean") private var autoClean = true
+    @AppStorage(Recorder.setting) private var history = true
     @AppStorage("theme") private var theme = Palette.standard.id
     @AppStorage("menuBar") private var menuBar = true
     @AppStorage("menuBarCPU") private var showCPU = false
@@ -126,6 +127,10 @@ struct SettingsView: View {
             section("General", symbol: "slider.horizontal.3") {
                 switchRow("Open MacDoc when I log in", isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
                 switchRow("Clean automatically when free space is under \(Int(autoCleanBelow / gb)) GB", isOn: $autoClean)
+                switchRow("Keep a 7-day history on this Mac", isOn: Binding(get: { history }, set: { history = $0; Recorder.shared.update() }))
+                Button("Delete history now") { confirmDeleteHistory() }
+                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                    .help("Deletes every saved reading. This can't be undone.")
             }
 
             section("Menu bar", symbol: "menubar.rectangle") {
@@ -262,6 +267,15 @@ struct SettingsView: View {
     private var lastChecked: String {
         guard let date = updates.lastChecked else { return "Not checked yet" }
         return "Last checked " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())
+    }
+
+    private func confirmDeleteHistory() {
+        let alert = NSAlert()
+        alert.messageText = "Delete MacDoc's history?"
+        alert.informativeText = "Every saved reading goes for good, and the History tab starts again from now."
+        alert.addButton(withTitle: "Delete History")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { Recorder.shared.deleteAll() }
     }
 
     private func setOpenAtLogin(_ on: Bool) {

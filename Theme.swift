@@ -77,6 +77,27 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// How a list is ordered: a button that says so, opening the choices with the current one ticked.
+struct SortMenu<Value: Hashable>: View {
+    @Binding var selection: Value
+    /// `name` shows on the button, `order` explains it in the menu ("largest first").
+    let options: [(value: Value, name: String, order: String)]
+
+    var body: some View {
+        Menu {
+            Picker("Sort by", selection: $selection) {
+                ForEach(options, id: \.value) { Text("\($0.name), \($0.order)").tag($0.value) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Sort by: \(options.first { $0.value == selection }?.name ?? "")", systemImage: "arrow.up.arrow.down")
+                .labelStyle(.titleAndIcon)
+        }
+        .fixedSize()
+        .help("Choose how this list is ordered")
+    }
+}
+
 extension View {
     /// A thin scroll bar in the app's style in place of the system one, which is thick and grey
     /// when macOS is set to always show scroll bars. It shows while scrolling or when the pointer

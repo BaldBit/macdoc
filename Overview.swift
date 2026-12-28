@@ -459,11 +459,7 @@ struct OverviewView: View {
             .prefix(5)
         let top = max(apps.map { topBy == .cpu ? $0.cpu : Double($0.memory) }.max() ?? 1, topBy == .cpu ? 10 : 1)
         return Card(title: "Top apps", symbol: "square.stack.3d.up", index: 7, accessory: {
-            Picker("", selection: $topBy.animation(.spring(duration: 0.5))) {
-                Text("Processor").tag(ProcessMonitor.Sort.cpu)
-                Text("Memory").tag(ProcessMonitor.Sort.memory)
-            }
-            .pickerStyle(.segmented).labelsHidden().controlSize(.small).frame(width: 150)
+            SortMenu(selection: $topBy.animation(.spring(duration: 0.5)), options: ProcessMonitor.Sort.options).controlSize(.small)
         }) {
             VStack(spacing: 9) {
                 ForEach(Array(apps)) { app in

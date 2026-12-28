@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = Updates.shared   // starts the daily update check
         BluetoothMonitor.shared.start()
         SystemStats.shared.start()
+        Recorder.shared.update()
         if launchedAtLogin {
             // Starting at login shouldn't pop a window; the menu bar icon opens it.
             DispatchQueue.main.async {

@@ -1,0 +1,127 @@
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String, line: Int = #line) {
+    if !ok { failures += 1; print("FAILED line \(line): \(what)") }
+}
+
+// MARK: Uninstaller
+
+let root = NSTemporaryDirectory() + "macdoc-tests-\(getpid())"
+let places = LibraryPlaces(user: "\(root)/user", system: "\(root)/system")
+func make(_ path: String) {
+    try! FileManager.default.createDirectory(atPath: "\(root)/\(path)", withIntermediateDirectories: true)
+    try! Data(count: 10_000).write(to: URL(fileURLWithPath: "\(root)/\(path)/file"))
+}
+func app(_ name: String, _ id: String, names: [String] = [], helpers: [String] = []) -> InstalledApp {
+    InstalledApp(path: "/Applications/\(name).app", name: name, bundleID: id,
+                 names: Set((names + [name]).map { $0.lowercased() }), helperIDs: Set(helpers.map { $0.lowercased() }))
+}
+for p in ["user/Caches/com.maker.tool", "user/Caches/com.maker.tool.ShipIt", "user/Caches/com.maker.toolbox", "user/Caches/com.maker.tool.pro",
+          "user/Preferences/com.maker.tool.plist", "user/Group Containers/ABCDE12345.com.maker.tool", "user/Group Containers/ABCDE12345.Shared",
+          "user/Containers/com.maker.tool-helper", "user/Containers/com.maker.shared", "user/Application Support/Tool", "user/Application Support/Electron",
+          "user/Application Support/Maker/Tool", "user/Application Support/Maker/Other", "user/Application Support/Tool Pro",
+          "system/LaunchDaemons/com.maker.tool.plist", "user/Caches/com.gone.app", "user/Preferences/com.gone.app.plist",
+          "user/Caches/com.apple.thing", "user/Preferences/org.sparkle-project.Sparkle.plist", "user/Application Scripts/group.com.family.shared", "user/Caches/com.maker.removed", "user/Caches/com.elsewhere.app", "user/Caches/Something"] { make(p) }
+
+let tool = app("Tool", "com.maker.Tool", names: ["Electron"], helpers: ["com.maker.tool-helper", "com.maker.shared", "org.sparkle.updater"])
+let pro = app("Tool Pro", "com.maker.tool.pro", helpers: ["com.maker.shared"])
+let apps = [tool, pro]
+let found = leftovers(of: tool, among: apps, places: places)
+func has(_ p: String, _ m: Leftover.Match) -> Bool { found.contains { $0.path == "\(root)/\(p)" && $0.match == m } }
+check(has("user/Caches/com.maker.tool", .exact), "own cache")
+check(has("user/Caches/com.maker.tool.ShipIt", .exact), "own helper cache")
+check(has("user/Preferences/com.maker.tool.plist", .exact), "preferences")
+check(has("user/Group Containers/ABCDE12345.com.maker.tool", .exact), "group container")
+check(has("user/Containers/com.maker.tool-helper", .exact), "embedded helper")
+check(has("user/Application Support/Tool", .name) && has("user/Application Support/Maker/Tool", .name), "matched by name only")
+check(found.contains { $0.path.hasSuffix("LaunchDaemons/com.maker.tool.plist") && $0.needsAdmin }, "system file needs an administrator")
+check(found.count == 8, "nothing else: \(found.map(\.path))")
+check(found.allSatisfy { $0.bytes > 0 }, "sizes measured")
+check(leftovers(of: tool, among: apps + [InstalledApp(path: "/Users/x/Tool.app", name: "Tool", bundleID: "com.maker.tool", names: ["tool"], helperIDs: [])], places: places).isEmpty,
+      "a second copy keeps its data")
+check(!belongs("com.maker.other", to: "com.maker") && !belongs("com", to: "com"), "vague identifiers claim nothing")
+
+let gone = orphans(among: apps, places: places, isInstalled: { $0.hasPrefix("com.elsewhere") })
+check(gone.map(\.id) == ["com.gone.app"] && gone.first?.files.count == 2, "only the app that's gone: \(gone.map(\.id))")
+
+check(places.mayRemove("\(root)/user/Caches/x"), "entry may go")
+check(places.mayRemove("\(root)/user/Application Support/Maker/Tool"), "maker's child may go")
+for bad in ["user/Caches", "user/Preferences/ByHost", "user", "user/Documents/x", "user/Caches/a/b/c", "user/Containers/a/b", "user/Caches/../x", "system/Caches/x"] {
+    check(!places.mayRemove("\(root)/\(bad)"), "must refuse \(bad)")
+}
+let refused = trashLeftovers([Leftover(path: "\(root)/user", bytes: 0, match: .exact, needsAdmin: false)], places: places)
+check(refused.count == 1 && FileManager.default.fileExists(atPath: "\(root)/user"), "refuses a path outside the rules")
+
+// MARK: Startup items
+
+let printed = "disabled services = {\n\t\t\"com.a.on\" => enabled\n\t\t\"com.a.off\" => disabled\n\t\t\"com.a.old\" => true\n\t}"
+check(parseDisabled(printed) == ["com.a.off", "com.a.old"], "disabled labels")
+check(parseRunning("PID\tStatus\tLabel\n12\t0\tcom.a.on\n-\t0\tcom.a.off") == ["com.a.on"], "running labels")
+
+// MARK: History
+
+let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+func reading(_ minute: Double, cpu: Double = 10, pressure: Int = 1, swap: Int64 = 0, free: Int64 = 100 * gb, battery: Int? = nil,
+             onPower: Bool = true, slept: Double? = nil, apps: [AppShare] = []) -> Reading {
+    Reading(date: t0.addingTimeInterval(minute * 60), cpu: cpu, memory: 0.5, pressure: pressure, swap: swap, free: free,
+            battery: battery, onPower: onPower, slept: slept, apps: apps)
+}
+let calm = (0..<600).map { reading(Double($0), battery: 90, onPower: true) }
+check(findEvents(calm).isEmpty, "a calm day has no events")
+check(findEvents([]).isEmpty && findEvents([reading(0)]).isEmpty, "empty history")
+
+let busyApp = AppShare(k: "/Applications/Docker.app", c: 70, m: 11 * gb, w: 0)
+var e = findEvents((0..<30).map { reading(Double($0), cpu: 10...15 ~= $0 && $0 != 12 ? 95 : 10, apps: 10...15 ~= $0 ? [busyApp] : []) })
+check(e.count == 1 && e[0].kind == .processor && e[0].culprit == busyApp.k, "one slowdown across a breather: \(e)")
+check(findEvents((0..<30).map { reading(Double($0), cpu: $0 == 10 ? 95 : 10) }).isEmpty, "a single busy minute doesn't count")
+e = findEvents((0..<10).map { reading(Double($0), cpu: 95, apps: [AppShare(k: "cli:x", c: 5, m: 0, w: 0)]) })
+check(e.count == 1 && e[0].culprit == nil, "doesn't blame an app that explains little")
+e = findEvents((0..<30).map { reading(Double($0), pressure: $0 >= 10 ? 4 : 1, swap: $0 >= 12 ? 3 * gb : 0, apps: [busyApp]) })
+check(e.contains { $0.kind == .memory && $0.title == "Memory ran out" && $0.detail.contains("3 GB") }, "memory: \(e)")
+
+let writer = AppShare(k: "/Applications/Xcode.app", c: 1, m: gb, w: gb)
+e = findEvents((0..<120).map { reading(Double($0), free: 100 * gb - Int64(min(max($0 - 20, 0), 8)) * gb, apps: 21...28 ~= $0 ? [writer] : []) })
+check(e.count == 1 && e[0].kind == .space && e[0].title.contains("8 GB") && e[0].culprit == writer.k, "space loss: \(e)")
+e = findEvents((0..<120).map { reading(Double($0), swap: $0 > 50 ? 6 * gb : 0, free: $0 > 50 ? 94 * gb : 100 * gb) })
+check(e.first { $0.kind == .space }?.detail.contains("swap") == true, "swap explains lost space")
+
+e = findEvents((0..<90).map { reading(Double($0), battery: 90 - $0 / 2, onPower: false, apps: [busyApp]) })
+check(e.count == 1 && e[0].kind == .battery && e[0].title.contains("90% to 46%"), "battery drain: \(e)")
+check(findEvents((0..<90).map { reading(Double($0), battery: 90 - $0 / 6, onPower: false) }).isEmpty, "normal battery use")
+e = findEvents([reading(0, battery: 90, onPower: false), reading(480, battery: 60, onPower: false, slept: 28800)])
+check(e.count == 1 && e[0].kind == .sleepBattery, "sleep drain: \(e)")
+check(findEvents([reading(0, battery: 90, onPower: false), reading(480, battery: 60, onPower: true, slept: 28800)]).isEmpty, "plugged in again, so unknown")
+
+func sample(_ pid: pid_t, _ path: String, cpu: UInt64, written: UInt64) -> ProcSample {
+    ProcSample(pid: pid, path: path, footprint: 1000, cpuNanos: cpu, written: written)
+}
+let shares = appShares(previous: [1: sample(1, "/opt/a", cpu: 5_000_000_000, written: 500), 2: sample(2, "/opt/b", cpu: 9_000_000_000, written: 900)],
+                       current: [1: sample(1, "/opt/a", cpu: 11_000_000_000, written: 700), 2: sample(2, "/opt/c", cpu: 3_000_000_000, written: 50)], coreSeconds: 60)
+check(shares.first { $0.k == "cli:a" }.map { $0.c == 10 && $0.w == 200 } == true, "share since the last reading: \(shares)")
+check(shares.first { $0.k == "cli:c" }.map { $0.c == 5 && $0.w == 50 } == true, "a reused process number starts fresh")
+
+let store = HistoryStore(folder: "\(root)/history")
+store.add(reading(-60 * 24 * 9))
+for m in 0..<3 { store.add(reading(Double(m), apps: [busyApp])) }
+let files = try! FileManager.default.contentsOfDirectory(atPath: store.folder)
+check(files.count == 1, "old days are deleted: \(files)")
+let file = "\(store.folder)/\(files[0])"
+check((try! FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int) == 0o600, "history is private")
+let handle = FileHandle(forWritingAtPath: file)!
+handle.seekToEndOfFile(); handle.write(Data("{\"date\":12,\n".utf8)); try! handle.close()
+store.add(reading(3))
+check(store.load(since: t0.addingTimeInterval(-60)).count == 4, "a damaged line costs only itself")
+store.deleteAll()
+check(store.load(since: .distantPast).isEmpty, "history deleted")
+
+let week = (0..<10080).map { reading(Double($0), cpu: Double($0 % 100), pressure: $0 % 50 < 5 ? 2 : 1, free: (100 - Int64($0 % 700) / 40) * gb,
+                                     battery: 100 - $0 % 100, onPower: $0 % 300 < 100, apps: [busyApp, writer]) }
+let began = Date()
+_ = findEvents(week)
+check(Date().timeIntervalSince(began) < 5, "a week is read quickly")
+print(String(format: "A week of readings took %.2f s", Date().timeIntervalSince(began)))
+
+try? FileManager.default.removeItem(atPath: root)
+print(failures == 0 ? "All checks passed" : "\(failures) failed")
+exit(failures == 0 ? 0 : 1)

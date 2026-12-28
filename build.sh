@@ -61,6 +61,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUPublicEDKey</key><string>rneA7BHF1rB89Salz7n/4Fyko4jsyyupBw99k++vWz4=</string>
   <key>SUEnableAutomaticChecks</key><true/>
   <key>NSBluetoothAlwaysUsageDescription</key><string>MacDoc reads the battery level of your connected mouse, keyboard and headphones. Nothing else.</string>
+  <key>NSAppleEventsUsageDescription</key><string>MacDoc asks Finder to move an app to the Trash when macOS wants an administrator for it.</string>
 </dict>
 </plist>
 PLIST

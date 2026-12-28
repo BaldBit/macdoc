@@ -101,13 +101,14 @@ struct Confetti: View {
 // MARK: - Main window
 
 enum Tab: String, CaseIterable {
-    case overview = "Overview", storage = "Clean Up", space = "Disk Space", memory = "Apps & Memory"
+    case overview = "Overview", storage = "Clean Up", space = "Disk Space", memory = "Apps & Memory", history = "History"
     var symbol: String {
         switch self {
         case .overview: return "gauge.with.dots.needle.67percent"
         case .storage: return "sparkles"
         case .space: return "chart.bar.xaxis"
         case .memory: return "memorychip.fill"
+        case .history: return "clock.arrow.circlepath"
         }
     }
 }
@@ -224,7 +225,9 @@ struct MainWindow: View {
             SpaceView(space: space, model: model)
                 .onAppear { space.log = model.log }
         case .memory:
-            ProcessesView(monitor: monitor, swapGB: model.swapGB)
+            AppsTab(monitor: monitor, model: model)
+        case .history:
+            HistoryView(recorder: .shared)
         }
     }
 

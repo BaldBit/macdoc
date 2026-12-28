@@ -125,12 +125,7 @@ struct ProcessesView: View {
                 }
                 Spacer()
                 if !monitor.started { ProgressView().controlSize(.small) }
-                Picker("Sort by", selection: $monitor.sort.animation(.spring(duration: 0.5))) {
-                    ForEach(ProcessMonitor.Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 220)
-                .labelsHidden()
+                SortMenu(selection: $monitor.sort.animation(.spring(duration: 0.5)), options: ProcessMonitor.Sort.options)
             }
 
             VStack(spacing: 6) {
