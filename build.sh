@@ -59,7 +59,7 @@ if [[ -n "$P12" ]]; then
   security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPASS" "$KC" >/dev/null
   # The certificate is self-made (not trusted by Apple), so name it by its fingerprint
   # and put its keychain in the search list while signing.
-  SHA1=$(openssl pkcs12 -in "$P12" -nokeys -passin "pass:$PASS" 2>/dev/null | openssl x509 -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+  SHA1=$(security find-certificate -a -Z -c "Disk Helper Signing" "$KC" | awk '/SHA-1/ { print $NF; exit }')
   OLD_LIST=("${(@f)$(security list-keychains -d user | sed 's/^ *"//; s/"$//')}")
   security list-keychains -d user -s "$KC" "${OLD_LIST[@]}"
   codesign --force --keychain "$KC" --sign "$SHA1" "$APP" || SIGN_FAILED=1
