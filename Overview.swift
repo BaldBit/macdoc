@@ -26,7 +26,7 @@ struct Card<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.caption.weight(.semibold))
-                Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8)
+                Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).lineLimit(1).fixedSize()
                 Spacer()
                 accessory
             }
@@ -199,10 +199,10 @@ struct OverviewView: View {
                 .frame(height: 220)
                 HStack(spacing: 14) {
                     batteryCard.frame(maxWidth: .infinity)
-                    checkupCard.frame(width: 300)
+                    topAppsCard.frame(maxWidth: .infinity)
+                    checkupCard.frame(width: 260)
                 }
                 .frame(height: 300)
-                topAppsCard.frame(height: 290)
             }
             .padding(24)
         }
@@ -397,47 +397,47 @@ struct OverviewView: View {
 
     var batteryCard: some View {
         Card(title: "Batteries", symbol: "battery.75percent", index: 5, accessory: {
-            Text("\(bt.devices.count) Bluetooth device\(bt.devices.count == 1 ? "" : "s")").font(.caption)
+            Text("\(bt.devices.count) device\(bt.devices.count == 1 ? "" : "s")").font(.caption)
         }) {
-            HStack(alignment: .top, spacing: 22) {
-                if let b = sys.battery { macBattery(b).frame(width: 230) }
-                if sys.battery != nil { Divider() }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Connected devices").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    ScrollView { BTDeviceList(bt: bt) }
+            VStack(alignment: .leading, spacing: 12) {
+                if let b = sys.battery {
+                    macBattery(b)
+                    Divider()
                 }
+                ScrollView { BTDeviceList(bt: bt, compact: true) }
             }
         }
     }
 
     func macBattery(_ b: BatteryInfo) -> some View {
         let tint: Color = b.percent <= 15 && !b.onPower ? .red : b.percent <= 30 && !b.onPower ? .orange : .green
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Label("This Mac", systemImage: "laptopcomputer").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(b.charging ? "Charging" : b.onPower ? "On power" : "On battery").font(.caption.weight(.semibold))
                     .foregroundStyle(b.charging || b.onPower ? .green : .secondary)
             }
-            BigValue(value: "\(b.percent)", unit: "%")
-            // The battery itself, filling to the charge level.
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.07))
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(LinearGradient(colors: [tint.opacity(0.6), tint], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: geo.size.width * CGFloat(b.percent) / 100)
-                        .overlay(alignment: .trailing) {
-                            if b.charging { Image(systemName: "bolt.fill").font(.caption).foregroundStyle(.black.opacity(0.6)).padding(.trailing, 6) }
-                        }
-                }
-            }
-            .frame(height: 22)
-            HStack(spacing: 18) {
+            HStack(alignment: .bottom, spacing: 16) {
+                BigValue(value: "\(b.percent)", unit: "%", size: 28)
+                Spacer(minLength: 0)
                 if let minutes = b.minutesLeft { fact(b.charging ? "Until full" : "Time left", "\(minutes / 60)h \(minutes % 60)m") }
                 if let health = b.health { fact("Health", "\(health)%") }
                 if let cycles = b.cycles { fact("Cycles", "\(cycles)") }
             }
+            // The battery itself, filling to the charge level.
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.07))
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(LinearGradient(colors: [tint.opacity(0.6), tint], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * CGFloat(b.percent) / 100)
+                        .overlay(alignment: .trailing) {
+                            if b.charging { Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(.black.opacity(0.6)).padding(.trailing, 4) }
+                        }
+                }
+            }
+            .frame(height: 14)
         }
     }
 
@@ -455,19 +455,26 @@ struct OverviewView: View {
             .sorted { topBy == .cpu ? $0.cpu > $1.cpu : $0.memory > $1.memory }
             .prefix(5)
         let top = max(apps.map { topBy == .cpu ? $0.cpu : Double($0.memory) }.max() ?? 1, topBy == .cpu ? 10 : 1)
-        return Card(title: "Busiest apps", symbol: "square.stack.3d.up", index: 7, accessory: {
+        return Card(title: "Top apps", symbol: "square.stack.3d.up", index: 7, accessory: {
             Picker("", selection: $topBy.animation(.spring(duration: 0.5))) {
                 Text("Processor").tag(ProcessMonitor.Sort.cpu)
                 Text("Memory").tag(ProcessMonitor.Sort.memory)
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).frame(width: 150)
         }) {
-            VStack(spacing: 10) {
+            VStack(spacing: 9) {
                 ForEach(Array(apps)) { app in
                     let value = topBy == .cpu ? app.cpu : Double(app.memory)
                     HStack(spacing: 10) {
-                        Image(nsImage: app.icon).resizable().aspectRatio(contentMode: .fit).frame(width: 22, height: 22)
-                        Text(app.name).font(.callout).lineLimit(1).frame(width: 170, alignment: .leading)
+                        Image(nsImage: app.icon).resizable().aspectRatio(contentMode: .fit).frame(width: 24, height: 24)
+                        VStack(spacing: 5) {
+                        HStack {
+                            Text(app.name).font(.callout).lineLimit(1).truncationMode(.tail)
+                            Spacer(minLength: 6)
+                            Text(topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)))
+                                .font(.callout.weight(.semibold)).monospacedDigit()
+                                .contentTransition(.numericText())
+                        }
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(.white.opacity(0.05))
@@ -476,10 +483,8 @@ struct OverviewView: View {
                                     .frame(width: max(geo.size.width * value / top, 4))
                             }
                         }
-                        .frame(height: 8)
-                        Text(topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)))
-                            .font(.callout.weight(.semibold)).monospacedDigit().frame(width: 80, alignment: .trailing)
-                            .contentTransition(.numericText())
+                        .frame(height: 5)
+                        }
                     }
                     .transition(.opacity.combined(with: .offset(y: 24)))
                 }
