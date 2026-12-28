@@ -155,7 +155,7 @@ struct VPNBlock: View {
 
 // MARK: - Menu bar item
 
-/// The menu bar item, in white: MacDoc's icon, then a ring each for the disk (HD), processor
+/// The menu bar item, in white: a ring each for the disk (HD), processor
 /// (CPU) and memory (RAM) with its figure beside it, then a green shield while a VPN is on
 /// (nothing while none is). A ring turns red when that part needs attention.
 @MainActor
@@ -163,7 +163,6 @@ func menuBarImage(model: Model, stats: SystemStats) -> NSImage {
     let mem = stats.memory
     let memShare = Double(mem.used) / Double(max(mem.total, 1))
     let view = HStack(spacing: 6) {
-        MenuBarGlyph()
         if model.total > 0 {
             MenuBarRing(label: "HD", share: model.used, alert: model.free < warnBelow)
             Text("\(model.free / gb) GB")
@@ -190,25 +189,6 @@ func menuBarImage(model: Model, stats: SystemStats) -> NSImage {
     let image = renderer.nsImage ?? NSImage()
     image.isTemplate = false
     return image
-}
-
-/// MacDoc's icon in white: the segmented disk ring with the cross in the middle.
-struct MenuBarGlyph: View {
-    private let segments: [(Double, Double)] = [(0.0, 0.38), (0.38, 0.60), (0.60, 0.76), (0.76, 0.86)]
-
-    var body: some View {
-        ZStack {
-            ForEach(0..<segments.count, id: \.self) { i in
-                Circle()
-                    .trim(from: segments[i].0 + 0.035, to: segments[i].1 - 0.035)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
-            }
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 3, height: 9)
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 9, height: 3)
-        }
-        .frame(width: 18, height: 18)
-    }
 }
 
 /// A small ring filled to how much is used, with its name inside.
