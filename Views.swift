@@ -781,7 +781,7 @@ struct StepRow: View {
 struct MenuPanel: View {
     @Environment(\.palette) private var palette
     @ObservedObject var model: Model
-    @StateObject private var stats = SystemStats()
+    @ObservedObject private var stats = SystemStats.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -850,8 +850,7 @@ struct MenuPanel: View {
         }
         .padding(16)
         .frame(width: 320)
-        .onAppear { model.refreshQuick(); stats.start() }
-        .onDisappear { stats.stop() }
+        .onAppear { model.refreshQuick() }
     }
 
     func open() {

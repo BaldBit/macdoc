@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppUseTracker.shared.start()
         _ = Updates.shared   // starts the daily update check
         BluetoothMonitor.shared.start()
+        SystemStats.shared.start()
         if launchedAtLogin {
             // Starting at login shouldn't pop a window; the menu bar icon opens it.
             DispatchQueue.main.async {
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MacDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = Model()
+    @StateObject private var stats = SystemStats.shared
 
     var body: some Scene {
         Window("MacDoc", id: "main") {
@@ -44,7 +46,7 @@ struct MacDocApp: App {
         MenuBarExtra {
             MenuPanel(model: model).themed()
         } label: {
-            MenuBarLabel(model: model)
+            Image(nsImage: menuBarImage(model: model, stats: stats))
         }
         .menuBarExtraStyle(.window)
     }

@@ -34,6 +34,8 @@ func listVPNs() -> [VPNService] {
 
 @MainActor
 final class SystemStats: ObservableObject {
+    /// Started at launch: the menu bar item shows these all the time, the panel reuses them.
+    static let shared = SystemStats()
     @Published var cpu = 0.0
     @Published var memory = MemorySummary()
     private var ticks = cpuTicks()
@@ -153,27 +155,79 @@ struct VPNBlock: View {
 
 // MARK: - Menu bar item
 
-/// The menu bar item: the free space, and a shield for VPNs (filled with a tick while one
-/// is connected, outlined while none is; none at all without VPNs). Normally drawn as a
-/// template, so macOS tints it like its own icons on any wallpaper and highlights it while
-/// the panel is open. Colour only when space needs attention: orange under the automatic
-/// cleaning line, red (with a warning sign) under the warning line.
-struct MenuBarLabel: View {
-    @ObservedObject var model: Model
+/// The menu bar item, in white: MacDoc's icon, then a ring each for the disk (HD), processor
+/// (CPU) and memory (RAM) with its figure beside it, then a green shield while a VPN is on
+/// (nothing while none is). A ring turns red when that part needs attention.
+@MainActor
+func menuBarImage(model: Model, stats: SystemStats) -> NSImage {
+    let mem = stats.memory
+    let memShare = Double(mem.used) / Double(max(mem.total, 1))
+    let view = HStack(spacing: 6) {
+        MenuBarGlyph()
+        if model.total > 0 {
+            MenuBarRing(label: "HD", share: model.used, alert: model.free < warnBelow)
+            Text("\(model.free / gb) GB")
+        }
+        MenuBarRing(label: "CPU", share: stats.cpu / 100, alert: stats.cpu > 90)
+        Text("\(Int(stats.cpu.rounded()))%")
+        MenuBarRing(label: "RAM", share: memShare, alert: mem.pressure >= 4)
+        Text("\(Int((memShare * 100).rounded()))%")
+        if model.vpnConnected == true {
+            Image(systemName: "shield.fill")
+                .font(.system(size: 14))
+                .foregroundStyle(Color(red: 0.20, green: 0.80, blue: 0.40))
+                .overlay(Image(systemName: "shield").font(.system(size: 14, weight: .bold)).foregroundStyle(.white))
+        }
+    }
+    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+    .foregroundStyle(.white)
+    // A soft edge so the white stays readable on light menu bars too.
+    .shadow(color: .black.opacity(0.45), radius: 0.8, y: 0.3)
+    .fixedSize()
+    .frame(height: 22)
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+    let image = renderer.nsImage ?? NSImage()
+    image.isTemplate = false
+    return image
+}
+
+/// MacDoc's icon in white: the segmented disk ring with the cross in the middle.
+struct MenuBarGlyph: View {
+    private let segments: [(Double, Double)] = [(0.0, 0.38), (0.38, 0.60), (0.60, 0.76), (0.76, 0.86)]
 
     var body: some View {
-        Image(nsImage: menuBarImage(
-            symbol: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive",
-            text: model.total > 0 ? "\(model.free / gb) GB" : "",
-            vpn: model.vpnConnected,
-            alert: alertColor))
+        ZStack {
+            ForEach(0..<segments.count, id: \.self) { i in
+                Circle()
+                    .trim(from: segments[i].0 + 0.035, to: segments[i].1 - 0.035)
+                    .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+            RoundedRectangle(cornerRadius: 0.6).frame(width: 3, height: 9)
+            RoundedRectangle(cornerRadius: 0.6).frame(width: 9, height: 3)
+        }
+        .frame(width: 18, height: 18)
     }
+}
 
-    private var alertColor: Color? {
-        guard model.total > 0, !model.isCleaning else { return nil }
-        if model.free < warnBelow { return .red }
-        if model.free < autoCleanBelow { return .orange }
-        return nil
+/// A small ring filled to how much is used, with its name inside.
+struct MenuBarRing: View {
+    let label: String
+    let share: Double
+    let alert: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.white.opacity(0.35), lineWidth: 1.6)
+            Circle()
+                .trim(from: 0, to: min(max(share, 0.02), 1))
+                .stroke(alert ? Color.red : .white, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text(label)
+                .font(.system(size: 7.5, weight: .heavy).width(.condensed))
+        }
+        .frame(width: 22, height: 22)
     }
 }
 
@@ -182,6 +236,9 @@ extension Model {
     var menuBarToolTip: String {
         var lines = [String]()
         if total > 0 { lines.append("\(formatBytes(free)) free of \(formatBytes(total))") }
+        let stats = SystemStats.shared
+        let mem = stats.memory
+        lines.append("Processor \(Int(stats.cpu.rounded()))% · Memory \(String(format: "%.1f of %.0f GB", Double(mem.used) / 1_073_741_824, Double(mem.total) / 1_073_741_824))")
         if isCleaning { lines.append("Cleaning…") }
         if !vpns.isEmpty {
             let on = vpns.filter { $0.status == "Connected" }.map(\.name)
@@ -189,27 +246,6 @@ extension Model {
         }
         return lines.joined(separator: "\n")
     }
-}
-
-@MainActor
-func menuBarImage(symbol: String, text: String, vpn: Bool?, alert: Color?) -> NSImage {
-    let view = HStack(spacing: 4) {
-        Image(systemName: symbol)
-        if !text.isEmpty { Text(text).monospacedDigit() }
-        if let vpn {
-            Image(systemName: vpn ? "checkmark.shield.fill" : "shield")
-                .padding(.leading, 2)
-        }
-    }
-    .font(.system(size: 13, weight: .medium))
-    .foregroundStyle(alert ?? .black)
-    .fixedSize()
-    .frame(height: 16)
-    let renderer = ImageRenderer(content: view)
-    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-    let image = renderer.nsImage ?? NSImage()
-    image.isTemplate = alert == nil
-    return image
 }
 
 /// SwiftUI's menu bar item has no tooltip of its own, so this sets it on the item's button.
