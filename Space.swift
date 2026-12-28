@@ -123,12 +123,6 @@ func isSymlink(_ path: String) -> Bool {
     ((try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType) == .typeSymbolicLink
 }
 
-func swapFileBytes() -> Int64 {
-    let out = sh("sysctl -n vm.swapusage").out // "total = 2048.00M  used = ..."
-    guard let r = out.range(of: #"total = ([\d.]+)M"#, options: .regularExpression) else { return 0 }
-    return Int64((Double(out[r].dropFirst(8).dropLast()) ?? 0) * 1_048_576)
-}
-
 /// The whole disk: the ring's top level, split like the bar above it.
 let diskRoot = "disk:"
 /// /Library, Homebrew and /usr/local together.
@@ -263,7 +257,7 @@ final class SpaceModel: ObservableObject {
         Task.detached {
             let space = currentDiskSpace()
             let volumes = apfsVolumes()
-            let swap = swapFileBytes()
+            let swap = swapSpace().total
             await MainActor.run {
                 self.progress.capacity = space.total
                 self.progress.free = space.free
@@ -430,8 +424,8 @@ final class SpaceModel: ObservableObject {
         if current == path { loadToken = token }
         Task.detached {
             var results = list
-            for node in list.sorted(by: { !$0.isDir && $1.isDir }) where !node.locked {
-                let measured = measureNode(node)
+            let order = list.filter { !$0.locked }.sorted { !$0.isDir && $1.isDir }
+            await inParallel(order, measureNode) { node, measured in
                 if let i = results.firstIndex(where: { $0.path == node.path }) { results[i] = measured }
                 await MainActor.run {
                     if path == home {
@@ -466,7 +460,7 @@ final class SpaceModel: ObservableObject {
     func findBigFiles() {
         findingFiles = true
         Task.detached {
-            let paths = sh("mdfind -onlyin \(q(home)) 'kMDItemFSSize > 200000000' 2>/dev/null").out.split(separator: "\n").map(String.init)
+            let paths = sh("mdfind -0 -onlyin \(q(home)) 'kMDItemFSSize > 200000000' 2>/dev/null").out.split(separator: "\0").map(String.init)
             var files: [BigFile] = []
             for path in paths where exists(path) && !isSymlink(path) {
                 var isDir: ObjCBool = false

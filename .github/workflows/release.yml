@@ -23,7 +23,7 @@ jobs:
     env:
       TAG: v${{ github.event.inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Use the newest Xcode on the runner
         run: |
@@ -45,7 +45,7 @@ jobs:
 
       # Sparkle in installed copies reads appcast.xml from the latest release
       # (https://github.com/BaldBit/macdoc/releases/latest/download/appcast.xml).
-      # The zip is signed with the project's update key; the app refuses updates without it.
+      # The zip is signed with the project's update key; the app refuses updates without it, and the feed itself is signed too.
       - name: Sign the update and write the update feed
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -74,6 +74,9 @@ jobs:
             </channel>
           </rss>
           FEED
+          # The app also refuses a feed that isn't signed, so nothing may change it after this.
+          echo "$SPARKLE_PRIVATE_KEY" | "${SPARKLE}bin/sign_update" --ed-key-file - appcast.xml
+          echo "$SPARKLE_PRIVATE_KEY" | "${SPARKLE}bin/sign_update" --verify --ed-key-file - appcast.xml
           cat appcast.xml
 
       - name: Publish the release

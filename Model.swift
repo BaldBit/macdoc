@@ -177,16 +177,8 @@ final class Model: ObservableObject {
         let space = currentDiskSpace()
         free = space.free
         total = space.total
-        // "total = 41984.00M  used = 40911.25M  free = ..."
-        let swap = sh("sysctl -n vm.swapusage").out
-        if let r = swap.range(of: #"used = ([\d.]+)M"#, options: .regularExpression) {
-            swapGB = (Double(swap[r].dropFirst(7).dropLast()) ?? 0) / 1024
-        }
-        let boot = sh("sysctl -n kern.boottime").out // "{ sec = 1766912345, usec = 0 } ..."
-        if let r = boot.range(of: #"sec = (\d+)"#, options: .regularExpression),
-           let sec = Double(boot[r].dropFirst(6)) {
-            uptimeDays = (Date().timeIntervalSince1970 - sec) / 86400
-        }
+        swapGB = Double(swapSpace().used) / 1_073_741_824
+        uptimeDays = daysSinceBoot()
     }
 
     /// Measures every item in the background.
@@ -195,13 +187,18 @@ final class Model: ObservableObject {
         scanning = true
         Task.detached {
             var results: [String: Measurement] = [:]
-            for item in items { results[item.id] = item.measure() }
-            let spots = measureReviewSpots()
+            var spots: [ReviewSpot] = []
+            // Last to first, so node_modules and pnpm, the slowest, start early instead of finishing alone.
+            let jobs: [Item?] = items.reversed() + [nil]   // nil: the places to review yourself
+            await inParallel(jobs, { job in (job?.measure(), job == nil ? measureReviewSpots() : []) }) { job, result in
+                if let job { results[job.id] = result.0 } else { spots = result.1 }
+            }
+            let found = spots
             let measured = results
             await MainActor.run {
                 withAnimation(.spring(duration: 0.8)) {
                     self.sizes = measured
-                    self.review = spots
+                    self.review = found
                 }
                 if !self.selectionSet {
                     self.selected = Set(items.filter { $0.auto && (measured[$0.id]?.bytes ?? 0) > 0 }.map(\.id))
@@ -246,6 +243,8 @@ final class Model: ObservableObject {
     func clean(_ list: [Item], automatic: Bool) {
         guard !isCleaning, !list.isEmpty else { return }
         showConfirm = false
+        // What the confirmation listed: anything found since then stays.
+        let reviewed = automatic ? nil : sizes.mapValues(\.folders)
         run = CleanRun(steps: list.map { Step(item: $0) }, startFree: currentDiskSpace().free, automatic: automatic)
         if automatic { log("Auto-clean started: \(formatBytes(free)) free") }
         // Watch free space grow while cleaning.
@@ -259,7 +258,7 @@ final class Model: ObservableObject {
             for (index, item) in list.enumerated() {
                 await MainActor.run { withAnimation(.spring) { self.run?.steps[index].status = .running } }
                 let before = currentDiskSpace().free
-                let outcome = item.clean(automatic)
+                let outcome = item.clean(reviewed.map { $0[item.id] ?? [] })
                 let freed = max(currentDiskSpace().free - before, 0)
                 await MainActor.run {
                     withAnimation(.spring(duration: 0.5, bounce: 0.4)) {
@@ -320,8 +319,7 @@ final class Model: ObservableObject {
     func tick() {
         refreshQuick()
         let now = Date().timeIntervalSince1970
-        if defaults.bool(forKey: "autoClean"), total > 0, free < autoCleanBelow, !isCleaning,
-           now - defaults.double(forKey: "lastAutoClean") > 86400 {
+        if autoCleanDue(defaults, free: free, total: total, now: now), !isCleaning {
             defaults.set(now, forKey: "lastAutoClean")
             clean(items.filter(\.auto), automatic: true)
         } else if lowSpace, now - defaults.double(forKey: "lastLowWarning") > 86400 {
@@ -335,7 +333,15 @@ final class Model: ObservableObject {
     }
 }
 
+/// Whether the schedule may clean now. Not before the welcome screen is finished: until then nobody
+/// has seen the choice, which starts switched on.
+func autoCleanDue(_ defaults: UserDefaults, free: Int64, total: Int64, now: TimeInterval) -> Bool {
+    defaults.bool(forKey: "onboarded") && defaults.bool(forKey: "autoClean") && total > 0 && free < autoCleanBelow
+        && now - defaults.double(forKey: "lastAutoClean") > 86400
+}
+
 func notify(_ title: String, _ body: String) {
     let script = "display notification \"\(body.replacingOccurrences(of: "\"", with: "'"))\" with title \"MacDoc\" subtitle \"\(title)\""
-    sh("osascript -e \(q(script))")
+    // Not on the main thread: starting a command there freezes the window for a moment.
+    DispatchQueue.global().async { sh("osascript -e \(q(script))") }
 }

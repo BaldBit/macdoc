@@ -18,7 +18,7 @@ MacDoc measures every part of the disk, cleans the caches that are safe to delet
 "Your disk is almost full" doesn't say what filled it. Storage settings lump much of it into "System Data". Cleaner apps scare you with red numbers and want a subscription. MacDoc does four things instead:
 
 - **Shows the whole disk adding up.** Used plus free equals your disk's size, split into your files, apps, macOS, simulators and the rest, so nothing hides.
-- **Cleans what is safe to clean.** Developer and app caches that grow quietly (Docker, Xcode, npm, pnpm, Homebrew, Flutter, logs), each with a plain explanation of what goes. Nothing is deleted until you confirm.
+- **Cleans what is safe to clean.** Developer and app caches that grow quietly (Docker, Xcode, npm, pnpm, Homebrew, Flutter, logs), each with a plain explanation of what goes. You review the list before cleaning, or let the safe items be cleaned automatically when space runs low.
 - **Tells you what your Mac is doing.** Processor, memory, network, batteries and apps, in words instead of Activity Monitor's columns.
 - **Remembers what happened.** A week of history shows when the Mac slowed down, lost space or drained its battery, and which app was likely behind it.
 
@@ -91,7 +91,7 @@ MacDoc lives in the menu bar: a small ring each for disk space and memory (and p
 - **Keep awake**: stops the Mac and its screen from sleeping, until you turn it off or quit
 - One click to clean the safe items
 
-**Automatic cleaning:** every 30 minutes, if free space is under 20 GB, MacDoc cleans the items marked automatic (at most once a day). Docker is skipped if it isn't running, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
+**Automatic cleaning:** every 30 minutes, if free space is under 20 GB, MacDoc cleans the items marked automatic (at most once a day). It never starts before you finish the welcome screen, where you can switch it off. Docker is skipped if it isn't running and keeps its stopped containers, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
 
 Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
@@ -112,7 +112,7 @@ The gear beside the tabs (or **⌘,**) opens a small Settings card:
 ## Private by design
 
 - **No account, no analytics.** MacDoc reads your disk and system on your Mac and sends nothing anywhere. Its history, which includes the names of apps you used, stays in a folder only your account can read. The only thing it fetches is the list of releases from GitHub, once a day, to see if there's a new version; you can turn that off in Settings.
-- **You confirm every deletion.** Your own files go to the Trash, so you can put them back.
+- **You decide what goes.** You review a list before anything is cleaned. The exception is automatic cleaning, which clears caches, build leftovers and old logs when space is low; you can switch it off on the welcome screen or in Settings. Your own files are only removed when you ask, and go to the Trash, so you can put them back.
 - **Permissions asked once.** The welcome screen explains Full Disk Access and Bluetooth and why each helps. Both are optional.
 
 ## Install
@@ -122,7 +122,7 @@ The gear beside the tabs (or **⌘,**) opens a small Settings card:
 3. Open it. MacDoc isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to MacDoc. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` once.)
 4. The welcome screen walks you through **Full Disk Access** (one switch, so macOS never asks for each protected folder), **Bluetooth**, **open at login** and **automatic cleaning**. Each step ticks itself off when it's done.
 
-From 1.0.2 on, MacDoc updates itself: it offers each new version and installs it when you say so. Every update is checked against the project's signing key before it's installed. Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
+From 1.0.2 on, MacDoc updates itself: it offers each new version and installs it when you say so. The list of updates and every update are checked against the project's signing key before anything is unpacked or installed. Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
 
 Opening the app shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open MacDoc**, to bring the window back.
 
@@ -136,9 +136,9 @@ Opening the app shows the window; starting at login only puts the icon in the me
 
 Needs the Xcode command line tools. The first build downloads [Sparkle](https://sparkle-project.org) (the update framework) into `vendor/` and checks its checksum. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon.
 
-To publish a release, open **Actions → Release → Run workflow** on GitHub and type the new version (for example `1.0.2`). Optionally add what's new; installed copies show it in their update window. It builds, tags, signs the update with the `SPARKLE_PRIVATE_KEY` secret and publishes the zip with `appcast.xml`, the feed installed copies read. Nothing else runs on GitHub.
+To publish a release, open **Actions → Release → Run workflow** on GitHub and type the new version (for example `1.0.2`). Optionally add what's new; installed copies show it in their update window. It builds, tags, signs the update and its feed with the `SPARKLE_PRIVATE_KEY` secret and publishes the zip with `appcast.xml`, the feed installed copies read. Nothing else runs on GitHub.
 
-To try an update before releasing it, build a copy that reads a local feed: `FEED_URL=http://127.0.0.1:8777/appcast.xml ./build.sh`. The website is `docs/`, served by GitHub Pages.
+To try an update before releasing it, build a copy that reads a local feed: `FEED_URL=http://127.0.0.1:8777/appcast.xml ./build.sh`. The feed must be signed with `sign_update`, as the release workflow does. The website is `docs/`, served by GitHub Pages.
 
 | File | What's in it |
 |---|---|

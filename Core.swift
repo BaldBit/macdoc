@@ -10,16 +10,17 @@ let home = FileManager.default.homeDirectoryForCurrentUser.path
 let logFile = "\(home)/Library/Logs/MacDoc.log"
 
 /// Apps opened from Finder don't get the shell's PATH, so build one that finds
-/// Homebrew, Docker, uv and the newest nvm Node (where pnpm lives).
+/// Homebrew, Docker, uv and the newest nvm Node (where pnpm lives). macOS's own folders come
+/// first: other programs can write to the rest, and must not stand in for `rm` or `du`.
 let toolPATH: String = {
-    var dirs = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/Library/pnpm"]
+    var dirs = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/Library/pnpm"]
     let nvm = "\(home)/.nvm/versions/node"
     if let versions = try? FileManager.default.contentsOfDirectory(atPath: nvm) {
         dirs += versions
             .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
             .map { "\(nvm)/\($0)/bin" }
     }
-    return (dirs + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
+    return dirs.joined(separator: ":")
 }()
 
 @discardableResult
@@ -37,6 +38,29 @@ func sh(_ command: String) -> (code: Int32, out: String) {
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     return (process.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+}
+
+/// Runs slow work on each item, a few at a time, and hands over each result as it finishes.
+/// The work gets threads of its own: waiting on `du` in Swift's small shared pool would hold up
+/// the live readings.
+func inParallel<Item, Result>(_ list: [Item], limit: Int = 4, _ work: @escaping (Item) -> Result,
+                              finished: (Item, Result) async -> Void) async {
+    await withTaskGroup(of: (Item, Result).self) { group in
+        var next = list.makeIterator()
+        func startNext() {
+            guard let item = next.next() else { return }
+            group.addTask {
+                await withCheckedContinuation { done in
+                    DispatchQueue.global().async { done.resume(returning: (item, work(item))) }
+                }
+            }
+        }
+        for _ in 0..<limit { startNext() }
+        for await (item, result) in group {
+            await finished(item, result)
+            startNext()
+        }
+    }
 }
 
 func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -146,6 +170,22 @@ func currentDiskSpace() -> (free: Int64, total: Int64) {
     return ((attrs[.systemFreeSize] as? NSNumber)?.int64Value ?? 0, (attrs[.systemSize] as? NSNumber)?.int64Value ?? 0)
 }
 
+/// Memory macOS has moved to the disk, and the size of the files holding it.
+func swapSpace() -> (used: Int64, total: Int64) {
+    var usage = xsw_usage()
+    var size = MemoryLayout<xsw_usage>.size
+    guard sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 else { return (0, 0) }
+    return (Int64(usage.xsu_used), Int64(usage.xsu_total))
+}
+
+/// Days since the Mac started.
+func daysSinceBoot() -> Double {
+    var boot = timeval()
+    var size = MemoryLayout<timeval>.size
+    guard sysctlbyname("kern.boottime", &boot, &size, nil, 0) == 0, boot.tv_sec > 0 else { return 0 }
+    return (Date().timeIntervalSince1970 - Double(boot.tv_sec)) / 86400
+}
+
 // MARK: - Outcome of one cleanup
 
 enum Outcome {
@@ -184,9 +224,12 @@ struct Project {
 }
 
 /// Folders under ~/Projects holding `marker`, skipping dependency and build folders.
-func findProjects(marker: String) -> [Project] {
-    let cmd = "find \(q(projectsRoot)) -maxdepth 5 \\( -name node_modules -o -name .git -o -name build -o -name .dart_tool -o -name .next \\) -prune -o -name \(q(marker)) -print 2>/dev/null"
-    return sh(cmd).out.split(separator: "\n").map { Project(path: (String($0) as NSString).deletingLastPathComponent) }
+/// Paths are split at NUL, the one character a name can't hold: a line break in a folder's
+/// name would otherwise read as a path to somewhere else.
+func findProjects(marker: String, in root: String = projectsRoot) -> [Project] {
+    let cmd = "find \(q(root)) -maxdepth 5 \\( -name node_modules -o -name .git -o -name build -o -name .dart_tool -o -name .next \\) -prune -o -name \(q(marker)) -print0 2>/dev/null"
+    return sh(cmd).out.split(separator: "\0").filter { $0.hasPrefix(root + "/") }
+        .map { Project(path: (String($0) as NSString).deletingLastPathComponent) }
 }
 
 let flutterCaches = ["build", ".dart_tool"]
@@ -210,11 +253,12 @@ func nodeTargets(minIdleDays: Double) -> [Project] {
 
 func dockerRunning() -> Bool { sh("docker info >/dev/null 2>&1").code == 0 }
 
-/// Prunes Docker. When Docker is off, starts it only if allowed, and quits it again afterwards.
-func dockerPrune(startIfNeeded: Bool) -> Outcome {
+/// Prunes Docker. A clean you asked for may start Docker when it's off, and quits it again afterwards.
+/// An automatic one keeps stopped containers, which can hold data that is nowhere else.
+func dockerPrune(automatic: Bool) -> Outcome {
     let wasRunning = dockerRunning()
     if !wasRunning {
-        guard startIfNeeded else { return .skipped("Docker is not running") }
+        guard !automatic else { return .skipped("Docker is not running") }
         sh("open -a Docker")
         var up = false
         for _ in 0..<60 {
@@ -223,6 +267,7 @@ func dockerPrune(startIfNeeded: Bool) -> Outcome {
         }
         guard up else { return .failed("Docker did not start") }
     }
+    if automatic { return command("{ docker image prune -a -f && docker builder prune -a -f; }") }
     let outcome = command("docker system prune -a -f")
     if case .done = outcome { rememberDockerFreeable(0) }
     if !wasRunning { sh("osascript -e 'quit app \"Docker Desktop\"' 2>/dev/null || osascript -e 'quit app \"Docker\"'") }
@@ -297,6 +342,8 @@ struct Measurement {
     var note: String? = nil
     /// Exactly what would be deleted: folders, projects, devices.
     var details: [String] = []
+    /// The folders behind `details`, for items that look for them again when cleaning.
+    var folders: Set<String> = []
 }
 
 enum Safety {
@@ -332,7 +379,10 @@ struct Item: Identifiable {
     /// Included in automatic runs.
     let auto: Bool
     let measure: () -> Measurement
-    /// `automatic` is true when run by the schedule rather than a click.
-    let clean: (_ automatic: Bool) -> Outcome
+    /// `reviewed` holds the folders you were shown before agreeing; nil when run by the schedule.
+    let clean: (_ reviewed: Set<String>?) -> Outcome
 }
+
+/// Whether a folder found while cleaning was also shown before you agreed (the schedule shows nothing).
+func wasReviewed(_ folder: String, _ reviewed: Set<String>?) -> Bool { reviewed?.contains(folder) ?? true }
 
