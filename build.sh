@@ -57,8 +57,15 @@ if [[ -n "$P12" ]]; then
   security unlock-keychain -p "$KCPASS" "$KC"
   security import "$P12" -k "$KC" -P "$PASS" -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPASS" "$KC" >/dev/null
-  codesign --force --keychain "$KC" --sign "Disk Helper Signing" "$APP"
+  # The certificate is self-made (not trusted by Apple), so name it by its fingerprint
+  # and put its keychain in the search list while signing.
+  SHA1=$(openssl pkcs12 -in "$P12" -nokeys -passin "pass:$PASS" 2>/dev/null | openssl x509 -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+  OLD_LIST=("${(@f)$(security list-keychains -d user | sed 's/^ *"//; s/"$//')}")
+  security list-keychains -d user -s "$KC" "${OLD_LIST[@]}"
+  codesign --force --keychain "$KC" --sign "$SHA1" "$APP" || SIGN_FAILED=1
+  security list-keychains -d user -s "${OLD_LIST[@]}"
   security delete-keychain "$KC"
+  [[ -n "${SIGN_FAILED:-}" ]] && exit 1
   [[ "$P12" == build/* ]] && rm -f "$P12"
 else
   codesign --force --sign - "$APP"
