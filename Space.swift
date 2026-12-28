@@ -1,5 +1,5 @@
-// The "What's Using Space" tab: how the disk splits up, a ring chart of the
-// current folder (inner ring: what's inside it; outer ring: the biggest items
+// The Disk Space tab: how the disk splits up, a ring chart that starts at the whole disk (then any
+// folder; inner ring: what's inside it; outer ring: the biggest items
 // inside each of those), and the biggest single files.
 
 import AppKit
@@ -9,7 +9,7 @@ import SwiftUI
 
 struct Node: Identifiable, Codable {
     let path: String
-    let name: String
+    var name: String
     let isDir: Bool
     var bytes: Int64?
     /// Protected by macOS privacy until MacDoc has Full Disk Access.
@@ -67,7 +67,7 @@ struct Segment: Identifiable, Codable {
 /// measure everything again each time the app starts.
 struct SpaceSnapshot: Codable {
     /// Bumped when what's measured changes, so older saved results are measured again.
-    static let currentVersion = 2
+    static let currentVersion = 3
     var version = SpaceSnapshot.currentVersion
     var date: Date
     var fullDiskAccess: Bool
@@ -125,9 +125,19 @@ func swapFileBytes() -> Int64 {
     return Int64((Double(out[r].dropFirst(8).dropLast()) ?? 0) * 1_048_576)
 }
 
+/// The whole disk: the ring's top level, split like the bar above it.
+let diskRoot = "disk:"
+/// /Library, Homebrew and /usr/local together.
+let sharedRoot = "shared:"
+let sharedFolders = ["/Library", "/opt/homebrew", "/usr/local"]
+
 /// The items directly inside `path`, without measuring them. Protected places are
 /// listed as locked; their contents are never read.
 func listNodes(_ path: String) -> [Node] {
+    if path == sharedRoot {
+        return sharedFolders.filter { FileManager.default.fileExists(atPath: $0) }
+            .map { Node(path: $0, name: ($0 as NSString).lastPathComponent == "homebrew" ? "Homebrew" : $0, isDir: true) }
+    }
     guard !isProtected(path) else { return [] }
     let names = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
     return names.compactMap { name in
@@ -189,7 +199,7 @@ func measureNode(_ node: Node) -> Node {
 
 @MainActor
 final class SpaceModel: ObservableObject {
-    @Published var current = home
+    @Published var current = diskRoot
     @Published var nodes: [Node] = []
     @Published var measuring = false
     @Published var segments: [Segment] = []
@@ -207,21 +217,30 @@ final class SpaceModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        if let saved = SpaceSnapshot.load(), saved.version == SpaceSnapshot.currentVersion, saved.fullDiskAccess == fullDiskAccess, let homeNodes = saved.folders[home] {
+        if let saved = SpaceSnapshot.load(), saved.version == SpaceSnapshot.currentVersion, saved.fullDiskAccess == fullDiskAccess, let rootNodes = saved.folders[diskRoot] {
             cache = saved.folders
-            nodes = homeNodes
+            nodes = rootNodes
             segments = saved.segments
             bigFiles = saved.bigFiles
             measuredAt = saved.date
             return
         }
-        open(home)
+        measureEverything()
+    }
+
+    private func measureEverything() {
+        cache = [:]
+        segments = []
+        measuredAt = nil
+        withAnimation { nodes = []; current = diskRoot }
+        measuring = true
+        measure(home, list: listNodes(home))
         findBigFiles()
     }
 
-    /// Saves once everything for the home folder has been measured.
+    /// Saves once the whole disk has been measured.
     private func saveIfComplete() {
-        guard cache[home] != nil, !segments.isEmpty, !findingFiles else { return }
+        guard cache[diskRoot] != nil, !findingFiles else { return }
         measuredAt = Date()
         SpaceSnapshot(date: measuredAt!, fullDiskAccess: fullDiskAccess, folders: cache, segments: segments, bigFiles: bigFiles).save()
     }
@@ -229,20 +248,42 @@ final class SpaceModel: ObservableObject {
     var total: Int64 { nodes.reduce(0) { $0 + ($1.bytes ?? 0) } }
     var lockedNodes: [Node] { nodes.filter(\.locked) }
 
+    var atRoot: Bool { current == diskRoot }
+
+    /// The way back up: Whole disk › Home › Projects…
     var crumbs: [(name: String, path: String)] {
-        guard current.hasPrefix(home) else { return [((current as NSString).lastPathComponent, current)] }
-        var result = [("Home", home)]
-        var path = home
-        for part in current.dropFirst(home.count).split(separator: "/") {
+        var result = [("Whole disk", diskRoot)]
+        if current == sharedRoot { return result + [("Shared apps & tools", sharedRoot)] }
+        let tops = [(home, "Home"), ("/Applications", "Applications")] + sharedFolders.map { ($0, $0 == "/opt/homebrew" ? "Homebrew" : $0) }
+        guard let top = tops.first(where: { current == $0.0 || current.hasPrefix($0.0 + "/") }) else { return result }
+        if sharedFolders.contains(top.0) { result.append(("Shared apps & tools", sharedRoot)) }
+        result.append((top.1, top.0))
+        var path = top.0
+        for part in current.dropFirst(top.0.count).split(separator: "/") {
             path += "/" + part
             result.append((String(part), path))
         }
         return result
     }
 
-    var canGoUp: Bool { current != home && current != "/Applications" }
+    var canGoUp: Bool { crumbs.count > 1 }
 
-    func goUp() { if canGoUp { open((current as NSString).deletingLastPathComponent) } }
+    func goUp() { if canGoUp { open(crumbs[crumbs.count - 2].path) } }
+
+    /// The colour a ring slice takes: the bar's colours at the top level.
+    func color(for node: Node) -> Color? {
+        guard atRoot else { return nil }
+        return segments.first { Self.rootPath($0.id) == node.path }?.color
+    }
+
+    nonisolated static func rootPath(_ id: String) -> String {
+        switch id {
+        case "home": home
+        case "apps": "/Applications"
+        case "shared": sharedRoot
+        default: "segment:" + id
+        }
+    }
 
     /// Lists a folder at once, then measures each item; the ring grows as sizes arrive.
     func open(_ path: String) {
@@ -250,43 +291,55 @@ final class SpaceModel: ObservableObject {
         current = path
         if let cached = cache[path] {
             withAnimation(.spring(duration: 0.6)) { nodes = cached }
+            measuring = false
             return
         }
-        let token = UUID()
-        loadToken = token
         let list = listNodes(path)
-        withAnimation(.spring(duration: 0.4)) { nodes = list }
-        measuring = true
+        withAnimation(.spring(duration: 0.4)) { nodes = path == diskRoot ? [] : list }
+        // The whole disk appears once its first measurement finishes.
+        measuring = path == diskRoot ? cache[diskRoot] == nil : true
+        if path != diskRoot { measure(path, list: list) }
+    }
+
+    /// Measures each item in a folder; the ring grows as sizes arrive if you're looking at it.
+    /// Keeps going when you look elsewhere, so the home folder always finishes.
+    private func measure(_ path: String, list: [Node]) {
+        let token = UUID()
+        if current == path { loadToken = token }
         Task.detached {
+            var results = list
             for node in list.sorted(by: { !$0.isDir && $1.isDir }) where !node.locked {
                 let measured = measureNode(node)
-                let stop = await MainActor.run { () -> Bool in
-                    guard self.loadToken == token else { return true }
-                    if let i = self.nodes.firstIndex(where: { $0.path == node.path }) {
-                        withAnimation(.spring(duration: 0.6)) {
-                            self.nodes[i] = measured
-                            self.nodes.sort { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
-                        }
+                if let i = results.firstIndex(where: { $0.path == node.path }) { results[i] = measured }
+                await MainActor.run {
+                    guard self.loadToken == token, self.current == path,
+                          let i = self.nodes.firstIndex(where: { $0.path == node.path }) else { return }
+                    withAnimation(.spring(duration: 0.6)) {
+                        self.nodes[i] = measured
+                        self.nodes.sort { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
                     }
-                    return false
                 }
-                if stop { return }
             }
+            let finished = results.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
             await MainActor.run {
-                guard self.loadToken == token else { return }
-                self.measuring = false
-                self.cache[path] = self.nodes
-                self.saveIfComplete()
-                if path == home { self.buildOverview(homeBytes: self.total) }
+                self.cache[path] = finished
+                if self.current == path {
+                    self.measuring = false
+                    withAnimation(.spring(duration: 0.6)) { self.nodes = finished }
+                }
+                if path == home { self.buildOverview(homeNodes: finished) }
             }
         }
     }
 
     /// Splits the whole disk into your files, apps, macOS, simulators, shared tools, swap and free space.
-    private func buildOverview(homeBytes: Int64) {
+    private func buildOverview(homeNodes: [Node]) {
+        let homeBytes = homeNodes.reduce(0) { $0 + ($1.bytes ?? 0) }
         Task.detached {
-            let apps = sizeOf(["/Applications"])
-            let shared = sizeOf(["/Library", "/opt/homebrew", "/usr/local"])
+            let appsNode = measureNode(Node(path: "/Applications", name: "Applications", isDir: true))
+            let apps = appsNode.bytes ?? 0
+            let sharedNodes = listNodes(sharedRoot).map(measureNode).sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
+            let shared = sharedNodes.reduce(0) { $0 + ($1.bytes ?? 0) }
             let working = sizeOf(["/private/var/folders", "/private/var/db", "/private/var/vm"])
             let volumes = apfsVolumes()
             let swap = swapFileBytes()
@@ -313,7 +366,7 @@ final class SpaceModel: ObservableObject {
                 segments.append(Segment(id: "swap", name: "Swap", bytes: swap, symbol: "memorychip.fill",
                                         explain: "Memory moved onto the disk. Restarting clears it."))
             }
-            if rest > 1_000_000_000 {
+            if rest > 0 {
                 segments.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest,
                                         symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
                                         explain: fullDiskAccess ? "Snapshots and system data no app may read."
@@ -322,8 +375,24 @@ final class SpaceModel: ObservableObject {
             segments.append(Segment(id: "free", name: "Free", bytes: space.free, symbol: "checkmark.circle.fill",
                                     explain: swap > 0 ? "Space you can still use." : "Space you can still use. No swap right now."))
             let finished = segments
+            // The ring's top level: the same parts as the bar, each holding what's inside it.
+            let rootNodes: [Node] = finished.map { seg in
+                var node = Node(path: SpaceModel.rootPath(seg.id), name: seg.name, isDir: ["home", "apps", "shared"].contains(seg.id), bytes: seg.bytes)
+                switch seg.id {
+                case "home": node.children = homeNodes.filter { ($0.bytes ?? 0) > 0 }.map { var n = $0; n.children = []; return n }
+                case "apps": node.children = appsNode.children.map { var n = $0; n.name = n.name.replacingOccurrences(of: ".app", with: ""); return n }
+                case "shared": node.children = sharedNodes.map { var n = $0; n.children = []; return n }
+                default: break
+                }
+                return node
+            }
             await MainActor.run {
                 withAnimation(.spring(duration: 1)) { self.segments = finished }
+                self.cache[diskRoot] = rootNodes
+                if self.current == diskRoot {
+                    self.measuring = false
+                    withAnimation(.spring(duration: 0.8)) { self.nodes = rootNodes }
+                }
                 self.saveIfComplete()
             }
         }
@@ -365,20 +434,15 @@ final class SpaceModel: ObservableObject {
             try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
             log("Moved to Trash: \(short(path)) (\(formatBytes(bytes)))")
             withAnimation(.spring) { bigFiles.removeAll { $0.path == path } }
-            cache = [:]
-            open(current)
+            let place = current
+            cache[place] = nil
+            if place != diskRoot { open(place) }
         } catch {
             log("Couldn't move \(short(path)) to the Trash: \(error.localizedDescription)")
         }
     }
 
-    func refresh() {
-        cache = [:]
-        segments = []
-        measuredAt = nil
-        open(home)
-        findBigFiles()
-    }
+    func refresh() { measureEverything() }
 }
 
 // MARK: - Ring chart
@@ -423,7 +487,7 @@ struct ArcShape: Shape {
 }
 
 /// Lays out the inner ring (items in the folder) and outer ring (biggest items inside each).
-func makeSlices(_ nodes: [Node]) -> [Slice] {
+func makeSlices(_ nodes: [Node], color colorFor: (Node) -> Color? = { _ in nil }) -> [Slice] {
     let measured = nodes.filter { ($0.bytes ?? 0) > 0 }
     let total = Double(measured.reduce(0) { $0 + ($1.bytes ?? 0) })
     guard total > 0 else { return [] }
@@ -435,11 +499,12 @@ func makeSlices(_ nodes: [Node]) -> [Slice] {
         let bytes = node.bytes ?? 0
         let share = Double(bytes) / total
         guard share >= 0.012 else { restBytes += bytes; continue }
-        let color = ringPalette[colorIndex % ringPalette.count]
-        colorIndex += 1
+        let color = colorFor(node) ?? ringPalette[colorIndex % ringPalette.count]
+        if colorFor(node) == nil { colorIndex += 1 }
+        let faded = node.path == "segment:free"
         let start = cursor, end = cursor + share
         slices.append(Slice(id: node.path, name: node.name, path: node.isDir ? node.path : nil, bytes: bytes,
-                            start: start, end: end, ring: 1, color: color, isRest: false))
+                            start: start, end: end, ring: 1, color: faded ? color.opacity(0.3) : color, isRest: faded))
         // Outer ring: the biggest items inside, then everything else in a faded slice.
         var inner = start
         var shown: Int64 = 0
@@ -475,7 +540,7 @@ struct RingChart: View {
     var radii: (center: CGFloat, ring1: CGFloat, gap: CGFloat, ring2: CGFloat) { (84, 150, 156, 212) }
 
     var body: some View {
-        let slices = makeSlices(space.nodes)
+        let slices = makeSlices(space.nodes, color: space.color(for:))
         let r = radii
         let focus = slices.first { $0.id == hovered }
         ZStack {
@@ -492,7 +557,7 @@ struct RingChart: View {
                 if let focus {
                     Text(focus.name).font(.headline).lineLimit(2).multilineTextAlignment(.center)
                     Text(formatBytes(focus.bytes)).font(.system(size: 22, weight: .bold, design: .rounded))
-                    Text("\(percent(focus.bytes))% of this folder").font(.caption).foregroundStyle(.secondary)
+                    Text("\(percent(focus.bytes))% of \(space.atRoot ? "the disk" : "this folder")").font(.caption).foregroundStyle(.secondary)
                     if focus.path != nil { Text("Click to open").font(.caption2).foregroundStyle(.tertiary) }
                 } else {
                     Text(space.crumbs.last?.name ?? "").font(.headline).lineLimit(1)
@@ -561,6 +626,8 @@ struct SpaceView: View {
     @ObservedObject var space: SpaceModel
     @ObservedObject var model: Model
     @State private var hovered: String?
+    /// The part of the bar being pointed at, in the bar or its legend.
+    @State private var hoveredSegment: String?
 
     var body: some View {
         ScrollView {
@@ -579,6 +646,10 @@ struct SpaceView: View {
 
     var overview: some View {
         let total = max(space.segments.reduce(Int64(0)) { $0 + $1.bytes }, 1)
+        let free = space.segments.first { $0.id == "free" }?.bytes ?? 0
+        let capacity = currentDiskSpace().total
+        // Pointing at a top-level slice of the ring lights up the same part of the bar.
+        let lit = hoveredSegment ?? (space.atRoot ? space.segments.first { SpaceModel.rootPath($0.id) == hovered }?.id : nil)
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Where your disk space goes").font(.title3.bold())
@@ -592,35 +663,79 @@ struct SpaceView: View {
             if space.segments.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Measuring your folders… this takes about a minute the first time.").foregroundStyle(.secondary)
+                    Text("Measuring the whole disk… this takes about a minute the first time.").foregroundStyle(.secondary)
                 }
                 Shimmer(tint: .purple).frame(height: 26)
             } else {
-                GeometryReader { geo in
-                    HStack(spacing: 3) {
-                        ForEach(space.segments) { s in
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(s.id == "free" ? AnyShapeStyle(s.color.opacity(0.25))
-                                      : AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom)))
-                                .frame(width: max(4, (geo.size.width - CGFloat(space.segments.count - 1) * 3) * CGFloat(Double(s.bytes) / Double(total))))
-                                .help("\(s.name): \(formatBytes(s.bytes))")
+                // The sum, so you never have to add it up yourself.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(formatBytes(total - free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
+                    Text("used").foregroundStyle(.secondary)
+                    Text("+").foregroundStyle(.tertiary)
+                    Text(formatBytes(free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit().foregroundStyle(.green)
+                    Text("free").foregroundStyle(.secondary)
+                    Text("=").foregroundStyle(.tertiary)
+                    Text(formatBytes(capacity > 0 ? capacity : total)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
+                    Text("disk capacity").foregroundStyle(.secondary)
+                }
+                VStack(spacing: 5) {
+                    GeometryReader { geo in
+                        HStack(spacing: 3) {
+                            ForEach(space.segments) { s in
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(s.id == "free" ? AnyShapeStyle(s.color.opacity(0.25))
+                                          : AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom)))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(.white.opacity(lit == s.id ? 0.9 : 0), lineWidth: 2)
+                                    }
+                                    .frame(width: max(4, (geo.size.width - CGFloat(space.segments.count - 1) * 3) * CGFloat(Double(s.bytes) / Double(total))))
+                                    .opacity(lit == nil || lit == s.id ? 1 : 0.3)
+                                    .scaleEffect(y: lit == s.id ? 1.25 : 1)
+                                    .shadow(color: lit == s.id ? s.color.opacity(0.8) : .clear, radius: 8)
+                                    .onHover { inside in hoveredSegment = inside ? s.id : (hoveredSegment == s.id ? nil : hoveredSegment) }
+                                    .help("\(s.name): \(formatBytes(s.bytes))")
+                            }
                         }
                     }
+                    .frame(height: 26)
+                    // A scale under the bar: 0 to the full disk.
+                    HStack {
+                        Text("0").font(.caption2).foregroundStyle(.tertiary)
+                        Spacer()
+                        Text("\(formatBytes(capacity > 0 ? capacity : total))").font(.caption2).foregroundStyle(.tertiary)
+                    }
                 }
-                .frame(height: 26)
+                .animation(.spring(duration: 0.35), value: lit)
                 .transition(.opacity)
 
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .topLeading), count: 4),
-                          alignment: .leading, spacing: 14) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .topLeading), count: 4),
+                          alignment: .leading, spacing: 10) {
                     ForEach(space.segments) { s in
                         VStack(alignment: .leading, spacing: 4) {
-                            Label(s.name, systemImage: s.symbol).font(.caption.bold()).foregroundStyle(s.color)
+                            HStack {
+                                Label(s.name, systemImage: s.symbol).font(.caption.bold()).foregroundStyle(s.color)
+                                Spacer(minLength: 4)
+                                Text("\(Int((Double(s.bytes) / Double(total) * 100).rounded()))%")
+                                    .font(.caption.bold()).monospacedDigit().foregroundStyle(.secondary)
+                            }
                             Text(formatBytes(s.bytes)).font(.system(.headline, design: .rounded)).monospacedDigit()
                             Text(s.explain).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
+                        .padding(10)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .background(s.color.opacity(lit == s.id ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(s.color.opacity(lit == s.id ? 0.5 : 0)))
+                        .contentShape(Rectangle())
+                        .onHover { inside in hoveredSegment = inside ? s.id : (hoveredSegment == s.id ? nil : hoveredSegment) }
+                        .onTapGesture {
+                            // Opens that part in the ring below, where it can be opened.
+                            let path = SpaceModel.rootPath(s.id)
+                            if path.hasPrefix("segment:") { space.open(diskRoot) } else { space.open(path) }
+                        }
                     }
                 }
+                .animation(.easeOut(duration: 0.2), value: lit)
             }
         }
         .panel()
@@ -634,10 +749,7 @@ struct SpaceView: View {
                 Text("What's taking space").font(.title3.bold())
                 if space.measuring { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Home") { space.open(home) }.disabled(space.current == home)
-                Button("Applications") { space.open("/Applications") }.disabled(space.current == "/Applications")
             }
-            .buttonStyle(.borderless)
 
             HStack(spacing: 4) {
                 ForEach(Array(space.crumbs.enumerated()), id: \.offset) { index, crumb in
@@ -663,14 +775,14 @@ struct SpaceView: View {
                 }
                 .frame(height: 440)
             }
-            Text("Inner ring: what's in this folder. Outer ring: the biggest items inside each of those; the faded part is everything else. Hover to see details, click to go inside, click the middle to go back.")
+            Text("Starts with the whole disk, split like the bar above. Inner ring: what's in this place. Outer ring: the biggest items inside each of those; the faded part is everything else. Hover to see details, click to go inside, click the middle to go back.")
                 .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
         }
         .panel()
     }
 
     var legend: some View {
-        let slices = makeSlices(space.nodes).filter { $0.ring == 1 }
+        let slices = makeSlices(space.nodes, color: space.color(for:)).filter { $0.ring == 1 }
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(slices) { s in
                 HStack(spacing: 10) {
@@ -686,7 +798,9 @@ struct SpaceView: View {
                 .onHover { inside in hovered = inside ? s.id : (hovered == s.id ? nil : hovered) }
                 .onTapGesture { if let p = s.path { hovered = nil; space.open(p) } }
                 .contextMenu {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.id)]) }
+                    if s.id.hasPrefix("/") {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.id)]) }
+                    }
                 }
                 // The biggest items inside, matching the outer ring.
                 let inside = (space.nodes.first { $0.path == s.id }?.children ?? [])
