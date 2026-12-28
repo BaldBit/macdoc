@@ -70,11 +70,21 @@ let protectedPaths: [String] = {
             "\(lib)/Caches/com.apple.containermanagerd"]
 }()
 
-/// Reading the privacy database only works with Full Disk Access, and never asks.
+/// These can only be read with Full Disk Access, and reading them never pops up a
+/// request. Several are tried because which ones exist differs between Macs and
+/// macOS versions.
 func checkFullDiskAccess() -> Bool {
-    guard let handle = FileHandle(forReadingAtPath: "\(home)/Library/Application Support/com.apple.TCC/TCC.db") else { return false }
-    try? handle.close()
-    return true
+    let files = ["\(home)/Library/Application Support/com.apple.TCC/TCC.db",
+                 "/Library/Application Support/com.apple.TCC/TCC.db",
+                 "\(home)/Library/Safari/Bookmarks.plist",
+                 "\(home)/Library/Safari/CloudTabs.db"]
+    for file in files {
+        if let handle = FileHandle(forReadingAtPath: file) { try? handle.close(); return true }
+    }
+    for folder in ["\(home)/Library/Safari", "\(home)/Library/Mail", "\(home)/Library/Messages"] {
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder)) != nil { return true }
+    }
+    return false
 }
 
 /// Updated by the app whenever it refreshes; read from any thread.

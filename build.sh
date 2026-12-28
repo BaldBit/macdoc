@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-1.0.1}"
 APP="build/Disk Helper.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
@@ -38,7 +38,32 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
+# Sign with the project's own certificate when it's available, so macOS keeps
+# permissions such as Full Disk Access across rebuilds and updates. Without it
+# (someone else building from source) the app is signed ad hoc, and macOS sees
+# every build as a new app.
+#   Local:  ~/.disk-helper-signing/signing.p12 and its password file
+#   GitHub: SIGNING_P12 (base64) and SIGNING_PASSWORD secrets
+P12=""; PASS=""
+if [[ -n "${SIGNING_P12:-}" ]]; then
+  P12="build/signing.p12"; echo "$SIGNING_P12" | base64 --decode > "$P12"; PASS="$SIGNING_PASSWORD"
+elif [[ -f ~/.disk-helper-signing/signing.p12 ]]; then
+  P12=~/.disk-helper-signing/signing.p12; PASS=$(cat ~/.disk-helper-signing/password)
+fi
+if [[ -n "$P12" ]]; then
+  KC="$PWD/build/signing.keychain-db"; KCPASS=$(openssl rand -hex 16)
+  security create-keychain -p "$KCPASS" "$KC"
+  security set-keychain-settings "$KC"
+  security unlock-keychain -p "$KCPASS" "$KC"
+  security import "$P12" -k "$KC" -P "$PASS" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPASS" "$KC" >/dev/null
+  codesign --force --keychain "$KC" --sign "Disk Helper Signing" "$APP"
+  security delete-keychain "$KC"
+  [[ "$P12" == build/* ]] && rm -f "$P12"
+else
+  codesign --force --sign - "$APP"
+fi
+codesign -dr - "$APP" 2>&1 | tail -1
 echo "Built $APP ($VERSION)"
 
 if [[ "${1:-}" == "--install" ]]; then

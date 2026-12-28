@@ -11,7 +11,7 @@ A Mac app that shows how full your disk is, explains what can be cleaned, and cl
 
 Needs macOS 15 or later, on Apple silicon or Intel.
 
-After an update, macOS may switch Full Disk Access off for the new copy, because the app is not signed with an Apple developer certificate. The orange card in the app says so; switch it back on in Settings.
+Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. If you used 1.0.0, remove Disk Helper from the Full Disk Access list (select it, click −) and add it again once.
 
 ## Build it yourself
 
@@ -20,7 +20,7 @@ After an update, macOS may switch Full Disk Access off for the new copy, because
 ./build.sh --install  # also copies it to ~/Applications and opens it
 ```
 
-Needs the Xcode command line tools. `icon/make-icon.sh` redraws the app icon. Pushing a tag such as `v1.0.1` builds the app on GitHub and publishes it as a release.
+Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon. Pushing a tag such as `v1.0.1` builds the app on GitHub and publishes it as a release.
 
 Opening the app yourself shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open Disk Helper**, to bring the window back.
 

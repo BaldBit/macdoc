@@ -681,7 +681,7 @@ struct FullDiskAccessCard: View {
                 Text("See everything, with one permission").font(.headline)
                 Text("macOS protects folders like Downloads, Documents, Desktop and other apps' data. Rather than pop up a request for each one, Disk Helper skips them until you turn on Full Disk Access for it once. Then they're measured too, with no more pop-ups.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("In Settings: click +, choose Disk Helper in your Applications folder (in your home folder), then come back and click Restart Disk Helper.")
+                Text("In Settings: click +, choose Disk Helper, then come back and click Restart Disk Helper. Already listed and switched on? Select it, click − to remove it, then add it again: the entry may belong to an older copy.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Open Privacy Settings") { openFullDiskAccessSettings() }

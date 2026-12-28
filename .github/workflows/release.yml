@@ -28,6 +28,9 @@ jobs:
           swiftc --version
 
       - name: Build
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: VERSION="${TAG#v}" ./build.sh
 
       - name: Package

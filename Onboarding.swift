@@ -102,7 +102,7 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         instruction(1, "Click Open Settings.")
                         instruction(2, "Drag the Disk Helper tile into the list, or click + and pick it.")
-                        instruction(3, "Make sure its switch is on.")
+                        instruction(3, "Make sure its switch is on. Already listed and on? Select it, click −, then add it again: an older copy may be listed.")
                         HStack {
                             Button { openFullDiskAccessSettings(); withAnimation { openedSettings = true } } label: {
                                 Label("Open Settings", systemImage: "gearshape.fill")
