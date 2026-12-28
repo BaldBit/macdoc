@@ -167,7 +167,7 @@ struct MainWindow: View {
                     .onTapGesture { closeSettings() }
                     .transition(.opacity)
                 SettingsPopup(model: model) { closeSettings() }
-                    .padding(.top, 70).padding(.trailing, 16)
+                    .padding(.top, 70).padding(.trailing, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
                     .zIndex(1)

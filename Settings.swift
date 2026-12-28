@@ -40,11 +40,13 @@ struct SettingsButton: View {
 struct SettingsPopup: View {
     @ObservedObject var model: Model
     var close: () -> Void
-    /// From the card's right edge to the middle of the gear above it.
-    private let pointerInset: CGFloat = 25
+    /// From the card's right edge to the middle of the gear above it (gear: 24 pt from the
+    /// window's edge plus half its 34 pt width; card: 8 pt from the edge). Leaves the
+    /// pointer well clear of the rounded corner.
+    static let pointerInset: CGFloat = 24 + 17 - 8
 
     var body: some View {
-        let shape = Callout(pointerInset: pointerInset)
+        let shape = Callout(pointerInset: Self.pointerInset)
         ViewThatFits(in: .vertical) {
             SettingsView(model: model)
             ScrollView { SettingsView(model: model) }.themedScroll()
@@ -62,23 +64,38 @@ struct SettingsPopup: View {
     }
 }
 
-/// A rounded card with a small pointer on its top edge.
+/// A rounded card with a small pointer on its top edge, drawn as one outline so the
+/// border runs up into the pointer instead of across its base.
 struct Callout: Shape {
-    static let pointerHeight: CGFloat = 8
+    static let pointerHeight: CGFloat = 9
     var pointerInset: CGFloat
-    var radius: CGFloat = 16
+    var radius: CGFloat = 14
+    private let halfWidth: CGFloat = 10
 
     func path(in rect: CGRect) -> Path {
-        let body = CGRect(x: rect.minX, y: rect.minY + Self.pointerHeight, width: rect.width, height: rect.height - Self.pointerHeight)
-        var path = Path(roundedRect: body, cornerRadius: radius, style: .continuous)
-        let tip = CGPoint(x: rect.maxX - pointerInset, y: rect.minY)
-        var pointer = Path()
-        pointer.move(to: CGPoint(x: tip.x - 9, y: body.minY + 0.5))
-        pointer.addQuadCurve(to: CGPoint(x: tip.x, y: tip.y), control: CGPoint(x: tip.x - 3, y: body.minY))
-        pointer.addQuadCurve(to: CGPoint(x: tip.x + 9, y: body.minY + 0.5), control: CGPoint(x: tip.x + 3, y: body.minY))
-        pointer.closeSubpath()
-        path.addPath(pointer)
-        return path
+        let top = rect.minY + Self.pointerHeight
+        let r = radius
+        let tipX = rect.maxX - pointerInset
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX + r, y: top))
+        // Along the top to the pointer, up to its rounded tip and back down.
+        p.addLine(to: CGPoint(x: tipX - halfWidth, y: top))
+        p.addCurve(to: CGPoint(x: tipX, y: rect.minY),
+                   control1: CGPoint(x: tipX - halfWidth * 0.45, y: top),
+                   control2: CGPoint(x: tipX - halfWidth * 0.3, y: rect.minY))
+        p.addCurve(to: CGPoint(x: tipX + halfWidth, y: top),
+                   control1: CGPoint(x: tipX + halfWidth * 0.3, y: rect.minY),
+                   control2: CGPoint(x: tipX + halfWidth * 0.45, y: top))
+        p.addLine(to: CGPoint(x: rect.maxX - r, y: top))
+        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: top), tangent2End: CGPoint(x: rect.maxX, y: top + r), radius: r)
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - r, y: rect.maxY), radius: r)
+        p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - r), radius: r)
+        p.addLine(to: CGPoint(x: rect.minX, y: top + r))
+        p.addArc(tangent1End: CGPoint(x: rect.minX, y: top), tangent2End: CGPoint(x: rect.minX + r, y: top), radius: r)
+        p.closeSubpath()
+        return p
     }
 }
 
