@@ -1,13 +1,13 @@
-# Pushing a tag like v1.0.0 builds Disk Helper and publishes it as a GitHub release.
+# Builds Disk Helper and publishes it as a GitHub release. It only runs when you
+# start it yourself: Actions → Release → Run workflow, and type the new version.
+# Nothing runs on pushes, so no Mac build minutes are used by accident.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tag to release (for example v1.0.0)"
+      version:
+        description: "New version, for example 1.0.2"
         required: true
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
   release:
     runs-on: macos-latest
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: v${{ github.event.inputs.version }}
     steps:
       - uses: actions/checkout@v4
 

@@ -7,7 +7,7 @@ import SwiftUI
 
 // MARK: - Data
 
-struct Node: Identifiable {
+struct Node: Identifiable, Codable {
     let path: String
     let name: String
     let isDir: Bool
@@ -19,7 +19,7 @@ struct Node: Identifiable {
     var id: String { path }
 }
 
-struct BigFile: Identifiable {
+struct BigFile: Identifiable, Codable {
     let path: String
     let bytes: Int64
     let modified: Date?
@@ -42,13 +42,47 @@ struct BigFile: Identifiable {
     var canTrash: Bool { !inLibrary && !path.hasSuffix(".app") }
 }
 
-struct Segment: Identifiable {
+struct Segment: Identifiable, Codable {
     let id: String
     let name: String
     let bytes: Int64
-    let color: Color
     let symbol: String
     let explain: String
+
+    var color: Color {
+        switch id {
+        case "home": .purple
+        case "apps": .blue
+        case "sims": .teal
+        case "shared": .indigo
+        case "swap": .orange
+        case "rest": .pink
+        case "free": .green
+        default: .gray
+        }
+    }
+}
+
+/// What the What's Using Space tab measured, kept between launches so it doesn't
+/// measure everything again each time the app starts.
+struct SpaceSnapshot: Codable {
+    var date: Date
+    var fullDiskAccess: Bool
+    var folders: [String: [Node]]
+    var segments: [Segment]
+    var bigFiles: [BigFile]
+
+    static let file = URL(fileURLWithPath: "\(home)/Library/Caches/local.diskhelper/space.json")
+
+    static func load() -> SpaceSnapshot? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(SpaceSnapshot.self, from: data)
+    }
+
+    func save() {
+        try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(self).write(to: Self.file, options: .atomic)
+    }
 }
 
 /// Space a file really takes on disk (0 for online-only cloud files and protected places).
@@ -155,16 +189,35 @@ final class SpaceModel: ObservableObject {
     @Published var segments: [Segment] = []
     @Published var bigFiles: [BigFile] = []
     @Published var findingFiles = false
+    /// When the numbers shown were measured (nil while measuring for the first time).
+    @Published var measuredAt: Date?
     var log: (String) -> Void = { _ in }
     private var cache: [String: [Node]] = [:]
     private var loadToken = UUID()
     private var started = false
 
+    /// Shows the last measurement straight away; only measures when there is none
+    /// (or Full Disk Access changed what can be seen). "Measure again" updates it.
     func start() {
         guard !started else { return }
         started = true
+        if let saved = SpaceSnapshot.load(), saved.fullDiskAccess == fullDiskAccess, let homeNodes = saved.folders[home] {
+            cache = saved.folders
+            nodes = homeNodes
+            segments = saved.segments
+            bigFiles = saved.bigFiles
+            measuredAt = saved.date
+            return
+        }
         open(home)
         findBigFiles()
+    }
+
+    /// Saves once everything for the home folder has been measured.
+    private func saveIfComplete() {
+        guard cache[home] != nil, !segments.isEmpty, !findingFiles else { return }
+        measuredAt = Date()
+        SpaceSnapshot(date: measuredAt!, fullDiskAccess: fullDiskAccess, folders: cache, segments: segments, bigFiles: bigFiles).save()
     }
 
     var total: Int64 { nodes.reduce(0) { $0 + ($1.bytes ?? 0) } }
@@ -217,6 +270,7 @@ final class SpaceModel: ObservableObject {
                 guard self.loadToken == token else { return }
                 self.measuring = false
                 self.cache[path] = self.nodes
+                self.saveIfComplete()
                 if path == home { self.buildOverview(homeBytes: self.total) }
             }
         }
@@ -235,34 +289,37 @@ final class SpaceModel: ObservableObject {
             let macOS = volumes.macOS + working
             let rest = max(used - homeBytes - apps - shared - macOS - volumes.simulators - swap, 0)
             var segments = [
-                Segment(id: "home", name: "Your files", bytes: homeBytes, color: .purple, symbol: "person.crop.circle.fill",
+                Segment(id: "home", name: "Your files", bytes: homeBytes, symbol: "person.crop.circle.fill",
                         explain: fullDiskAccess ? "Everything in your home folder: projects, downloads, app data and caches."
                             : "Your home folder, except the locked folders."),
-                Segment(id: "apps", name: "Applications", bytes: apps, color: .blue, symbol: "square.grid.2x2.fill",
+                Segment(id: "apps", name: "Applications", bytes: apps, symbol: "square.grid.2x2.fill",
                         explain: "Apps in the Applications folder."),
-                Segment(id: "macos", name: "macOS", bytes: macOS, color: .gray, symbol: "apple.logo",
+                Segment(id: "macos", name: "macOS", bytes: macOS, symbol: "apple.logo",
                         explain: "macOS itself, its startup and recovery areas, and its working files. Normal; can't be removed."),
             ]
             if volumes.simulators > 0 {
-                segments.append(Segment(id: "sims", name: "iPhone simulators", bytes: volumes.simulators, color: .teal, symbol: "iphone",
+                segments.append(Segment(id: "sims", name: "iPhone simulators", bytes: volumes.simulators, symbol: "iphone",
                                         explain: "For running apps in Xcode's simulator. Remove unused ones in Xcode → Settings → Components."))
             }
-            segments.append(Segment(id: "shared", name: "Shared apps & tools", bytes: shared, color: .indigo, symbol: "shippingbox.fill",
+            segments.append(Segment(id: "shared", name: "Shared apps & tools", bytes: shared, symbol: "shippingbox.fill",
                                     explain: "Homebrew and data apps keep for every user (/Library)."))
             if swap > 0 {
-                segments.append(Segment(id: "swap", name: "Swap", bytes: swap, color: .orange, symbol: "memorychip.fill",
+                segments.append(Segment(id: "swap", name: "Swap", bytes: swap, symbol: "memorychip.fill",
                                         explain: "Memory moved onto the disk. Restarting clears it."))
             }
             if rest > 1_000_000_000 {
-                segments.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest, color: .pink,
+                segments.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest,
                                         symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
                                         explain: fullDiskAccess ? "Snapshots and system data no app may read."
                                             : "Desktop, Documents, Downloads, Trash, iCloud and apps' private data. Turn on Full Disk Access to see inside."))
             }
-            segments.append(Segment(id: "free", name: "Free", bytes: space.free, color: .green, symbol: "checkmark.circle.fill",
+            segments.append(Segment(id: "free", name: "Free", bytes: space.free, symbol: "checkmark.circle.fill",
                                     explain: swap > 0 ? "Space you can still use." : "Space you can still use. No swap right now."))
             let finished = segments
-            await MainActor.run { withAnimation(.spring(duration: 1)) { self.segments = finished } }
+            await MainActor.run {
+                withAnimation(.spring(duration: 1)) { self.segments = finished }
+                self.saveIfComplete()
+            }
         }
     }
 
@@ -284,6 +341,7 @@ final class SpaceModel: ObservableObject {
             await MainActor.run {
                 withAnimation(.spring(duration: 0.6)) { self.bigFiles = top }
                 self.findingFiles = false
+                self.saveIfComplete()
             }
         }
     }
@@ -311,9 +369,9 @@ final class SpaceModel: ObservableObject {
     func refresh() {
         cache = [:]
         segments = []
-        open(current)
+        measuredAt = nil
+        open(home)
         findBigFiles()
-        if current != home { open(home); open(current) }
     }
 }
 
@@ -519,6 +577,9 @@ struct SpaceView: View {
             HStack {
                 Text("Where your disk space goes").font(.title3.bold())
                 Spacer()
+                if let at = space.measuredAt, !space.measuring {
+                    Text("Measured \(at.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                }
                 Button { space.refresh() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
                     .buttonStyle(.borderless).disabled(space.measuring)
             }

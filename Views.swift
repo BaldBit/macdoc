@@ -767,6 +767,7 @@ struct StepRow: View {
 
 struct MenuPanel: View {
     @ObservedObject var model: Model
+    @StateObject private var stats = SystemStats()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -783,6 +784,14 @@ struct MenuPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+
+            Divider()
+            StatsBlock(stats: stats, model: model)
+            if !stats.vpns.isEmpty {
+                Divider()
+                VPNBlock(stats: stats)
+            }
+            Divider()
 
             if let run = model.run, !run.finished {
                 VStack(alignment: .leading, spacing: 6) {
@@ -822,7 +831,8 @@ struct MenuPanel: View {
         }
         .padding(16)
         .frame(width: 320)
-        .onAppear { model.refreshQuick() }
+        .onAppear { model.refreshQuick(); stats.start() }
+        .onDisappear { stats.stop() }
     }
 
     func open() {

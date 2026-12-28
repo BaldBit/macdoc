@@ -47,22 +47,19 @@ struct Icon: View {
                     .strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 4))
                 .frame(width: 824, height: 824)
                 .shadow(color: .black.opacity(0.45), radius: 28, y: 18)
-            // Glow behind the ring.
-            Circle().fill(RadialGradient(colors: [Color.purple.opacity(0.55), .clear], center: .center, startRadius: 40, endRadius: 360))
-                .frame(width: 720, height: 720)
+            // A solid disc behind the ring, so the middle reads clearly at small sizes.
+            Circle().fill(Color(red: 0.13, green: 0.08, blue: 0.30)).frame(width: 410, height: 410)
             // Free space: a faint track.
-            Arc(start: 0.875, end: 0.985, inner: 205, outer: 330).fill(.white.opacity(0.13)).frame(width: 1024, height: 1024)
+            Arc(start: 0.868, end: 0.992, inner: 205, outer: 330).fill(.white.opacity(0.16)).frame(width: 1024, height: 1024)
             ForEach(0..<segments.count, id: \.self) { i in
                 let s = segments[i]
                 Arc(start: s.0 + 0.008, end: s.1 - 0.008, inner: 205, outer: 330)
                     .fill(LinearGradient(colors: [s.2, s.3], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 1024, height: 1024)
-                    .shadow(color: s.2.opacity(0.5), radius: 16)
             }
             // Sparkles in the middle: a tidy disk.
             Sparkle().fill(LinearGradient(colors: [.white, Color(red: 1, green: 0.92, blue: 0.6)], startPoint: .top, endPoint: .bottom))
-                .frame(width: 220, height: 220)
-                .shadow(color: .yellow.opacity(0.7), radius: 24)
+                .frame(width: 240, height: 240)
             Sparkle().fill(.white.opacity(0.9)).frame(width: 74, height: 74).offset(x: 102, y: -96)
         }
         .frame(width: 1024, height: 1024)
@@ -73,8 +70,9 @@ struct Icon: View {
 struct Main {
     @MainActor static func main() {
         let out = CommandLine.arguments[1]
+        let pixels = Double(CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "1024")!
         let renderer = ImageRenderer(content: Icon())
-        renderer.scale = 1
+        renderer.scale = pixels / 1024
         renderer.isOpaque = false
         let rep = NSBitmapImageRep(data: renderer.nsImage!.tiffRepresentation!)!
         try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))

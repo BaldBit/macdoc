@@ -20,7 +20,7 @@ Updates keep Full Disk Access: every release is signed with the same certificate
 ./build.sh --install  # also copies it to ~/Applications and opens it
 ```
 
-Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon. Pushing a tag such as `v1.0.1` builds the app on GitHub and publishes it as a release.
+Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon. To publish a release: on GitHub open **Actions → Release → Run workflow** and type the new version (for example `1.0.2`). It builds, tags and publishes it. Nothing else runs on GitHub.
 
 Opening the app yourself shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open Disk Helper**, to bring the window back.
 
