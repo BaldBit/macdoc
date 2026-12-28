@@ -48,6 +48,9 @@ struct Segment: Identifiable, Codable {
     let bytes: Int64
     let symbol: String
     let explain: String
+    /// Still being measured: the size so far, shown as a placeholder that fills in.
+    var pending: Bool? = nil
+    var isPending: Bool { pending == true }
 
     var color: Color {
         switch id {
@@ -58,6 +61,7 @@ struct Segment: Identifiable, Codable {
         case "swap": .orange
         case "rest": .pink
         case "free": .green
+        case "measuring": .gray
         default: .gray
         }
     }
@@ -67,7 +71,7 @@ struct Segment: Identifiable, Codable {
 /// measure everything again each time the app starts.
 struct SpaceSnapshot: Codable {
     /// Bumped when what's measured changes, so older saved results are measured again.
-    static let currentVersion = 3
+    static let currentVersion = 4
     var version = SpaceSnapshot.currentVersion
     var date: Date
     var fullDiskAccess: Bool
@@ -234,9 +238,127 @@ final class SpaceModel: ObservableObject {
         measuredAt = nil
         withAnimation { nodes = []; current = diskRoot }
         measuring = true
+        progress = Progress()
+        startOverview()
         measure(home, list: listNodes(home))
         findBigFiles()
     }
+
+    // MARK: Whole disk, part by part
+
+    /// What has been measured so far; each part lands on its own and the bar and ring fill in.
+    private struct Progress {
+        var capacity: Int64 = 0, free: Int64 = 0
+        var macOS: Int64?, sims: Int64?, swap: Int64?, working: Int64?
+        var apps: Node?
+        var shared: [Node]?
+        var home: [String: Node] = [:]
+        var homeDone = false
+    }
+    private var progress = Progress()
+
+    /// The quick parts first (free space, macOS, simulators), then apps, shared tools and
+    /// macOS's working files, each in its own task. Your files fill in as each folder is measured.
+    private func startOverview() {
+        Task.detached {
+            let space = currentDiskSpace()
+            let volumes = apfsVolumes()
+            let swap = swapFileBytes()
+            await MainActor.run {
+                self.progress.capacity = space.total
+                self.progress.free = space.free
+                self.progress.macOS = volumes.macOS
+                self.progress.sims = volumes.simulators
+                self.progress.swap = swap
+                self.rebuild()
+            }
+        }
+        Task.detached {
+            let apps = measureNode(Node(path: "/Applications", name: "Applications", isDir: true))
+            await MainActor.run { self.progress.apps = apps; self.rebuild() }
+        }
+        Task.detached {
+            let shared = listNodes(sharedRoot).map(measureNode).sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
+            await MainActor.run { self.progress.shared = shared; self.rebuild() }
+        }
+        Task.detached {
+            let working = sizeOf(["/private/var/folders", "/private/var/db", "/private/var/vm"])
+            await MainActor.run { self.progress.working = working; self.rebuild() }
+        }
+    }
+
+    /// Splits the disk into its parts from what's known so far. Parts still being measured
+    /// are marked pending, and the unmeasured rest shows as "Still measuring".
+    private func rebuild() {
+        let p = progress
+        guard p.capacity > 0 else { return }
+        let homeNodes = p.home.values.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
+        let homeBytes = homeNodes.reduce(0) { $0 + ($1.bytes ?? 0) }
+        let apps = p.apps?.bytes ?? 0
+        let shared = p.shared?.reduce(0) { $0 + ($1.bytes ?? 0) } ?? 0
+        let macOS = (p.macOS ?? 0) + (p.working ?? 0)
+        let sims = p.sims ?? 0, swap = p.swap ?? 0
+        let used = p.capacity - p.free
+        var segs = [
+            Segment(id: "home", name: "Your files", bytes: homeBytes, symbol: "person.crop.circle.fill",
+                    explain: fullDiskAccess ? "Everything in your home folder: projects, downloads, app data and caches."
+                        : "Your home folder, except the locked folders.", pending: !p.homeDone),
+            Segment(id: "apps", name: "Applications", bytes: apps, symbol: "square.grid.2x2.fill",
+                    explain: "Apps in the Applications folder.", pending: p.apps == nil),
+            Segment(id: "macos", name: "macOS", bytes: macOS, symbol: "apple.logo",
+                    explain: "macOS itself, its startup and recovery areas, and its working files. Normal; can't be removed.",
+                    pending: p.macOS == nil || p.working == nil),
+        ]
+        if sims > 0 {
+            segs.append(Segment(id: "sims", name: "iPhone simulators", bytes: sims, symbol: "iphone",
+                                explain: "For running apps in Xcode's simulator. Remove unused ones in Xcode → Settings → Components."))
+        }
+        segs.append(Segment(id: "shared", name: "Shared apps & tools", bytes: shared, symbol: "shippingbox.fill",
+                            explain: "Homebrew and data apps keep for every user (/Library).", pending: p.shared == nil))
+        if swap > 0 {
+            segs.append(Segment(id: "swap", name: "Swap", bytes: swap, symbol: "memorychip.fill",
+                                explain: "Memory moved onto the disk. Restarting clears it."))
+        }
+        let complete = !segs.contains { $0.isPending }
+        let rest = max(used - segs.reduce(0) { $0 + $1.bytes }, 0)
+        if !complete {
+            segs.append(Segment(id: "measuring", name: "Still measuring", bytes: rest, symbol: "hourglass",
+                                explain: "Used space not measured yet. It moves into the parts above as they finish.", pending: true))
+        } else if rest > 0 {
+            segs.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest,
+                                symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
+                                explain: fullDiskAccess ? "Snapshots and system data no app may read."
+                                    : "Desktop, Documents, Downloads, Trash, iCloud and apps' private data. Turn on Full Disk Access to see inside."))
+        }
+        segs.append(Segment(id: "free", name: "Free", bytes: p.free, symbol: "checkmark.circle.fill",
+                            explain: swap > 0 ? "Space you can still use." : "Space you can still use. No swap right now."))
+
+        // The ring's top level: the same parts as the bar, each holding what's inside it.
+        let rootNodes: [Node] = segs.map { seg in
+            var node = Node(path: SpaceModel.rootPath(seg.id), name: seg.name, isDir: ["home", "apps", "shared"].contains(seg.id), bytes: seg.bytes)
+            switch seg.id {
+            case "home": node.children = homeNodes.filter { ($0.bytes ?? 0) > 0 }.map { var n = $0; n.children = []; return n }
+            case "apps": node.children = (p.apps?.children ?? []).map { var n = $0; n.name = n.name.replacingOccurrences(of: ".app", with: ""); return n }
+            case "shared": node.children = (p.shared ?? []).map { var n = $0; n.children = []; return n }
+            default: break
+            }
+            return node
+        }
+        withAnimation(.spring(duration: 0.8)) { segments = segs }
+        liveRoot = rootNodes
+        if complete { cache[diskRoot] = rootNodes }
+        if current == diskRoot {
+            measuring = !complete
+            withAnimation(.spring(duration: 0.8)) { nodes = rootNodes }
+        }
+        if complete { saveIfComplete() }
+    }
+
+    /// The ring's top level while it is still filling in.
+    private var liveRoot: [Node] = []
+
+    /// Whether the whole-disk numbers are still coming in.
+    var overviewMeasuring: Bool { segments.isEmpty || segments.contains { $0.isPending } }
 
     /// Saves once the whole disk has been measured.
     private func saveIfComplete() {
@@ -295,7 +417,7 @@ final class SpaceModel: ObservableObject {
             return
         }
         let list = listNodes(path)
-        withAnimation(.spring(duration: 0.4)) { nodes = path == diskRoot ? [] : list }
+        withAnimation(.spring(duration: 0.4)) { nodes = path == diskRoot ? liveRoot : list }
         // The whole disk appears once its first measurement finishes.
         measuring = path == diskRoot ? cache[diskRoot] == nil : true
         if path != diskRoot { measure(path, list: list) }
@@ -312,6 +434,10 @@ final class SpaceModel: ObservableObject {
                 let measured = measureNode(node)
                 if let i = results.firstIndex(where: { $0.path == node.path }) { results[i] = measured }
                 await MainActor.run {
+                    if path == home {
+                        self.progress.home[measured.path] = measured
+                        self.rebuild()
+                    }
                     guard self.loadToken == token, self.current == path,
                           let i = self.nodes.firstIndex(where: { $0.path == node.path }) else { return }
                     withAnimation(.spring(duration: 0.6)) {
@@ -327,73 +453,11 @@ final class SpaceModel: ObservableObject {
                     self.measuring = false
                     withAnimation(.spring(duration: 0.6)) { self.nodes = finished }
                 }
-                if path == home { self.buildOverview(homeNodes: finished) }
-            }
-        }
-    }
-
-    /// Splits the whole disk into your files, apps, macOS, simulators, shared tools, swap and free space.
-    private func buildOverview(homeNodes: [Node]) {
-        let homeBytes = homeNodes.reduce(0) { $0 + ($1.bytes ?? 0) }
-        Task.detached {
-            let appsNode = measureNode(Node(path: "/Applications", name: "Applications", isDir: true))
-            let apps = appsNode.bytes ?? 0
-            let sharedNodes = listNodes(sharedRoot).map(measureNode).sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
-            let shared = sharedNodes.reduce(0) { $0 + ($1.bytes ?? 0) }
-            let working = sizeOf(["/private/var/folders", "/private/var/db", "/private/var/vm"])
-            let volumes = apfsVolumes()
-            let swap = swapFileBytes()
-            let space = currentDiskSpace()
-            let used = space.total - space.free
-            let macOS = volumes.macOS + working
-            let rest = max(used - homeBytes - apps - shared - macOS - volumes.simulators - swap, 0)
-            var segments = [
-                Segment(id: "home", name: "Your files", bytes: homeBytes, symbol: "person.crop.circle.fill",
-                        explain: fullDiskAccess ? "Everything in your home folder: projects, downloads, app data and caches."
-                            : "Your home folder, except the locked folders."),
-                Segment(id: "apps", name: "Applications", bytes: apps, symbol: "square.grid.2x2.fill",
-                        explain: "Apps in the Applications folder."),
-                Segment(id: "macos", name: "macOS", bytes: macOS, symbol: "apple.logo",
-                        explain: "macOS itself, its startup and recovery areas, and its working files. Normal; can't be removed."),
-            ]
-            if volumes.simulators > 0 {
-                segments.append(Segment(id: "sims", name: "iPhone simulators", bytes: volumes.simulators, symbol: "iphone",
-                                        explain: "For running apps in Xcode's simulator. Remove unused ones in Xcode → Settings → Components."))
-            }
-            segments.append(Segment(id: "shared", name: "Shared apps & tools", bytes: shared, symbol: "shippingbox.fill",
-                                    explain: "Homebrew and data apps keep for every user (/Library)."))
-            if swap > 0 {
-                segments.append(Segment(id: "swap", name: "Swap", bytes: swap, symbol: "memorychip.fill",
-                                        explain: "Memory moved onto the disk. Restarting clears it."))
-            }
-            if rest > 0 {
-                segments.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest,
-                                        symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
-                                        explain: fullDiskAccess ? "Snapshots and system data no app may read."
-                                            : "Desktop, Documents, Downloads, Trash, iCloud and apps' private data. Turn on Full Disk Access to see inside."))
-            }
-            segments.append(Segment(id: "free", name: "Free", bytes: space.free, symbol: "checkmark.circle.fill",
-                                    explain: swap > 0 ? "Space you can still use." : "Space you can still use. No swap right now."))
-            let finished = segments
-            // The ring's top level: the same parts as the bar, each holding what's inside it.
-            let rootNodes: [Node] = finished.map { seg in
-                var node = Node(path: SpaceModel.rootPath(seg.id), name: seg.name, isDir: ["home", "apps", "shared"].contains(seg.id), bytes: seg.bytes)
-                switch seg.id {
-                case "home": node.children = homeNodes.filter { ($0.bytes ?? 0) > 0 }.map { var n = $0; n.children = []; return n }
-                case "apps": node.children = appsNode.children.map { var n = $0; n.name = n.name.replacingOccurrences(of: ".app", with: ""); return n }
-                case "shared": node.children = sharedNodes.map { var n = $0; n.children = []; return n }
-                default: break
+                if path == home {
+                    for node in finished { self.progress.home[node.path] = node }
+                    self.progress.homeDone = true
+                    self.rebuild()
                 }
-                return node
-            }
-            await MainActor.run {
-                withAnimation(.spring(duration: 1)) { self.segments = finished }
-                self.cache[diskRoot] = rootNodes
-                if self.current == diskRoot {
-                    self.measuring = false
-                    withAnimation(.spring(duration: 0.8)) { self.nodes = rootNodes }
-                }
-                self.saveIfComplete()
             }
         }
     }
@@ -501,7 +565,7 @@ func makeSlices(_ nodes: [Node], color colorFor: (Node) -> Color? = { _ in nil }
         guard share >= 0.012 else { restBytes += bytes; continue }
         let color = colorFor(node) ?? ringPalette[colorIndex % ringPalette.count]
         if colorFor(node) == nil { colorIndex += 1 }
-        let faded = node.path == "segment:free"
+        let faded = node.path == "segment:free" || node.path == "segment:measuring"
         let start = cursor, end = cursor + share
         slices.append(Slice(id: node.path, name: node.name, path: node.isDir ? node.path : nil, bytes: bytes,
                             start: start, end: end, ring: 1, color: faded ? color.opacity(0.3) : color, isRest: faded))
@@ -536,6 +600,7 @@ struct RingChart: View {
     @Binding var hovered: String?
     let size: CGFloat = 440
     @State private var sweep = 0.0
+    @State private var breathe = false
 
     var radii: (center: CGFloat, ring1: CGFloat, gap: CGFloat, ring2: CGFloat) { (84, 150, 156, 212) }
 
@@ -549,6 +614,7 @@ struct RingChart: View {
                          inner: s.ring == 1 ? r.center : r.gap, outer: s.ring == 1 ? r.ring1 : r.ring2)
                     .fill(s.color)
                     .opacity(hovered == nil || hovered == s.id || hovered == parentID(s, slices) ? 1 : 0.35)
+                    .opacity(isPending(s, slices) ? (breathe ? 0.35 : 0.85) : 1)
                     .scaleEffect(hovered == s.id ? 1.025 : 1)
                     .shadow(color: hovered == s.id ? s.color.opacity(0.8) : .clear, radius: 10)
             }
@@ -590,11 +656,21 @@ struct RingChart: View {
                 if let target { hovered = nil; space.open(target) }
             }
         })
-        .onAppear { withAnimation(.spring(duration: 1.2, bounce: 0.15)) { sweep = 1 } }
+        .onAppear {
+            withAnimation(.spring(duration: 1.2, bounce: 0.15)) { sweep = 1 }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever()) { breathe = true }
+        }
         .onChange(of: space.current) { _, _ in
             sweep = 0
             withAnimation(.spring(duration: 1.0, bounce: 0.15)) { sweep = 1 }
         }
+    }
+
+    /// A part of the whole disk (or something inside it) that is still being measured.
+    func isPending(_ s: Slice, _ all: [Slice]) -> Bool {
+        guard space.atRoot else { return false }
+        let id = s.ring == 1 ? s.id : parentID(s, all) ?? ""
+        return space.segments.contains { $0.isPending && SpaceModel.rootPath($0.id) == id }
     }
 
     func percent(_ bytes: Int64) -> Int { Int((Double(bytes) / Double(max(space.total, 1)) * 100).rounded()) }
@@ -657,8 +733,12 @@ struct SpaceView: View {
                 if let at = space.measuredAt, !space.measuring {
                     Text("Measured \(at.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
                 }
+                if space.overviewMeasuring && !space.segments.isEmpty {
+                    ProgressView().controlSize(.small)
+                    Text("Measuring…").font(.caption).foregroundStyle(.secondary)
+                }
                 Button { space.refresh() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
-                    .buttonStyle(.borderless).disabled(space.measuring)
+                    .buttonStyle(.borderless).disabled(space.overviewMeasuring)
             }
             if space.segments.isEmpty {
                 HStack(spacing: 10) {
@@ -683,8 +763,9 @@ struct SpaceView: View {
                         HStack(spacing: 3) {
                             ForEach(space.segments) { s in
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(s.id == "free" ? AnyShapeStyle(s.color.opacity(0.25))
+                                    .fill(s.id == "free" || s.id == "measuring" ? AnyShapeStyle(s.color.opacity(s.id == "free" ? 0.25 : 0.08))
                                           : AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom)))
+                                    .overlay { if s.isPending { PendingSweep(tint: s.id == "measuring" ? .white : s.color) } }
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                                             .strokeBorder(.white.opacity(lit == s.id ? 0.9 : 0), lineWidth: 2)
@@ -719,7 +800,16 @@ struct SpaceView: View {
                                 Text("\(Int((Double(s.bytes) / Double(total) * 100).rounded()))%")
                                     .font(.caption.bold()).monospacedDigit().foregroundStyle(.secondary)
                             }
-                            Text(formatBytes(s.bytes)).font(.system(.headline, design: .rounded)).monospacedDigit()
+                            HStack(spacing: 6) {
+                                Text(s.isPending && s.bytes == 0 ? "Measuring…" : formatBytes(s.bytes))
+                                    .font(.system(.headline, design: .rounded)).monospacedDigit()
+                                    .contentTransition(.numericText())
+                                    .foregroundStyle(s.isPending ? .secondary : .primary)
+                                if s.isPending && s.id != "measuring" {
+                                    if s.bytes > 0 { Text("so far").font(.caption).foregroundStyle(.secondary) }
+                                    ProgressView().controlSize(.mini)
+                                }
+                            }
                             Text(s.explain).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(10)
@@ -936,5 +1026,22 @@ struct BigFileRow: View {
         .padding(.vertical, 6).padding(.horizontal, 10)
         .background(.white.opacity(hovering ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onHover { hovering = $0 }
+    }
+}
+
+/// A soft light sweeping across a part of the bar that is still being measured.
+struct PendingSweep: View {
+    let tint: Color
+    @State private var phase: CGFloat = -0.4
+
+    var body: some View {
+        GeometryReader { geo in
+            LinearGradient(colors: [tint.opacity(0), tint.opacity(0.55), tint.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: max(geo.size.width * 0.5, 20))
+                .offset(x: phase * geo.size.width)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .allowsHitTesting(false)
+        .onAppear { withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 } }
     }
 }
