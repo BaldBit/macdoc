@@ -28,7 +28,7 @@ Opening the app yourself shows the window; starting at login only puts the icon 
 
 The first tab is a live picture of the whole Mac, updated every 1.5 seconds:
 
-- **Header**: the Mac's name, chip, macOS version, memory, time since restart, VPN and temperature.
+- **Header**: the Mac's name, chip, macOS version, memory, time since restart, VPN and temperature, and **Keep awake** (also in the menu bar panel): while it's on, the Mac doesn't sleep and the screen stays on. It turns off when MacDoc quits.
 - **Processor**: total load with a two-minute graph (point at it to read any moment) and a bar for each core.
 - **Memory**: what it's made of (apps, macOS, compressed, cached files, free), how tight it is, and a graph.
 - **Network**: download and upload speed with a graph.
@@ -44,7 +44,7 @@ The first tab is a live picture of the whole Mac, updated every 1.5 seconds:
 - **Cards**: one per cache, with its size, a safety badge and a checkbox. **What gets deleted** opens what is removed, what happens afterwards, and the exact folders, projects or devices involved.
 - **Review & clean**: a confirmation sheet lists everything selected and its size before anything is deleted.
 - **Cleaning screen**: each step is ticked off as it runs, with a progress bar, a live "freed so far" count from the disk itself, and a summary when it finishes.
-- **Review yourself**: Downloads (with its biggest files), Trash (with Empty Trash, after asking), iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
+- **Review yourself**: Downloads (its biggest files listed, each with Show in Finder and Move to Trash, after asking), Trash (with Empty Trash, after asking), iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
 - **Recent activity**: the last things done.
 
 ## Cleanup items

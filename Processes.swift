@@ -52,7 +52,29 @@ struct AppUsage: Identifiable {
 }
 
 /// What a process belongs to: the outermost .app in its path, macOS itself, or a command-line program.
+/// Names and icons barely change, so they are looked up once per program, not every 2 seconds.
+nonisolated(unsafe) private var ownerCache: [String: (key: String, name: String, isApp: Bool, isSystem: Bool)] = [:]
+nonisolated(unsafe) private var iconCache: [String: NSImage] = [:]
+private let cacheLock = NSLock()
+
 private func owner(of path: String) -> (key: String, name: String, isApp: Bool, isSystem: Bool) {
+    cacheLock.lock(); defer { cacheLock.unlock() }
+    if let known = ownerCache[path] { return known }
+    let found = findOwner(of: path)
+    ownerCache[path] = found
+    return found
+}
+
+private func icon(for o: (key: String, name: String, isApp: Bool, isSystem: Bool)) -> NSImage {
+    cacheLock.lock(); defer { cacheLock.unlock() }
+    if let known = iconCache[o.key] { return known }
+    let image = o.isApp ? NSWorkspace.shared.icon(forFile: o.key)
+        : NSImage(systemSymbolName: o.isSystem ? "apple.logo" : "terminal.fill", accessibilityDescription: nil) ?? NSImage()
+    iconCache[o.key] = image
+    return image
+}
+
+private func findOwner(of path: String) -> (key: String, name: String, isApp: Bool, isSystem: Bool) {
     if let range = path.range(of: ".app/") {
         let appPath = String(path[..<range.lowerBound]) + ".app"
         let name = FileManager.default.displayName(atPath: appPath).replacingOccurrences(of: ".app", with: "")
@@ -86,8 +108,7 @@ func groupUsage(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], sec
         let cpu = seconds > 0 ? Double(used) / (seconds * 1e9) / cores * 100 : 0
         let o = owner(of: sample.path)
         if groups[o.key] == nil {
-            let icon = o.isApp ? NSWorkspace.shared.icon(forFile: o.key)
-                : NSImage(systemSymbolName: o.isSystem ? "apple.logo" : "terminal.fill", accessibilityDescription: nil) ?? NSImage()
+            let icon = icon(for: o)
             groups[o.key] = AppUsage(id: o.key, name: o.name, subtitle: o.isApp || o.isSystem ? "" : (args[pid] ?? sample.path),
                                      icon: icon, isApp: o.isApp, isSystem: o.isSystem, pids: [], memory: 0, cpu: 0)
         }
@@ -250,7 +271,9 @@ final class ProcessMonitor: ObservableObject {
                 self.previous = current
                 self.previousTime = Date()
                 self.previousTicks = ticks
-                withAnimation(.spring(duration: 0.6)) {
+                // No animation: on macOS every animation frame re-lays out the whole window,
+                // and with updates every 2 seconds that cost a fifth of a processor core.
+                do {
                     self.apps = groups
                     self.memory = mem
                     let total = Double(ticks.total &- oldTicks.total)

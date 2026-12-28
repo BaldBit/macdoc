@@ -229,7 +229,9 @@ final class SystemMonitor: ObservableObject {
                     list.append(Sample(date: now, value: value))
                     list.removeAll { $0.date < cutoff }
                 }
-                withAnimation(.smooth(duration: 0.6)) {
+                // No animation here: redrawing the charts on every frame of an animation
+                // cost about half a core. Numbers and core bars animate on their own.
+                do {
                     self.cores = cores
                     self.cpu = cores.isEmpty ? 0 : cores.reduce(0, +) / Double(cores.count)
                     self.memory = mem

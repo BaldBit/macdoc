@@ -226,15 +226,24 @@ struct ReviewSpot: Identifiable {
     let explain: String
     var bytes: Int64?
     var details: [String] = []
+    /// Files listed one by one, each with a button to move it to the Trash.
+    var files: [ReviewFile] = []
     /// Folder that the Open button shows in Finder.
     var openPath: String?
 }
 
-/// The biggest files directly in Downloads.
-func largestDownloads() -> [String] {
+struct ReviewFile: Identifiable, Equatable {
+    let path: String
+    let bytes: Int64
+    var id: String { path }
+    var name: String { (path as NSString).lastPathComponent }
+}
+
+/// The biggest files and folders directly in Downloads.
+func largestDownloads() -> [ReviewFile] {
     let dir = "\(home)/Downloads"
     let entries = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }
-    return sizesOf(entries.map { "\(dir)/\($0)" }).prefix(5).map { "\(($0.path as NSString).lastPathComponent): \(formatBytes($0.bytes))" }
+    return sizesOf(entries.map { "\(dir)/\($0)" }).prefix(8).map { ReviewFile(path: $0.path, bytes: $0.bytes) }
 }
 
 func measureReviewSpots() -> [ReviewSpot] {
@@ -247,7 +256,7 @@ func measureReviewSpots() -> [ReviewSpot] {
     }
     spots.append(ReviewSpot(id: "downloads", title: "Downloads", symbol: "arrow.down.circle.fill", tint: .cyan,
                             explain: "Files you downloaded. Delete what you no longer need; the biggest are listed here.",
-                            bytes: sizeOf(["\(home)/Downloads"]), details: largestDownloads(), openPath: "\(home)/Downloads"))
+                            bytes: sizeOf(["\(home)/Downloads"]), files: largestDownloads(), openPath: "\(home)/Downloads"))
     spots.append(ReviewSpot(id: "trash", title: "Trash", symbol: "trash.fill", tint: .gray,
                             explain: "Deleted files still take space until the Trash is emptied. Emptying deletes them for good.",
                             bytes: nil, openPath: "\(home)/.Trash"))

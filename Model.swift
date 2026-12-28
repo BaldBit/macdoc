@@ -46,6 +46,30 @@ final class Model: ObservableObject {
     @Published var uptimeDays = 0.0
     @Published var sizes: [String: Measurement] = [:]
     @Published var review: [ReviewSpot] = []
+
+    /// Moves one listed file to the Trash after asking. It can be put back from the Trash.
+    func confirmTrash(_ file: ReviewFile) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Delete “\(file.name)”?"
+        alert.informativeText = "It goes to the Trash (\(formatBytes(file.bytes))). You can put it back from the Trash until you empty it; the space is freed once the Trash is emptied."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try FileManager.default.trashItem(at: URL(fileURLWithPath: file.path), resultingItemURL: nil)
+            log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))")
+            withAnimation(.spring(duration: 0.5)) {
+                for i in review.indices where review[i].files.contains(file) {
+                    review[i].files.removeAll { $0 == file }
+                    review[i].bytes = review[i].bytes.map { max($0 - file.bytes, 0) }
+                }
+            }
+        } catch {
+            log("Couldn't move \(short(file.path)) to the Trash: \(error.localizedDescription)")
+        }
+    }
     @Published var hasFullDiskAccess = fullDiskAccess
     @Published var scanning = false
     @Published var selected: Set<String> = []

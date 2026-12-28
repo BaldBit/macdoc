@@ -59,7 +59,7 @@ final class SystemStats: ObservableObject {
             let mem = memorySummary()
             await MainActor.run {
                 let total = Double(now.total &- old.total)
-                withAnimation(.spring(duration: 0.5)) {
+                do {   // no animation: it re-lays out the whole panel every frame
                     if total > 0 { self.cpu = Double(now.busy &- old.busy) / total * 100 }
                     self.memory = mem
                 }
@@ -103,7 +103,6 @@ struct StatsBlock: View {
                 Spacer()
                 Text(detail).font(.caption).foregroundStyle(.secondary)
                 Text(value).font(.callout.bold()).monospacedDigit().frame(width: 42, alignment: .trailing)
-                    .contentTransition(.numericText())
             }
             GlowBar(value: min(max(share, 0), 1), tint: tint, height: 6)
         }

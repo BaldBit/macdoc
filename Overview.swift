@@ -19,7 +19,6 @@ struct Card<Content: View, Accessory: View>: View {
     var index = 0
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
-    @State private var shown = false
     @State private var hovering = false
 
     var body: some View {
@@ -39,9 +38,6 @@ struct Card<Content: View, Accessory: View>: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(hovering ? 0.14 : 0.07)))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.2), value: hovering)
-        .opacity(shown ? 1 : 0)
-        .offset(y: shown ? 0 : 14)
-        .onAppear { withAnimation(.spring(duration: 0.7).delay(Double(index) * 0.06)) { shown = true } }
     }
 }
 
@@ -60,7 +56,6 @@ struct BigValue: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value).font(.system(size: size, weight: .semibold, design: .rounded)).monospacedDigit()
-                .contentTransition(.numericText())
             if !unit.isEmpty { Text(unit).font(.system(size: size * 0.42, weight: .medium, design: .rounded)).foregroundStyle(.secondary) }
         }
     }
@@ -80,21 +75,24 @@ struct Pill: View {
     }
 }
 
-/// A pulsing dot that says the numbers are live.
+/// A green dot that says the numbers are live. It doesn't pulse: any never-ending
+/// animation made this window redraw every frame, costing a whole processor core.
 struct LiveDot: View {
-    @State private var pulse = false
-
     var body: some View {
-        ZStack {
-            Circle().fill(.green.opacity(0.35)).frame(width: 14, height: 14).scaleEffect(pulse ? 1.4 : 0.6).opacity(pulse ? 0 : 1)
-            Circle().fill(.green).frame(width: 7, height: 7)
-        }
-        .onAppear { withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true } }
+        Circle().fill(.green).frame(width: 8, height: 8)
+            .shadow(color: .green.opacity(0.7), radius: 4)
+            .help("Live: updates every 1.5 seconds")
     }
 }
 
 /// A smooth live chart of the last two minutes; point at it to read a moment.
-struct LiveChart: View {
+/// Redraws only when its own samples change (charts are the costliest thing to draw).
+struct LiveChart: View, Equatable {
+    static func == (a: LiveChart, b: LiveChart) -> Bool {
+        a.maxValue == b.maxValue && a.series.count == b.series.count
+            && zip(a.series, b.series).allSatisfy { $0.name == $1.name && $0.samples.count == $1.samples.count && $0.samples.last?.date == $1.samples.last?.date }
+    }
+
     let series: [(name: String, samples: [Sample], tint: Color, filled: Bool)]
     let maxValue: Double?
     let format: (Double) -> String
@@ -225,6 +223,7 @@ struct OverviewView: View {
             }
             Spacer()
             HStack(spacing: 8) {
+                KeepAwakeButton()
                 if let vpn = model.vpnConnected {
                     Pill(text: vpn ? "VPN on" : "VPN off", symbol: vpn ? "checkmark.shield.fill" : "shield.slash", tint: vpn ? .green : .gray)
                 }
@@ -258,7 +257,7 @@ struct OverviewView: View {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 10) {
                     BigValue(value: "\(Int((sys.cpu * 100).rounded()))", unit: "%")
-                    LiveChart(series: [("Processor", sys.cpuHistory, cpuTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }
+                    LiveChart(series: [("Processor", sys.cpuHistory, cpuTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }.equatable()
                 }
                 coreBars.frame(width: 150)
             }
@@ -309,7 +308,7 @@ struct OverviewView: View {
                     }
                     VStack(spacing: 0) {
                         Text(String(format: "%.1f", Double(m.used) / gib)).font(.system(size: 22, weight: .semibold, design: .rounded))
-                            .monospacedDigit().contentTransition(.numericText())
+                            .monospacedDigit()
                         Text("of \(Int((Double(m.total) / gib).rounded())) GB").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -326,7 +325,7 @@ struct OverviewView: View {
                 }
             }
             Spacer(minLength: 0)
-            LiveChart(series: [("Memory", sys.memoryHistory, memTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }
+            LiveChart(series: [("Memory", sys.memoryHistory, memTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }.equatable()
                 .frame(height: 64)
         }
     }
@@ -340,7 +339,7 @@ struct OverviewView: View {
                 speed("Upload", sys.up, "arrow.up", upTint)
             }
             LiveChart(series: [("Download", sys.downHistory, downTint, true), ("Upload", sys.upHistory, upTint, false)],
-                      maxValue: nil, format: formatSpeed)
+                      maxValue: nil, format: formatSpeed).equatable()
         }
     }
 
@@ -348,7 +347,6 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 2) {
             Label(title, systemImage: symbol).font(.caption).foregroundStyle(tint)
             Text(formatSpeed(value)).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
-                .contentTransition(.numericText())
         }
     }
 
@@ -376,7 +374,7 @@ struct OverviewView: View {
             }
             Spacer(minLength: 0)
             Button {
-                withAnimation(.spring(duration: 0.45)) { tab = .storage }
+                tab = .storage
             } label: {
                 Label(model.cleanable > 0 ? "Clean up \(formatBytes(model.cleanable))" : "Open Clean Up", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
@@ -391,7 +389,7 @@ struct OverviewView: View {
             Text(on > 0 ? "\(on) connected" : "Not connected").font(.caption.weight(.semibold))
                 .foregroundStyle(on > 0 ? .green : .secondary)
         }) {
-            ScrollView { VPNBlock(model: model, showTitle: false) }
+            VPNBlock(model: model, showTitle: false).frame(maxHeight: .infinity, alignment: .top).clipped()
         }
     }
 
@@ -404,7 +402,7 @@ struct OverviewView: View {
                     macBattery(b)
                     Divider()
                 }
-                ScrollView { BTDeviceList(bt: bt, compact: true) }
+                BTDeviceList(bt: bt, compact: true).frame(maxHeight: .infinity, alignment: .top).clipped()
             }
         }
     }
@@ -473,7 +471,6 @@ struct OverviewView: View {
                             Spacer(minLength: 6)
                             Text(topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)))
                                 .font(.callout.weight(.semibold)).monospacedDigit()
-                                .contentTransition(.numericText())
                         }
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
@@ -486,14 +483,12 @@ struct OverviewView: View {
                         .frame(height: 5)
                         }
                     }
-                    .transition(.opacity.combined(with: .offset(y: 24)))
                 }
             }
-            .animation(.spring(duration: 0.6), value: apps.map(\.id))
             Spacer(minLength: 0)
             Button {
                 monitor.sort = topBy
-                withAnimation(.spring(duration: 0.45)) { tab = .memory }
+                tab = .memory
             } label: { Label("All apps", systemImage: "arrow.right") }
             .buttonStyle(.borderless).font(.caption)
         }

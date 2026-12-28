@@ -52,7 +52,6 @@ struct ProcessesView: View {
         return HStack(spacing: 14) {
             Image(systemName: "wand.and.sparkles")
                 .font(.system(size: 26)).foregroundStyle(tight ? .orange : .purple)
-                .symbolEffect(.pulse, isActive: tight)
             VStack(alignment: .leading, spacing: 3) {
                 Text(tight ? "Memory is tight. Free some up?" : "Free up memory").font(.headline)
                 Text(idle.isEmpty
@@ -82,7 +81,6 @@ struct ProcessesView: View {
                 Label("Swap", systemImage: "arrow.left.arrow.right.circle.fill").font(.headline)
                     .foregroundStyle(swapGB >= swapWarnGB ? .orange : .blue)
                 Text(swapGB < 0.05 ? "None right now" : String(format: "%.1f GB", swapGB)).font(.system(size: 30, weight: .bold, design: .rounded))
-                    .contentTransition(.numericText(value: swapGB))
                 Text("Memory moved onto your disk when apps need more than your Mac has. It's what filled your disk before. Restarting clears it.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("Compressed: \(formatBytes(Int64(monitor.memory.compressed)))")
@@ -99,12 +97,11 @@ struct ProcessesView: View {
             ZStack {
                 Ring(value: min(max(value, 0), 1), tint: tint, lineWidth: 11)
                 Text("\(Int((value * 100).rounded()))%").font(.system(.headline, design: .rounded))
-                    .contentTransition(.numericText(value: value))
             }
             .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(tint)
-                Text(big).font(.system(size: 24, weight: .bold, design: .rounded)).contentTransition(.numericText())
+                Text(big).font(.system(size: 24, weight: .bold, design: .rounded))
                 Text(small).font(.caption).foregroundStyle(.secondary)
                 Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -144,7 +141,6 @@ struct ProcessesView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
-            .animation(.spring(duration: 0.6), value: shown.map(\.id))
 
             if list.count > 12 {
                 Button(showAll ? "Show fewer" : "Show all \(list.count)") { withAnimation(.spring) { showAll.toggle() } }
@@ -224,7 +220,6 @@ struct AppRow: View {
             HStack(spacing: 4) {
                 Text(title).font(.caption2).foregroundStyle(.secondary)
                 Text(value).font(bold ? .subheadline.bold() : .subheadline).monospacedDigit()
-                    .contentTransition(.numericText())
             }
             GlowBar(value: min(fraction, 1), tint: tint, height: 5)
         }

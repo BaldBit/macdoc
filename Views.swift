@@ -36,7 +36,7 @@ struct RollingGB: View {
             Text(gbText(bytes))
                 .font(font)
                 .contentTransition(.numericText(value: Double(bytes)))
-                .animation(.snappy, value: bytes)
+                .animation(.snappy, value: gbText(bytes))
             Text("GB").font(.headline).foregroundStyle(.secondary)
         }
         .monospacedDigit()
@@ -63,7 +63,11 @@ struct Ring: View {
                 .shadow(color: tint.opacity(0.6), radius: 10)
         }
         .onAppear { withAnimation(.spring(duration: 1.4, bounce: 0.2).delay(0.1)) { shown = value } }
-        .onChange(of: value) { _, v in withAnimation(.spring(duration: 1)) { shown = v } }
+        // Only visible changes animate: live values change a little every few seconds, and
+        // each animation frame re-lays out the whole window.
+        .onChange(of: value) { _, v in
+            if abs(v - shown) >= 0.02 { withAnimation(.spring(duration: 1)) { shown = v } } else { shown = v }
+        }
     }
 }
 
@@ -105,7 +109,7 @@ struct GlowBar: View {
             }
         }
         .frame(height: height)
-        .animation(.spring(duration: 0.6), value: value)
+        .animation(.spring(duration: 0.6), value: (value * 50).rounded())   // only changes of 2% or more animate
     }
 }
 
@@ -159,6 +163,8 @@ struct MainWindow: View {
     @StateObject private var space = SpaceModel()
     @StateObject private var sys = SystemMonitor()
     @State private var tab: Tab = .overview
+    /// Whether the last switch went to a tab further right (content slides in from the right).
+    @State private var forward = true
     @State private var appeared = false
     @State private var expanded: String?
     @AppStorage("onboarded") private var onboarded = false
@@ -169,34 +175,16 @@ struct MainWindow: View {
             backdrop.ignoresSafeArea()
             VStack(spacing: 0) {
                 tabBar
-                switch tab {
-                case .overview:
-                    OverviewView(sys: sys, monitor: monitor, model: model, tab: $tab)
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                case .storage:
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
-                            hero
-                                .opacity(appeared ? 1 : 0)
-                                .offset(y: appeared ? 0 : 12)
-                            if let advice = model.restartAdvice { restartBanner(advice) }
-                            itemsSection
-                            reviewSection
-                            activity
-                        }
-                        .padding(24)
-                    }
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-                    bottomBar
-                case .space:
-                    SpaceView(space: space, model: model)
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                        .onAppear { space.log = model.log }
-                case .memory:
-                    ProcessesView(monitor: monitor, swapGB: model.swapGB)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                // Every tab enters the same way: a short slide from the side you're heading
+                // towards, with a fade; the old one leaves the opposite way.
+                ZStack {
+                    tabContent
+                        .id(tab)
+                        .transition(.asymmetric(
+                            insertion: .offset(x: forward ? 36 : -36).combined(with: .opacity),
+                            removal: .offset(x: forward ? -36 : 36).combined(with: .opacity)))
                 }
+                .clipped()
             }
             .blur(radius: model.run == nil ? 0 : 6)
 
@@ -229,11 +217,51 @@ struct MainWindow: View {
 
     // MARK: Tabs
 
+    @ViewBuilder var tabContent: some View {
+        switch tab {
+        case .overview:
+            OverviewView(sys: sys, monitor: monitor, model: model, tab: Binding(get: { tab }, set: { select($0) }))
+        case .storage:
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
+                        hero
+                            .opacity(appeared ? 1 : 0)
+                            .offset(y: appeared ? 0 : 12)
+                        if let advice = model.restartAdvice { restartBanner(advice) }
+                        itemsSection
+                        reviewSection
+                        activity
+                    }
+                    .padding(24)
+                }
+                bottomBar
+            }
+        case .space:
+            SpaceView(space: space, model: model)
+                .onAppear { space.log = model.log }
+        case .memory:
+            ProcessesView(monitor: monitor, swapGB: model.swapGB)
+        }
+    }
+
+    /// Switches tab. The direction is set first, on its own, so the tab that leaves
+    /// already knows which way to go.
+    func select(_ t: Tab) {
+        guard t != tab else { return }
+        let all = Tab.allCases
+        forward = all.firstIndex(of: t)! > all.firstIndex(of: tab)!
+        DispatchQueue.main.async {
+            withAnimation(.spring(duration: 0.4, bounce: 0.1)) { tab = t }
+        }
+    }
+
     var tabBar: some View {
         HStack(spacing: 4) {
             ForEach(Tab.allCases, id: \.self) { t in
                 Button {
-                    withAnimation(.spring(duration: 0.45)) { tab = t }
+                    select(t)
                 } label: {
                     Label(t.rawValue, systemImage: t.symbol)
                         .font(.headline)
@@ -564,6 +592,11 @@ struct ReviewCard: View {
                     }
                 }
             }
+            if !spot.files.isEmpty {
+                VStack(spacing: 2) {
+                    ForEach(spot.files) { file in ReviewFileRow(model: model, file: file) }
+                }
+            }
             HStack {
                 if let path = spot.openPath {
                     Button(spot.id == "trash" ? "Open Trash" : "Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
@@ -575,6 +608,34 @@ struct ReviewCard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .panel()
+    }
+}
+
+/// One file in a review card: its icon, name and size, and a Trash button.
+struct ReviewFileRow: View {
+    @ObservedObject var model: Model
+    let file: ReviewFile
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 20, height: 20)
+            Text(file.name).font(.caption).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(formatBytes(file.bytes)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)]) } label: {
+                Image(systemName: "magnifyingglass")
+            }
+            .buttonStyle(.borderless).help("Show in Finder")
+            Button { model.confirmTrash(file) } label: {
+                Image(systemName: "trash").foregroundStyle(hovering ? .red : .secondary)
+            }
+            .buttonStyle(.borderless).help("Move to Trash…")
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .background(.white.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6))
+        .onHover { hovering = $0 }
+        .transition(.opacity.combined(with: .move(edge: .leading)))
     }
 }
 
@@ -791,6 +852,8 @@ struct MenuPanel: View {
             }
             Divider()
             BatteryBlock()
+            Divider()
+            KeepAwakeButton(compact: true)
             Divider()
 
             if let run = model.run, !run.finished {
