@@ -1,20 +1,69 @@
 import SwiftUI
 
-/// The app's own colours, shared by its main buttons, the selected tab and the scroll bar.
-enum Theme {
-    static let primary: [Color] = [.purple, .blue]
+/// A colour theme: the accent gradient (selected tab, main buttons, progress, scroll bar)
+/// and the window's background. Chosen in Settings; MacDoc is the original look.
+struct Palette: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let colors: [Color]
+    let background: [Color]
+
+    var accent: Color { colors[0] }
+    var gradient: LinearGradient { LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing) }
+    var backdrop: LinearGradient { LinearGradient(colors: background, startPoint: .topLeading, endPoint: .bottomTrailing) }
+
+    static let all: [Palette] = [
+        Palette(id: "macdoc", name: "MacDoc", colors: [.purple, .blue],
+                background: [Color(red: 0.07, green: 0.08, blue: 0.16), Color(red: 0.13, green: 0.07, blue: 0.20)]),
+        Palette(id: "sunset", name: "Sunset", colors: [Color(red: 0.96, green: 0.33, blue: 0.55), Color(red: 1.0, green: 0.60, blue: 0.20)],
+                background: [Color(red: 0.12, green: 0.07, blue: 0.11), Color(red: 0.19, green: 0.08, blue: 0.11)]),
+        Palette(id: "ocean", name: "Ocean", colors: [Color(red: 0.13, green: 0.80, blue: 0.85), Color(red: 0.20, green: 0.45, blue: 1.0)],
+                background: [Color(red: 0.04, green: 0.09, blue: 0.15), Color(red: 0.05, green: 0.12, blue: 0.21)]),
+        Palette(id: "forest", name: "Forest", colors: [Color(red: 0.30, green: 0.85, blue: 0.45), Color(red: 0.10, green: 0.65, blue: 0.62)],
+                background: [Color(red: 0.05, green: 0.10, blue: 0.09), Color(red: 0.06, green: 0.14, blue: 0.12)]),
+        Palette(id: "graphite", name: "Graphite", colors: [Color(white: 0.72), Color(white: 0.45)],
+                background: [Color(red: 0.08, green: 0.08, blue: 0.09), Color(red: 0.13, green: 0.13, blue: 0.14)]),
+    ]
+    static let standard = all[0]
+    static func named(_ id: String) -> Palette { all.first { $0.id == id } ?? standard }
 }
 
-/// The main action on a screen: a pill in the app's purple-to-blue gradient.
+private struct PaletteKey: EnvironmentKey { static let defaultValue = Palette.standard }
+extension EnvironmentValues {
+    var palette: Palette {
+        get { self[PaletteKey.self] }
+        set { self[PaletteKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Puts the chosen theme into the environment of a window or panel.
+    func themed() -> some View { modifier(ThemeRoot()) }
+}
+
+private struct ThemeRoot: ViewModifier {
+    @AppStorage("theme") private var theme = Palette.standard.id
+    func body(content: Content) -> some View { content.environment(\.palette, Palette.named(theme)) }
+}
+
+/// The window background in the current theme.
+struct Backdrop: View {
+    @Environment(\.palette) private var palette
+    var body: some View { Rectangle().fill(palette.backdrop) }
+}
+
+/// The main action on a screen: a pill in the theme's gradient.
 /// Drawn by the app itself, so the menu bar panel's see-through background can't wash it pink
 /// the way it does a system prominent button.
 struct PrimaryButtonStyle: ButtonStyle {
-    var colors: [Color] = Theme.primary
+    var colors: [Color]? = nil
     var large = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.palette) private var palette
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let colors = self.colors ?? palette.colors
+        return configuration.label
             .font(large ? .headline : .callout.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, large ? 18 : 14).padding(.vertical, large ? 9 : 6)
@@ -42,6 +91,7 @@ private struct ScrollMetrics: Equatable {
 }
 
 private struct ThemedScroller: ViewModifier {
+    @Environment(\.palette) private var palette
     @State private var position = ScrollPosition(edge: .top)
     @State private var metrics = ScrollMetrics()
     @State private var scrolling = false
@@ -76,7 +126,7 @@ private struct ThemedScroller: ViewModifier {
             ZStack(alignment: .topTrailing) {
                 Color.clear
                 Capsule()
-                    .fill(active ? AnyShapeStyle(LinearGradient(colors: Theme.primary, startPoint: .top, endPoint: .bottom))
+                    .fill(active ? AnyShapeStyle(LinearGradient(colors: palette.colors, startPoint: .top, endPoint: .bottom))
                                  : AnyShapeStyle(Color.white.opacity(0.3)))
                     .frame(width: active ? 7 : 5, height: thumb)
                     .offset(x: -3, y: y)

@@ -4,6 +4,7 @@ import AppKit
 import SwiftUI
 
 struct ProcessesView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject var monitor: ProcessMonitor
     let swapGB: Double
     @State private var showAll = false
@@ -51,7 +52,7 @@ struct ProcessesView: View {
         let idleBytes = idle.reduce(UInt64(0)) { $0 + $1.app.memory }
         return HStack(spacing: 14) {
             Image(systemName: "wand.and.sparkles")
-                .font(.system(size: 26)).foregroundStyle(tight ? .orange : .purple)
+                .font(.system(size: 26)).foregroundStyle(tight ? .orange : palette.accent)
             VStack(alignment: .leading, spacing: 3) {
                 Text(tight ? "Memory is tight. Free some up?" : "Free up memory").font(.headline)
                 Text(idle.isEmpty
@@ -61,7 +62,7 @@ struct ProcessesView: View {
             }
             Spacer()
             Button { showBoost = true } label: { Label("Free up memory", systemImage: "wand.and.sparkles") }
-                .buttonStyle(PrimaryButtonStyle(colors: tight ? [.orange, .red] : Theme.primary, large: true))
+                .buttonStyle(PrimaryButtonStyle(colors: tight ? [.orange, .red] : nil, large: true))
                 .disabled(candidates.isEmpty)
         }
         .panel(highlight: tight ? .orange : nil)
@@ -258,7 +259,7 @@ struct BoostSheet: View {
         }
         .padding(24)
         .frame(width: 560)
-        .background(backdrop)
+        .background(Backdrop())
         .animation(.spring(duration: 0.5), value: phase)
         .onAppear {
             candidates = boostCandidates(monitor.apps)

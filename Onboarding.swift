@@ -7,6 +7,7 @@ import ServiceManagement
 import SwiftUI
 
 struct OnboardingView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject var model: Model
     let finish: () -> Void
     @AppStorage("autoClean") private var autoClean = true
@@ -21,7 +22,7 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            backdrop.ignoresSafeArea()
+            Backdrop().ignoresSafeArea()
             glow
             ScrollView {
                 VStack(spacing: 22) {
@@ -53,7 +54,7 @@ struct OnboardingView: View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             Canvas { gc, size in
-                for (i, color) in [Color.purple, .blue, .pink].enumerated() {
+                for (i, color) in (palette.colors + [.pink]).enumerated() {
                     let angle = t / (6 + Double(i) * 2) + Double(i) * 2.1
                     let center = CGPoint(x: size.width * (0.5 + 0.32 * cos(angle)), y: size.height * (0.35 + 0.22 * sin(angle * 1.3)))
                     let r = min(size.width, size.height) * 0.45
@@ -70,7 +71,7 @@ struct OnboardingView: View {
         VStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable().frame(width: 104, height: 104)
-                .shadow(color: .purple.opacity(0.6), radius: 24)
+                .shadow(color: palette.accent.opacity(0.6), radius: 24)
                 .scaleEffect(appeared ? 1 : 0.6)
                 .opacity(appeared ? 1 : 0)
             Text("Welcome to MacDoc").font(.system(size: 30, weight: .bold, design: .rounded))
@@ -82,7 +83,7 @@ struct OnboardingView: View {
 
     var progress: some View {
         VStack(spacing: 6) {
-            GlowBar(value: Double(doneCount) / Double(stepCount), tint: doneCount == stepCount ? .green : .purple, height: 8)
+            GlowBar(value: Double(doneCount) / Double(stepCount), tint: doneCount == stepCount ? .green : palette.accent, height: 8)
             Text(doneCount == stepCount ? "All set" : "\(doneCount) of \(stepCount) done")
                 .font(.caption.bold()).foregroundStyle(.secondary)
                 .contentTransition(.numericText())
@@ -182,7 +183,7 @@ struct OnboardingView: View {
                 Text(doneCount == stepCount ? "Start using MacDoc" : "Continue")
                     .font(.headline).frame(minWidth: 240).padding(.vertical, 4)
             }
-            .buttonStyle(PrimaryButtonStyle(colors: doneCount == stepCount ? [.green, .teal] : Theme.primary, large: true))
+            .buttonStyle(PrimaryButtonStyle(colors: doneCount == stepCount ? [.green, .teal] : nil, large: true))
             .keyboardShortcut(.defaultAction)
             if !model.hasFullDiskAccess {
                 Text("You can skip Full Disk Access: protected folders are then left out, without pop-ups. The orange card in the app brings you back here.")

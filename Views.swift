@@ -6,10 +6,6 @@ import SwiftUI
 
 // MARK: - Shared pieces
 
-let backdrop = LinearGradient(
-    colors: [Color(red: 0.07, green: 0.08, blue: 0.16), Color(red: 0.13, green: 0.07, blue: 0.20)],
-    startPoint: .topLeading, endPoint: .bottomTrailing)
-
 struct Panel: ViewModifier {
     var highlight: Color? = nil
     func body(content: Content) -> some View {
@@ -117,6 +113,7 @@ enum Tab: String, CaseIterable {
 }
 
 struct MainWindow: View {
+    @Environment(\.palette) private var palette
     @ObservedObject var model: Model
     @StateObject private var monitor: ProcessMonitor
     @StateObject private var space: SpaceModel
@@ -140,7 +137,7 @@ struct MainWindow: View {
 
     var body: some View {
         ZStack {
-            backdrop.ignoresSafeArea()
+            Backdrop().ignoresSafeArea()
             VStack(spacing: 0) {
                 tabBar
                 // Every tab enters the same way: a short slide from the side you're heading
@@ -237,9 +234,9 @@ struct MainWindow: View {
                         .foregroundStyle(tab == t ? .white : .secondary)
                         .background {
                             if tab == t {
-                                Capsule().fill(LinearGradient(colors: Theme.primary, startPoint: .leading, endPoint: .trailing))
+                                Capsule().fill(palette.gradient)
                                     .matchedGeometryEffect(id: "tab", in: tabSpace)
-                                    .shadow(color: .purple.opacity(0.5), radius: 8)
+                                    .shadow(color: palette.accent.opacity(0.5), radius: 8)
                             }
                         }
                         .contentShape(Capsule())
@@ -251,6 +248,7 @@ struct MainWindow: View {
         .background(.white.opacity(0.06), in: Capsule())
         .frame(maxWidth: .infinity)
         .overlay(alignment: .leading) { AppBadge().padding(.leading, 24) }
+        .overlay(alignment: .trailing) { SettingsButton(model: model).padding(.trailing, 24) }
         .padding(.top, 30)   // clear of the window's traffic-light buttons
         .padding(.bottom, 4)
     }
@@ -356,7 +354,7 @@ struct MainWindow: View {
     var activity: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Recent activity", systemImage: "list.bullet.rectangle.fill").font(.headline).foregroundStyle(.purple)
+                Label("Recent activity", systemImage: "list.bullet.rectangle.fill").font(.headline).foregroundStyle(palette.accent)
                 Spacer()
                 Button("Open log") { NSWorkspace.shared.open(URL(fileURLWithPath: logFile)) }.buttonStyle(.borderless)
             }
@@ -376,7 +374,6 @@ struct MainWindow: View {
 
     var bottomBar: some View {
         HStack(spacing: 16) {
-            AutoToggles(model: model)
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(model.selectedItems.count) selected").font(.caption).foregroundStyle(.secondary)
@@ -392,29 +389,6 @@ struct MainWindow: View {
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
         .background(.ultraThinMaterial)
-    }
-}
-
-struct AutoToggles: View {
-    @ObservedObject var model: Model
-    @AppStorage("autoClean") private var autoClean = true
-    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle("Clean automatically when free space is under 20 GB", isOn: $autoClean)
-            Toggle("Open at login", isOn: Binding(
-                get: { openAtLogin },
-                set: { on in
-                    do {
-                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                    } catch { model.log("Open at login failed: \(error.localizedDescription)") }
-                    openAtLogin = SMAppService.mainApp.status == .enabled
-                }))
-        }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .font(.caption)
     }
 }
 
@@ -668,6 +642,7 @@ struct ConfirmSheet: View {
 // MARK: - Cleaning progress
 
 struct RunPanel: View {
+    @Environment(\.palette) private var palette
     @ObservedObject var model: Model
     let run: CleanRun
 
@@ -689,7 +664,7 @@ struct RunPanel: View {
                     RollingGB(bytes: freedSoFar)
                         .foregroundStyle(LinearGradient(colors: [.mint, .cyan], startPoint: .leading, endPoint: .trailing))
                 }
-                GlowBar(value: run.progress, tint: .purple, height: 12)
+                GlowBar(value: run.progress, tint: palette.accent, height: 12)
             }
 
             VStack(spacing: 8) {
@@ -784,6 +759,7 @@ struct StepRow: View {
 // MARK: - Menu bar panel
 
 struct MenuPanel: View {
+    @Environment(\.palette) private var palette
     @ObservedObject var model: Model
     @StateObject private var stats = SystemStats()
     @Environment(\.openWindow) private var openWindow
@@ -819,7 +795,7 @@ struct MenuPanel: View {
             if let run = model.run, !run.finished {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Cleaning step \(min(run.currentIndex + 1, run.steps.count)) of \(run.steps.count)…").font(.caption)
-                    GlowBar(value: run.progress, tint: .purple, height: 8)
+                    GlowBar(value: run.progress, tint: palette.accent, height: 8)
                 }
             } else if let advice = model.restartAdvice {
                 Label(advice, systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.orange)

@@ -79,11 +79,20 @@ MacDoc lives in the menu bar, showing your free gigabytes and whether a VPN is o
 
 Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
+## Settings, themes and updates
+
+The gear beside the tabs (or **⌘,**) opens a small Settings popup:
+
+- **Open at login** and **clean automatically**
+- **Updates:** MacDoc checks for a new version once a day and offers to install it; **Check now** looks straight away
+- **Theme:** MacDoc, Sunset, Ocean, Forest or Graphite recolours the window and menu bar panel
+- The version, and links to the source and its author
+
 <br clear="right">
 
 ## Private by design
 
-- **No account, no analytics, no network code.** MacDoc reads your disk and system on your Mac and sends nothing anywhere.
+- **No account, no analytics.** MacDoc reads your disk and system on your Mac and sends nothing anywhere. The only thing it fetches is the list of releases from GitHub, once a day, to see if there's a new version; you can turn that off in Settings.
 - **You confirm every deletion.** Your own files go to the Trash, so you can put them back.
 - **Permissions asked once.** The welcome screen explains Full Disk Access and Bluetooth and why each helps. Both are optional.
 
@@ -94,7 +103,7 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 3. Open it. MacDoc isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to MacDoc. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` once.)
 4. The welcome screen walks you through **Full Disk Access** (one switch, so macOS never asks for each protected folder), **Bluetooth**, **open at login** and **automatic cleaning**. Each step ticks itself off when it's done.
 
-Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
+From 1.0.2 on, MacDoc updates itself: it offers each new version and installs it when you say so. Every update is checked against the project's signing key before it's installed. Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
 
 Opening the app shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open MacDoc**, to bring the window back.
 
@@ -105,9 +114,11 @@ Opening the app shows the window; starting at login only puts the icon in the me
 ./build.sh --install  # also copies it to ~/Applications and opens it
 ```
 
-Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon.
+Needs the Xcode command line tools. The first build downloads [Sparkle](https://sparkle-project.org) (the update framework) into `vendor/` and checks its checksum. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon.
 
-To publish a release, open **Actions → Release → Run workflow** on GitHub and type the new version (for example `1.0.2`). It builds, tags and publishes it. Nothing else runs on GitHub. The website is `docs/`, served by GitHub Pages.
+To publish a release, open **Actions → Release → Run workflow** on GitHub and type the new version (for example `1.0.2`). Optionally add what's new; installed copies show it in their update window. It builds, tags, signs the update with the `SPARKLE_PRIVATE_KEY` secret and publishes the zip with `appcast.xml`, the feed installed copies read. Nothing else runs on GitHub.
+
+To try an update before releasing it, build a copy that reads a local feed: `FEED_URL=http://127.0.0.1:8777/appcast.xml ./build.sh`. The website is `docs/`, served by GitHub Pages.
 
 | File | What's in it |
 |---|---|
@@ -120,8 +131,9 @@ To publish a release, open **Actions → Release → Run workflow** on GitHub an
 | `Processes.swift`, `ProcessesView.swift` | Per-app memory and processor use, and its tab |
 | `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |
 | `Views.swift`, `MenuBar.swift`, `Onboarding.swift` | The window, Clean Up, the menu bar panel and the welcome screen |
+| `Settings.swift`, `Theme.swift`, `Updates.swift` | The Settings popup, the colour themes and shared button and scroll bar styles, and updates (Sparkle) |
 | `App.swift` | App entry point |
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Updates use [Sparkle](https://github.com/sparkle-project/Sparkle), also MIT licensed; its licence ships inside the app.

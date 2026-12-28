@@ -9,6 +9,10 @@ on:
       version:
         description: "New version, for example 1.0.2"
         required: true
+      notes:
+        description: "What's new (shown in the app's update window; optional)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -39,6 +43,39 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "build/MacDoc.app" "$ZIP"
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
+      # Sparkle in installed copies reads appcast.xml from the latest release
+      # (https://github.com/BaldBit/macdoc/releases/latest/download/appcast.xml).
+      # The zip is signed with the project's update key; the app refuses updates without it.
+      - name: Sign the update and write the update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          [[ -n "$SPARKLE_PRIVATE_KEY" ]] || { echo "SPARKLE_PRIVATE_KEY secret is missing"; exit 1; }
+          SPARKLE=$(ls -d vendor/Sparkle-*/ | head -1)
+          SIGNATURE=$(echo "$SPARKLE_PRIVATE_KEY" | "${SPARKLE}bin/sign_update" --ed-key-file - "$ZIP")
+          VERSION="${TAG#v}"
+          [[ -n "$NOTES" ]] || NOTES="MacDoc $VERSION"
+          NOTES_HTML=$(printf '%s\n' "$NOTES" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' | awk 'NF { print "<li>" $0 "</li>" }')
+          cat > appcast.xml <<FEED
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>MacDoc</title>
+              <item>
+                <title>MacDoc $VERSION</title>
+                <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+                <sparkle:version>$VERSION</sparkle:version>
+                <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+                <description><![CDATA[<ul>$NOTES_HTML</ul>]]></description>
+                <enclosure url="https://github.com/${{ github.repository }}/releases/download/$TAG/$ZIP" type="application/octet-stream" $SIGNATURE />
+              </item>
+            </channel>
+          </rss>
+          FEED
+          cat appcast.xml
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,12 +86,14 @@ jobs:
           1. Download **$ZIP** below and double-click it.
           2. Drag **MacDoc** into your Applications folder and open it.
           3. MacDoc isn't notarised by Apple, so macOS first says it can't check it. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-          4. Follow the three steps on the welcome screen.
+          4. Follow the steps on the welcome screen.
+
+          Already have MacDoc 1.0.2 or later? It updates itself: **Settings → Check now**.
 
           Needs macOS 15 or later (Apple silicon or Intel).
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIP" --clobber
+            gh release upload "$TAG" "$ZIP" appcast.xml --clobber
           else
-            gh release create "$TAG" "$ZIP" --title "MacDoc ${TAG#v}" --notes-file notes.md --target "$GITHUB_SHA"
+            gh release create "$TAG" "$ZIP" appcast.xml --title "MacDoc ${TAG#v}" --notes-file notes.md --target "$GITHUB_SHA"
           fi

@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppUseTracker.shared.start()
+        _ = Updates.shared   // starts the daily update check
         BluetoothMonitor.shared.start()
         if launchedAtLogin {
             // Starting at login shouldn't pop a window; the menu bar icon opens it.
@@ -35,13 +36,13 @@ struct MacDocApp: App {
 
     var body: some Scene {
         Window("MacDoc", id: "main") {
-            MainWindow(model: model)
+            MainWindow(model: model).themed()
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 880)
 
         MenuBarExtra {
-            MenuPanel(model: model)
+            MenuPanel(model: model).themed()
         } label: {
             Image(nsImage: menuBarImage(
                 symbol: model.isCleaning ? "sparkles" : model.lowSpace ? "exclamationmark.triangle.fill" : "internaldrive",
