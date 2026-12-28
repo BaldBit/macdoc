@@ -203,7 +203,7 @@ struct MainWindow: View {
                         activity
                     }
                     .padding(24)
-                }
+                }.themedScroll()
                 bottomBar
             }
         case .space:
@@ -237,7 +237,7 @@ struct MainWindow: View {
                         .foregroundStyle(tab == t ? .white : .secondary)
                         .background {
                             if tab == t {
-                                Capsule().fill(LinearGradient(colors: [.purple, .blue], startPoint: .leading, endPoint: .trailing))
+                                Capsule().fill(LinearGradient(colors: Theme.primary, startPoint: .leading, endPoint: .trailing))
                                     .matchedGeometryEffect(id: "tab", in: tabSpace)
                                     .shadow(color: .purple.opacity(0.5), radius: 8)
                             }
@@ -386,15 +386,9 @@ struct MainWindow: View {
                 model.showConfirm = true
             } label: {
                 Label("Review & clean", systemImage: "sparkles")
-                    .font(.headline)
-                    .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(LinearGradient(colors: [.purple, .blue], startPoint: .leading, endPoint: .trailing),
-                                in: Capsule())
-                    .shadow(color: .purple.opacity(0.5), radius: 10)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrimaryButtonStyle(large: true))
             .disabled(model.selectedItems.isEmpty || model.isCleaning)
-            .opacity(model.selectedItems.isEmpty ? 0.4 : 1)
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
         .background(.ultraThinMaterial)
@@ -646,7 +640,7 @@ struct ConfirmSheet: View {
                         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
                     }
                 }
-            }
+            }.themedScroll()
             .frame(maxHeight: 360)
 
             HStack {
@@ -662,8 +656,7 @@ struct ConfirmSheet: View {
                     Label("Clean \(model.selectedItems.count) item\(model.selectedItems.count == 1 ? "" : "s")", systemImage: "sparkles")
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .tint(.purple)
+                .buttonStyle(PrimaryButtonStyle())
             }
         }
         .padding(24)
@@ -707,10 +700,9 @@ struct RunPanel: View {
                 Button {
                     model.dismissRun()
                 } label: {
-                    Text("Done").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text("Done").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.purple)
+                .buttonStyle(PrimaryButtonStyle(large: true))
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -840,7 +832,7 @@ struct MenuPanel: View {
             } label: {
                 Label("Open MacDoc", systemImage: "macwindow").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).tint(.purple).controlSize(.large)
+            .buttonStyle(PrimaryButtonStyle(large: true))
 
             Button {
                 model.selectSafe()

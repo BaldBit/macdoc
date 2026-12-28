@@ -37,7 +37,7 @@ struct ProcessesView: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(24)
-        }
+        }.themedScroll()
         .onAppear { monitor.start() }
         .onDisappear { monitor.stop() }
         .sheet(isPresented: $showBoost) { BoostSheet(monitor: monitor) }
@@ -61,8 +61,7 @@ struct ProcessesView: View {
             }
             Spacer()
             Button { showBoost = true } label: { Label("Free up memory", systemImage: "wand.and.sparkles") }
-                .buttonStyle(.borderedProminent).tint(tight ? .orange : .purple)
-                .controlSize(.large)
+                .buttonStyle(PrimaryButtonStyle(colors: tight ? [.orange, .red] : Theme.primary, large: true))
                 .disabled(candidates.isEmpty)
         }
         .panel(highlight: tight ? .orange : nil)
@@ -292,7 +291,7 @@ struct BoostSheet: View {
                         .background(.white.opacity(chosen.contains(c.id) ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 10))
                     }
                 }
-            }
+            }.themedScroll()
             .frame(maxHeight: 340)
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -301,7 +300,7 @@ struct BoostSheet: View {
                     Text(chosen.isEmpty ? "Choose apps to quit"
                          : "Quit \(chosen.count) app\(chosen.count == 1 ? "" : "s") · frees about \(formatBytes(Int64(chosenBytes)))")
                 }
-                .buttonStyle(.borderedProminent).tint(.purple).controlSize(.large)
+                .buttonStyle(PrimaryButtonStyle(large: true))
                 .disabled(chosen.isEmpty)
                 .keyboardShortcut(.defaultAction)
             }

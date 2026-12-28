@@ -36,28 +36,26 @@ struct KeepAwakeButton: View {
     var compact = false
 
     var body: some View {
-        Button { awake.toggle() } label: {
-            HStack(spacing: 8) {
-                Image(systemName: awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer")
-                    .symbolEffect(.bounce, value: awake.isOn)
-                    .foregroundStyle(awake.isOn ? .orange : .secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Keep awake").font(compact ? .callout.weight(.semibold) : .caption.weight(.semibold))
-                    if compact {
-                        Text(awake.isOn ? "Mac and screen stay on" : "Mac sleeps as usual").font(.caption2).foregroundStyle(.secondary)
-                    }
+        HStack(spacing: 8) {
+            Image(systemName: awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer")
+                .symbolEffect(.bounce, value: awake.isOn)
+                .foregroundStyle(awake.isOn ? .orange : .secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Keep awake").font(compact ? .callout.weight(.semibold) : .caption.weight(.semibold))
+                if compact {
+                    Text(awake.isOn ? "Mac and screen stay on" : "Mac sleeps as usual").font(.caption2).foregroundStyle(.secondary)
                 }
-                if compact { Spacer() }
-                Text(awake.isOn ? "On" : "Off").font(.caption.bold())
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background((awake.isOn ? Color.orange : Color.gray).opacity(0.2), in: Capsule())
-                    .foregroundStyle(awake.isOn ? .orange : .secondary)
             }
-            .padding(.horizontal, compact ? 0 : 10).padding(.vertical, compact ? 0 : 5)
-            .background(compact ? .clear : (awake.isOn ? Color.orange : Color.gray).opacity(0.14), in: Capsule())
-            .contentShape(Rectangle())
+            if compact { Spacer() }
+            Toggle("Keep awake", isOn: Binding(get: { awake.isOn }, set: { $0 ? awake.turnOn() : awake.turnOff() }))
+                .toggleStyle(.switch).labelsHidden()
+                .controlSize(compact ? .small : .mini)
+                .tint(.orange)
         }
-        .buttonStyle(.plain)
-        .help(awake.isOn ? "Click to let the Mac and screen sleep again" : "Stop the Mac sleeping and the screen switching off")
+        .padding(.leading, compact ? 0 : 10).padding(.trailing, compact ? 0 : 6).padding(.vertical, compact ? 0 : 4)
+        .background(compact ? .clear : (awake.isOn ? Color.orange : Color.gray).opacity(0.14), in: Capsule())
+        .contentShape(Rectangle())
+        .onTapGesture { awake.toggle() }
+        .help(awake.isOn ? "Turn off to let the Mac and screen sleep again" : "Stop the Mac sleeping and the screen switching off")
     }
 }

@@ -38,7 +38,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: 640)
                 .padding(.vertical, 36).padding(.horizontal, 24)
                 .frame(maxWidth: .infinity)
-            }
+            }.themedScroll()
         }
         .onAppear { withAnimation(.spring(duration: 0.8)) { appeared = true } }
         .onReceive(poll) { _ in
@@ -182,7 +182,7 @@ struct OnboardingView: View {
                 Text(doneCount == stepCount ? "Start using MacDoc" : "Continue")
                     .font(.headline).frame(minWidth: 240).padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent).tint(doneCount == stepCount ? .green : .purple).controlSize(.large)
+            .buttonStyle(PrimaryButtonStyle(colors: doneCount == stepCount ? [.green, .teal] : Theme.primary, large: true))
             .keyboardShortcut(.defaultAction)
             if !model.hasFullDiskAccess {
                 Text("You can skip Full Disk Access: protected folders are then left out, without pop-ups. The orange card in the app brings you back here.")

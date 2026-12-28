@@ -712,7 +712,7 @@ struct SpaceView: View {
                 bigFilesPanel
             }
             .padding(24)
-        }
+        }.themedScroll()
         .onAppear { space.start() }
     }
 
@@ -855,8 +855,7 @@ struct SpaceView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         legend.padding(.trailing, 12)
-                    }
-                    .scrollIndicators(.visible)
+                    }.themedScroll()
                     .onChange(of: hovered) { _, id in
                         if let id { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id) } }
                     }

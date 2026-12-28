@@ -215,7 +215,7 @@ struct OverviewView: View {
                 .frame(height: 300)
             }
             .padding(24)
-        }
+        }.themedScroll()
         .onAppear { sys.start(); monitor.start() }
         .onDisappear { sys.stop(); monitor.stop() }
     }
