@@ -600,7 +600,6 @@ struct RingChart: View {
     @Binding var hovered: String?
     let size: CGFloat = 440
     @State private var sweep = 0.0
-    @State private var breathe = false
 
     var radii: (center: CGFloat, ring1: CGFloat, gap: CGFloat, ring2: CGFloat) { (84, 150, 156, 212) }
 
@@ -614,7 +613,7 @@ struct RingChart: View {
                          inner: s.ring == 1 ? r.center : r.gap, outer: s.ring == 1 ? r.ring1 : r.ring2)
                     .fill(s.color)
                     .opacity(hovered == nil || hovered == s.id || hovered == parentID(s, slices) ? 1 : 0.35)
-                    .opacity(isPending(s, slices) ? (breathe ? 0.35 : 0.85) : 1)
+                    .opacity(isPending(s, slices) ? 0.55 : 1)
                     .scaleEffect(hovered == s.id ? 1.025 : 1)
                     .shadow(color: hovered == s.id ? s.color.opacity(0.8) : .clear, radius: 10)
             }
@@ -658,7 +657,6 @@ struct RingChart: View {
         })
         .onAppear {
             withAnimation(.spring(duration: 1.2, bounce: 0.15)) { sweep = 1 }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever()) { breathe = true }
         }
         .onChange(of: space.current) { _, _ in
             sweep = 0
@@ -1032,16 +1030,6 @@ struct BigFileRow: View {
 /// A soft light sweeping across a part of the bar that is still being measured.
 struct PendingSweep: View {
     let tint: Color
-    @State private var phase: CGFloat = -0.4
 
-    var body: some View {
-        GeometryReader { geo in
-            LinearGradient(colors: [tint.opacity(0), tint.opacity(0.55), tint.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                .frame(width: max(geo.size.width * 0.5, 20))
-                .offset(x: phase * geo.size.width)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .allowsHitTesting(false)
-        .onAppear { withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 } }
-    }
+    var body: some View { Sweep(tint: tint) }
 }

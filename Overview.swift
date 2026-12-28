@@ -54,10 +54,7 @@ struct BigValue: View {
     var size: CGFloat = 34
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(value).font(.system(size: size, weight: .semibold, design: .rounded)).monospacedDigit()
-            if !unit.isEmpty { Text(unit).font(.system(size: size * 0.42, weight: .medium, design: .rounded)).foregroundStyle(.secondary) }
-        }
+        RollingText(text: value, unit: unit, size: size, weight: .semibold)
     }
 }
 
@@ -79,14 +76,13 @@ struct Pill: View {
 /// animation made this window redraw every frame, costing a whole processor core.
 struct LiveDot: View {
     var body: some View {
-        Circle().fill(.green).frame(width: 8, height: 8)
-            .shadow(color: .green.opacity(0.7), radius: 4)
+        PulseDot().frame(width: 14, height: 14)
             .help("Live: updates every 1.5 seconds")
     }
 }
 
-/// A smooth live chart of the last two minutes; point at it to read a moment.
-/// Redraws only when its own samples change (charts are the costliest thing to draw).
+/// A live chart of the last two minutes that scrolls smoothly (Core Animation); point at
+/// it to read a moment. Redraws only when its own samples change.
 struct LiveChart: View, Equatable {
     static func == (a: LiveChart, b: LiveChart) -> Bool {
         a.maxValue == b.maxValue && a.series.count == b.series.count
@@ -96,77 +92,93 @@ struct LiveChart: View, Equatable {
     let series: [(name: String, samples: [Sample], tint: Color, filled: Bool)]
     let maxValue: Double?
     let format: (Double) -> String
-    @State private var selected: Date?
+    @State private var hoverX: CGFloat?
+
+    static let slots = Int(SystemMonitor.window / SystemMonitor.interval) + 1
+
+    var top: Double {
+        maxValue ?? niceCeiling(max(series.flatMap { $0.samples.map(\.value) }.max() ?? 0, 1) * 1.15)
+    }
 
     var body: some View {
-        let end = series.first?.samples.last?.date ?? Date()
-        Chart {
-            ForEach(series, id: \.name) { s in
-                ForEach(s.samples) { sample in
-                    if s.filled {
-                        AreaMark(x: .value("Time", sample.date), y: .value(s.name, sample.value), series: .value("Series", s.name))
-                            .interpolationMethod(.catmullRom)
-                            .foregroundStyle(LinearGradient(colors: [s.tint.opacity(0.35), s.tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+        let top = top
+        HStack(alignment: .top, spacing: 6) {
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    // Three dashed guide lines: top, middle, bottom.
+                    VStack(spacing: 0) {
+                        ForEach(0..<3) { i in
+                            if i > 0 { Spacer(minLength: 0) }
+                            Line().stroke(style: StrokeStyle(lineWidth: 0.5, dash: [2, 4])).foregroundStyle(.white.opacity(0.12)).frame(height: 1)
+                        }
                     }
-                    LineMark(x: .value("Time", sample.date), y: .value(s.name, sample.value), series: .value("Series", s.name))
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(s.tint)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
+                    SmoothChart(lines: series.map { .init(values: $0.samples.map(\.value), color: $0.tint, filled: $0.filled) },
+                                top: top, stamp: series.first?.samples.last?.date, slots: Self.slots, interval: SystemMonitor.interval)
+                    if let x = hoverX, let reading = reading(atX: x, width: geo.size.width) {
+                        readout(reading, x: reading.x, size: geo.size)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let p): hoverX = p.x
+                    case .ended: hoverX = nil
+                    }
                 }
             }
-            if let selected, let readings = reading(at: selected) {
-                RuleMark(x: .value("Time", readings.date))
-                    .foregroundStyle(.white.opacity(0.25))
-                    .annotation(position: .top, alignment: .center, spacing: 4, overflowResolution: .init(x: .fit, y: .disabled)) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(readings.values, id: \.name) { v in
-                                HStack(spacing: 4) {
-                                    Circle().fill(v.tint).frame(width: 6, height: 6)
-                                    Text(format(v.value)).font(.caption2.bold()).monospacedDigit()
-                                }
-                            }
-                            Text(ago(readings.date, end)).font(.caption2).foregroundStyle(.secondary)
-                        }
-                        .padding(6)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
-                    }
+            VStack(alignment: .leading) {
+                Text(format(top))
+                Spacer(minLength: 0)
+                Text(format(top / 2))
+                Spacer(minLength: 0)
+                Text(format(0))
             }
-        }
-        .chartXScale(domain: end.addingTimeInterval(-SystemMonitor.window)...end)
-        .chartYScale(domain: 0...(maxValue ?? max(series.flatMap { $0.samples.map(\.value) }.max() ?? 1, 1) * 1.15))
-        .chartXAxis(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 4])).foregroundStyle(.white.opacity(0.12))
-                AxisValueLabel { if let v = value.as(Double.self) { Text(format(v)).font(.caption2).foregroundStyle(.tertiary) } }
-            }
-        }
-        .chartLegend(.hidden)
-        .chartOverlay { proxy in
-            GeometryReader { _ in
-                Rectangle().fill(.clear).contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let point): selected = proxy.value(atX: point.x, as: Date.self)
-                        case .ended: selected = nil
-                        }
-                    }
-            }
+            .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
-    func reading(at date: Date) -> (date: Date, values: [(name: String, value: Double, tint: Color)])? {
-        guard let first = series.first, let nearest = first.samples.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
-        else { return nil }
-        let values = series.compactMap { s in
-            s.samples.first { $0.date == nearest.date }.map { (name: s.name, value: $0.value, tint: s.tint) }
-        }
-        return (nearest.date, values)
+    struct Line: Shape {
+        func path(in rect: CGRect) -> Path { Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) } }
     }
 
-    func ago(_ date: Date, _ end: Date) -> String {
-        let s = Int(end.timeIntervalSince(date).rounded())
-        return s < 2 ? "now" : "\(s) s ago"
+    struct Reading {
+        let x: CGFloat
+        let secondsAgo: Int
+        let values: [(name: String, value: Double, tint: Color)]
+    }
+
+    /// The sample nearest the pointer (newest at the right edge).
+    func reading(atX x: CGFloat, width: CGFloat) -> Reading? {
+        guard let count = series.first?.samples.count, count > 0, width > 0 else { return nil }
+        let step = width / CGFloat(Self.slots - 1)
+        let back = max(0, min(Int(((width - x) / step).rounded()), count - 1))
+        let values = series.compactMap { s -> (name: String, value: Double, tint: Color)? in
+            let i = s.samples.count - 1 - back
+            return i >= 0 ? (s.name, s.samples[i].value, s.tint) : nil
+        }
+        return Reading(x: width - CGFloat(back) * step, secondsAgo: Int((Double(back) * SystemMonitor.interval).rounded()), values: values)
+    }
+
+    func readout(_ r: Reading, x: CGFloat, size: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: size.height).offset(x: x)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(r.values, id: \.name) { v in
+                    HStack(spacing: 4) {
+                        Circle().fill(v.tint).frame(width: 6, height: 6)
+                        Text(format(v.value)).font(.caption2.bold()).monospacedDigit()
+                    }
+                }
+                Text(r.secondsAgo < 2 ? "now" : "\(r.secondsAgo) s ago").font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(6)
+            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
+            .fixedSize()
+            // Beside the line, flipped to the left near the right edge.
+            .offset(x: x > size.width - 90 ? x - 86 : x + 6)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -270,14 +282,8 @@ struct OverviewView: View {
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(Array(sys.cores.enumerated()), id: \.offset) { i, load in
                     VStack(spacing: 4) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .bottom) {
-                                Capsule().fill(.white.opacity(0.06))
-                                Capsule()
-                                    .fill(LinearGradient(colors: [cpuTint.opacity(0.55), load > 0.85 ? .orange : cpuTint], startPoint: .bottom, endPoint: .top))
-                                    .frame(height: max(geo.size.height * load, 4))
-                            }
-                        }
+                        SmoothBar(value: load, colors: [cpuTint.opacity(0.55), load > 0.85 ? .orange : cpuTint],
+                                  vertical: true, trackColor: .white.opacity(0.06), minLength: 4)
                         Text("\(i + 1)").font(.system(size: 9)).foregroundStyle(.tertiary)
                     }
                 }
@@ -307,8 +313,7 @@ struct OverviewView: View {
                             .foregroundStyle(part.2)
                     }
                     VStack(spacing: 0) {
-                        Text(String(format: "%.1f", Double(m.used) / gib)).font(.system(size: 22, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
+                        RollingText(text: String(format: "%.1f", Double(m.used) / gib), size: 22)
                         Text("of \(Int((Double(m.total) / gib).rounded())) GB").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -346,7 +351,7 @@ struct OverviewView: View {
     func speed(_ title: String, _ value: Double, _ symbol: String, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(title, systemImage: symbol).font(.caption).foregroundStyle(tint)
-            Text(formatSpeed(value)).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
+            RollingText(text: formatSpeed(value), size: 18)
         }
     }
 
@@ -357,7 +362,7 @@ struct OverviewView: View {
                 ZStack {
                     Ring(value: model.used, tint: tint, lineWidth: 9)
                     VStack(spacing: 0) {
-                        Text("\(Int((model.used * 100).rounded()))%").font(.system(size: 18, weight: .semibold, design: .rounded))
+                        RollingText(text: "\(Int((model.used * 100).rounded()))%", size: 18)
                         Text("used").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -469,17 +474,10 @@ struct OverviewView: View {
                         HStack {
                             Text(app.name).font(.callout).lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 6)
-                            Text(topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)))
-                                .font(.callout.weight(.semibold)).monospacedDigit()
+                            RollingText(text: topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)), size: 13)
                         }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.05))
-                                Capsule().fill(LinearGradient(colors: [(topBy == .cpu ? cpuTint : memTint).opacity(0.5), topBy == .cpu ? cpuTint : memTint],
-                                                              startPoint: .leading, endPoint: .trailing))
-                                    .frame(width: max(geo.size.width * value / top, 4))
-                            }
-                        }
+                        SmoothBar(value: value / top, colors: [(topBy == .cpu ? cpuTint : memTint).opacity(0.5), topBy == .cpu ? cpuTint : memTint],
+                                  trackColor: .white.opacity(0.05), minLength: 4)
                         .frame(height: 5)
                         }
                     }

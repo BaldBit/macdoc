@@ -30,16 +30,10 @@ func gbText(_ bytes: Int64) -> String { String(format: "%.1f", Double(bytes) / D
 /// A number that rolls to its new value.
 struct RollingGB: View {
     let bytes: Int64
-    var font: Font = .system(size: 44, weight: .bold, design: .rounded)
+    var size: CGFloat = 44
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(gbText(bytes))
-                .font(font)
-                .contentTransition(.numericText(value: Double(bytes)))
-                .animation(.snappy, value: gbText(bytes))
-            Text("GB").font(.headline).foregroundStyle(.secondary)
-        }
-        .monospacedDigit()
+        RollingText(text: gbText(bytes), unit: "GB", size: size, weight: .bold)
     }
 }
 
@@ -48,47 +42,21 @@ struct Ring: View {
     let value: Double
     let tint: Color
     var lineWidth: CGFloat = 18
-    @State private var shown = 0.0
 
+    /// Drawn by Core Animation, so live values cost nothing.
     var body: some View {
-        ZStack {
-            Circle().stroke(.white.opacity(0.08), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: shown)
-                // The gradient starts and ends on the same shade, so the rounded start cap
-                // (which pokes back past 12 o'clock) doesn't show a hard colour edge.
-                .stroke(AngularGradient(colors: [tint.opacity(0.6), tint, tint.opacity(0.6)], center: .center),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .shadow(color: tint.opacity(0.6), radius: 10)
-        }
-        .onAppear { withAnimation(.spring(duration: 1.4, bounce: 0.2).delay(0.1)) { shown = value } }
-        // Only visible changes animate: live values change a little every few seconds, and
-        // each animation frame re-lays out the whole window.
-        .onChange(of: value) { _, v in
-            if abs(v - shown) >= 0.02 { withAnimation(.spring(duration: 1)) { shown = v } } else { shown = v }
-        }
+        // The stroke used to straddle the circle's edge; the layer ring draws inside its
+        // frame, so the frame grows by half a line to keep the same size, plus room for the glow.
+        SmoothRing(value: value, tint: tint, lineWidth: lineWidth).padding(-lineWidth / 2)
     }
 }
 
 /// A bar that sweeps while a step has no measurable progress.
 struct Shimmer: View {
     let tint: Color
-    @State private var phase: CGFloat = -1
 
     var body: some View {
-        GeometryReader { geo in
-            Capsule().fill(.white.opacity(0.08))
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(LinearGradient(colors: [tint.opacity(0), tint, tint.opacity(0)], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: geo.size.width * 0.4)
-                        .offset(x: phase * geo.size.width)
-                }
-                .clipShape(Capsule())
-        }
-        .frame(height: 6)
-        .onAppear { withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { phase = 1 } }
+        Sweep(tint: tint, cornerRadius: 3, trackColor: .white.opacity(0.08)).frame(height: 6)
     }
 }
 
@@ -98,18 +66,9 @@ struct GlowBar: View {
     let tint: Color
     var height: CGFloat = 10
 
+    /// Glides to its value with Core Animation.
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.08))
-                Capsule()
-                    .fill(LinearGradient(colors: [tint.opacity(0.7), tint], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: value <= 0 ? 0 : max(height, geo.size.width * min(value, 1)))
-                    .shadow(color: tint.opacity(0.7), radius: 6)
-            }
-        }
-        .frame(height: height)
-        .animation(.spring(duration: 0.6), value: (value * 50).rounded())   // only changes of 2% or more animate
+        SmoothBar(value: value, colors: [tint.opacity(0.7), tint], glow: tint).frame(height: height)
     }
 }
 
@@ -162,13 +121,18 @@ struct MainWindow: View {
     @StateObject private var monitor = ProcessMonitor()
     @StateObject private var space = SpaceModel()
     @StateObject private var sys = SystemMonitor()
-    @State private var tab: Tab = .overview
+    @State private var tab: Tab
     /// Whether the last switch went to a tab further right (content slides in from the right).
     @State private var forward = true
     @State private var appeared = false
     @State private var expanded: String?
     @AppStorage("onboarded") private var onboarded = false
     @Namespace private var tabSpace
+
+    init(model: Model, tab: Tab = .overview) {
+        self.model = model
+        _tab = State(initialValue: tab)
+    }
 
     var body: some View {
         ZStack {
@@ -326,7 +290,7 @@ struct MainWindow: View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
                 .font(.title).foregroundStyle(.orange)
-                .symbolEffect(.rotate, options: .repeat(.periodic(delay: 3)))
+                .symbolEffect(.rotate, options: .nonRepeating)   // once: a repeating effect costs a whole core
             VStack(alignment: .leading) {
                 Text("Restart recommended").font(.headline)
                 Text(text).foregroundStyle(.secondary)
@@ -412,7 +376,7 @@ struct MainWindow: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(model.selectedItems.count) selected").font(.caption).foregroundStyle(.secondary)
-                RollingGB(bytes: model.selectedBytes, font: .system(size: 22, weight: .bold, design: .rounded))
+                RollingGB(bytes: model.selectedBytes, size: 22)
             }
             Button {
                 model.showConfirm = true
@@ -763,7 +727,7 @@ struct RunPanel: View {
             Text("All clean!").font(.title.bold())
             HStack(spacing: 6) {
                 Text("You got back")
-                RollingGB(bytes: freedSoFar, font: .system(size: 28, weight: .bold, design: .rounded))
+                RollingGB(bytes: freedSoFar, size: 28)
             }
             Text("\(formatBytes(model.free)) free now").foregroundStyle(.secondary)
         }
@@ -838,7 +802,7 @@ struct MenuPanel: View {
                 }
                 .frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 2) {
-                    RollingGB(bytes: model.free, font: .system(size: 28, weight: .bold, design: .rounded))
+                    RollingGB(bytes: model.free, size: 28)
                     Text("free · swap \(String(format: "%.1f", model.swapGB)) GB · up \(Int(model.uptimeDays)) days")
                         .font(.caption).foregroundStyle(.secondary)
                 }

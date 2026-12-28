@@ -96,12 +96,12 @@ struct ProcessesView: View {
         HStack(alignment: .top, spacing: 14) {
             ZStack {
                 Ring(value: min(max(value, 0), 1), tint: tint, lineWidth: 11)
-                Text("\(Int((value * 100).rounded()))%").font(.system(.headline, design: .rounded))
+                RollingText(text: "\(Int((value * 100).rounded()))%", size: 15)
             }
             .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(tint)
-                Text(big).font(.system(size: 24, weight: .bold, design: .rounded))
+                RollingText(text: big, size: 24, weight: .bold)
                 Text(small).font(.caption).foregroundStyle(.secondary)
                 Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -219,7 +219,7 @@ struct AppRow: View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 4) {
                 Text(title).font(.caption2).foregroundStyle(.secondary)
-                Text(value).font(bold ? .subheadline.bold() : .subheadline).monospacedDigit()
+                RollingText(text: value, size: 12, weight: bold ? .bold : .regular)
             }
             GlowBar(value: min(fraction, 1), tint: tint, height: 5)
         }

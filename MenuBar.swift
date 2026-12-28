@@ -102,7 +102,7 @@ struct StatsBlock: View {
                 Text(title).font(.callout.weight(.semibold))
                 Spacer()
                 Text(detail).font(.caption).foregroundStyle(.secondary)
-                Text(value).font(.callout.bold()).monospacedDigit().frame(width: 42, alignment: .trailing)
+                RollingText(text: value, size: 13, weight: .bold).frame(width: 42, alignment: .trailing)
             }
             GlowBar(value: min(max(share, 0), 1), tint: tint, height: 6)
         }
