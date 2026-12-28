@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacDoc: find out what filled your Mac's disk</title>
+<meta name="description" content="MacDoc measures your whole disk, cleans the caches that are safe to delete, and shows what your Mac is doing right now. Free and open source, for macOS 15 and later.">
+<meta property="og:title" content="MacDoc">
+<meta property="og:description" content="Find out what filled your Mac's disk, and get the space back.">
+<meta property="og:image" content="https://baldbit.github.io/macdoc/images/overview.jpg">
+<link rel="icon" href="images/icon.png">
+<style>
+  :root {
+    --paper: #ECE8F4;
+    --paper-deep: #E1DBEE;
+    --ink: #1D1736;
+    --muted: #5B5474;
+    --line: #CDC5DF;
+    --night: #1A1530;
+    --magenta: #D33AF0;
+    --blue: #3A86FF;
+    --rounded: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    --text: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.55 var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+  /* Top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 700 20px/1 var(--rounded); text-decoration: none; }
+  .brand img { width: 34px; height: 34px; }
+  .top nav { display: flex; gap: 26px; font-size: 15px; }
+  .top nav a { text-decoration: none; color: var(--muted); }
+  .top nav a:hover { color: var(--ink); }
+
+  /* Hero */
+  .hero { padding: 56px 0 40px; }
+  h1, h2, h3 { font-family: var(--rounded); letter-spacing: -0.02em; margin: 0; }
+  h1 { font-size: clamp(40px, 6.4vw, 76px); line-height: 1.02; font-weight: 800; max-width: 15ch; }
+  .lede { font-size: 20px; color: var(--muted); max-width: 56ch; margin: 22px 0 30px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .button {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 24px; border-radius: 999px;
+    font: 700 17px/1 var(--rounded); text-decoration: none;
+  }
+  .button.primary { color: #fff; background: linear-gradient(90deg, var(--magenta), var(--blue)); box-shadow: 0 8px 24px rgb(160 70 240 / .35); }
+  .button.primary:hover { filter: brightness(1.08); }
+  .button.quiet { border: 1.5px solid var(--line); }
+  .button.quiet:hover { background: var(--paper-deep); }
+  .button svg { width: 18px; height: 18px; }
+  .note { font-size: 14px; color: var(--muted); }
+
+  /* The disk bar: the app's own picture of the disk, filling in as it measures */
+  .disk { margin: 60px 0 0; }
+  .disk-sum { font: 600 clamp(18px, 2.4vw, 24px)/1.3 var(--rounded); margin-bottom: 14px; }
+  .disk-sum b { font-weight: 800; }
+  .disk-sum .free { color: #23A35A; }
+  .bar { display: flex; gap: 4px; height: 46px; }
+  .seg {
+    flex: 0 0 calc(var(--share) * 1%);
+    border-radius: 10px; background: var(--c);
+    transform-origin: left; animation: grow .7s cubic-bezier(.2,.8,.2,1) both;
+    animation-delay: calc(var(--i) * 180ms + 200ms);
+  }
+  .seg.freespace { background: repeating-linear-gradient(135deg, #2F7D52 0 8px, #2A6F49 8px 16px); }
+  @keyframes grow { from { transform: scaleX(0); opacity: 0; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--muted); }
+  .legend li { display: flex; align-items: center; gap: 8px; animation: fade .5s both; animation-delay: calc(var(--i) * 180ms + 500ms); }
+  .legend li::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--c); }
+  .legend b { color: var(--ink); font-weight: 600; }
+  @keyframes fade { from { opacity: 0; } }
+
+  /* Screenshots sit in a plain Mac window */
+  .window { border-radius: 14px; overflow: hidden; background: var(--night); box-shadow: 0 30px 80px rgb(30 20 60 / .35), 0 0 0 1px rgb(0 0 0 / .25); }
+  .window .chrome { height: 30px; display: flex; align-items: center; gap: 8px; padding-left: 14px; background: #241E3B; }
+  .window .chrome i { width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; }
+  .window .chrome i:nth-child(2) { background: #FEBC2E; }
+  .window .chrome i:nth-child(3) { background: #28C840; }
+  .shot-link { display: block; text-decoration: none; }
+  .hero-shot { margin-top: 64px; }
+
+  /* Feature rows */
+  .features { padding: 110px 0 40px; display: grid; gap: 130px; }
+  .feature { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
+  .feature:nth-child(odd):not(.solo) { grid-template-columns: 7fr 5fr; }
+  .feature:nth-child(odd):not(.solo) .copy { order: 2; }
+  .feature h2 { font-size: clamp(30px, 3.6vw, 42px); line-height: 1.08; font-weight: 800; }
+  .feature p { color: var(--muted); margin: 16px 0 0; max-width: 48ch; }
+  .feature ul { margin: 22px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+  .feature li { padding-left: 26px; position: relative; }
+  .feature li::before { content: ""; position: absolute; left: 0; top: .5em; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--tint); }
+  .tab-name { font: 700 15px/1 var(--rounded); color: var(--tint); margin-bottom: 12px; }
+  .feature.solo { grid-template-columns: 5fr 7fr; align-items: start; }
+  .feature.solo ul { margin-top: 0; }
+  .feature.panel .shots { display: flex; justify-content: center; }
+  .feature.panel .window { width: min(340px, 100%); }
+
+  /* Small things */
+  .extras { padding: 110px 0; }
+  .extras h2, .private h2, .install h2 { font-size: clamp(30px, 3.6vw, 42px); font-weight: 800; }
+  .extras dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 34px 40px; margin: 40px 0 0; }
+  .extras dt { font: 700 19px/1.3 var(--rounded); }
+  .extras dd { margin: 8px 0 0; color: var(--muted); }
+
+  /* Privacy band */
+  .private { background: var(--night); color: #EDE9F8; padding: 100px 0; }
+  .private .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+  .private p { color: #B9B1D3; margin: 16px 0 0; max-width: 48ch; }
+  .private ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 18px; align-content: center; }
+  .private li { padding: 18px 22px; border-radius: 14px; background: rgb(255 255 255 / .05); border: 1px solid rgb(255 255 255 / .08); }
+  .private li b { display: block; font: 700 18px/1.3 var(--rounded); color: #fff; }
+  .private li span { color: #B9B1D3; font-size: 15px; }
+
+  /* Install */
+  .install { padding: 110px 0; }
+  .install ol { counter-reset: step; list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 28px; }
+  .install li { counter-increment: step; }
+  .install li::before {
+    content: counter(step); display: grid; place-items: center;
+    width: 40px; height: 40px; border-radius: 50%; margin-bottom: 14px;
+    font: 800 18px/1 var(--rounded); color: #fff; background: var(--ink);
+  }
+  .install li b { font: 700 19px/1.3 var(--rounded); }
+  .install li p { margin: 8px 0 0; color: var(--muted); }
+  code { font: 14px/1.4 ui-monospace, Menlo, monospace; background: var(--paper-deep); padding: 2px 6px; border-radius: 5px; word-break: break-all; }
+  .install .actions { margin-top: 44px; }
+
+  footer { border-top: 1px solid var(--line); padding: 30px 0 50px; font-size: 14px; color: var(--muted); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+
+  @media (max-width: 860px) {
+    .feature, .feature:nth-child(odd):not(.solo), .feature.solo, .private .wrap { grid-template-columns: 1fr; gap: 32px; }
+    .feature:nth-child(odd):not(.solo) .copy { order: 0; }
+    .features { gap: 90px; }
+    .top nav a:not(.keep) { display: none; }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    .lede { font-size: 18px; }
+    .bar { height: 34px; gap: 3px; }
+    .seg { border-radius: 7px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seg, .legend li { animation: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="#"><img src="images/icon.png" alt="">MacDoc</a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#privacy">Privacy</a>
+    <a class="keep" href="#install">Install</a>
+    <a class="keep" href="https://github.com/BaldBit/macdoc">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <h1>Find out what filled your Mac's disk, and get the space back.</h1>
+    <p class="lede">MacDoc measures every part of the disk, cleans the caches that are safe to delete, and shows what your Mac is doing right now. Free and open source.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/BaldBit/macdoc/releases/latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+        Download for Mac
+      </a>
+      <a class="button quiet" href="https://github.com/BaldBit/macdoc">View the source</a>
+      <span class="note">macOS 15 or later, Apple silicon or Intel</span>
+    </div>
+
+    <figure class="disk" aria-label="Example: a 245 GB disk with 18 GB free, split into the parts MacDoc measures">
+      <div class="disk-sum"><b>227 GB</b> used + <b class="free">18 GB</b> free = <b>245 GB</b> disk</div>
+      <div class="bar" aria-hidden="true">
+        <span class="seg" style="--share:46.5; --c:#D33AF0; --i:0"></span>
+        <span class="seg" style="--share:13; --c:#1E8CFF; --i:1"></span>
+        <span class="seg" style="--share:15; --c:#9A98A3; --i:2"></span>
+        <span class="seg" style="--share:7.5; --c:#14C4D6; --i:3"></span>
+        <span class="seg" style="--share:5.3; --c:#6F7CF5; --i:4"></span>
+        <span class="seg" style="--share:4.2; --c:#F0475E; --i:5"></span>
+        <span class="seg freespace" style="--share:7; --c:#2F7D52; --i:6"></span>
+      </div>
+      <ul class="legend">
+        <li style="--c:#D33AF0; --i:0">Your files <b>115 GB</b></li>
+        <li style="--c:#1E8CFF; --i:1">Applications <b>32 GB</b></li>
+        <li style="--c:#9A98A3; --i:2">macOS <b>37 GB</b></li>
+        <li style="--c:#14C4D6; --i:3">iPhone simulators <b>19 GB</b></li>
+        <li style="--c:#6F7CF5; --i:4">Shared tools <b>13 GB</b></li>
+        <li style="--c:#F0475E; --i:5">Other <b>11 GB</b></li>
+        <li style="--c:#2F7D52; --i:6">Free <b>18 GB</b></li>
+      </ul>
+    </figure>
+
+    <a class="shot-link hero-shot" href="images/overview.jpg">
+      <div class="window"><div class="chrome"><i></i><i></i><i></i></div>
+        <img src="images/overview.jpg" width="2360" height="2020" alt="MacDoc's Overview: processor load with a graph and a bar per core, memory, network, storage, VPN switches, batteries including AirPods, top apps and a checkup.">
+      </div>
+    </a>
+  </section>
+
+  <div class="wrap features" id="features">
+    <section class="feature solo" style="--tint:#B23CE0">
+      <div class="copy">
+        <div class="tab-name">Overview</div>
+        <h2>Everything your Mac is doing, on one screen</h2>
+        <p>The screen above is MacDoc's first tab. It updates every second and a half, smoothly, while using about a tenth of one processor core.</p>
+      </div>
+      <ul>
+          <li>Processor load with a two-minute graph and a bar for every core</li>
+          <li>What fills your memory: apps, macOS, compressed, cached files</li>
+          <li>Network and disk speed, free space and the busiest apps</li>
+          <li>Battery health and cycles, plus AirPods, keyboards and mice</li>
+          <li>A checkup that says when space, memory, swap or heat need attention</li>
+      </ul>
+    </section>
+
+    <section class="feature" style="--tint:#E0469A">
+      <div class="copy">
+        <div class="tab-name">Clean Up</div>
+        <h2>Clean caches, never your files</h2>
+        <p>MacDoc looks in the places that quietly grow: Docker, Xcode, app caches, npm, pnpm, Homebrew, Flutter, old logs. Each card says how big it is and exactly what goes.</p>
+        <ul>
+          <li>A safety badge on every item, and a list of what gets deleted</li>
+          <li>Nothing is removed until you review it and confirm</li>
+          <li>A live count of space freed, read from the disk as it happens</li>
+          <li>Downloads, Trash and iPhone backups are listed for you to decide</li>
+        </ul>
+      </div>
+      <div class="shots"><a class="shot-link" href="images/cleanup.jpg"><div class="window"><div class="chrome"><i></i><i></i><i></i></div>
+        <img src="images/cleanup.jpg" width="2360" height="2020" loading="lazy" alt="The Clean Up tab: free space ring and cards for Docker, app caches, Flutter, Xcode, pnpm, Homebrew and npm, each with a size and a Safe badge."></div></a></div>
+    </section>
+
+    <section class="feature" style="--tint:#1E7CF0">
+      <div class="copy">
+        <div class="tab-name">Disk Space</div>
+        <h2>The whole disk adds up, down to the last gigabyte</h2>
+        <p>Used plus free equals the size of your disk, so nothing hides as "System Data". Quick parts appear in a second; the rest fill in while you watch.</p>
+        <ul>
+          <li>One bar for the whole disk: your files, apps, macOS, simulators</li>
+          <li>A ring chart you can click into, folder by folder</li>
+          <li>The biggest files on the Mac, with what each one is</li>
+          <li>No pile of permission pop-ups: protected folders stay locked</li>
+        </ul>
+      </div>
+      <div class="shots"><a class="shot-link" href="images/space.jpg"><div class="window"><div class="chrome"><i></i><i></i><i></i></div>
+        <img src="images/space.jpg" width="2360" height="2000" loading="lazy" alt="The Disk Space tab: a bar adding used and free space up to the disk's capacity, and a ring chart of what takes space."></div></a></div>
+    </section>
+
+    <section class="feature" style="--tint:#E8842A">
+      <div class="copy">
+        <div class="tab-name">Apps &amp; Memory</div>
+        <h2>Activity Monitor, made readable</h2>
+        <p>Every app's helper processes are added together, so Chrome is one row, not forty. You see what each app costs in memory and processor, and whether memory is fine or tight.</p>
+        <ul>
+          <li>Quit an app from its row; it still asks to save your work</li>
+          <li>Free up memory by quitting apps you haven't used in 30 minutes</li>
+          <li>Swap explained: why it fills your disk, and what clears it</li>
+        </ul>
+      </div>
+      <div class="shots"><a class="shot-link" href="images/apps.jpg"><div class="window"><div class="chrome"><i></i><i></i><i></i></div>
+        <img src="images/apps.jpg" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: memory, processor and swap at the top, then one row per app with its memory, processor and a Quit button."></div></a></div>
+    </section>
+
+    <section class="feature panel" style="--tint:#23A35A">
+      <div class="copy">
+        <div class="tab-name">Menu bar</div>
+        <h2>Free space, one glance away</h2>
+        <p>MacDoc sits in the menu bar showing your free gigabytes. Click it for the essentials, without opening a window.</p>
+        <ul>
+          <li>Processor, memory and disk at a glance</li>
+          <li>Turn each VPN on or off with a switch</li>
+          <li>Battery levels for the Mac and your Bluetooth devices</li>
+          <li>Keep awake: stop the Mac and its screen from sleeping</li>
+        </ul>
+      </div>
+      <div class="shots"><a class="shot-link" href="images/panel.png"><div class="window">
+        <img src="images/panel.png" width="640" height="1540" loading="lazy" alt="The menu bar panel: free space, processor, memory and disk bars, VPN switches, battery levels, Keep awake and buttons to open MacDoc or clean."></div></a></div>
+    </section>
+  </div>
+
+  <section class="wrap extras">
+    <h2>And the small things</h2>
+    <dl>
+      <div><dt>Automatic cleaning</dt><dd>When free space drops under 20 GB, MacDoc cleans the safe items by itself, at most once a day, and logs what it did.</dd></div>
+      <div><dt>Restart reminders</dt><dd>A nudge when swap passes 8 GB or the Mac has been running for days, because a restart is what clears them.</dd></div>
+      <div><dt>Keep awake</dt><dd>One button keeps the Mac and its display from sleeping. It turns itself off when MacDoc quits.</dd></div>
+      <div><dt>A log of everything</dt><dd>Every cleaning is written to a log file you can open from the menu bar, with what was removed and how much it freed.</dd></div>
+    </dl>
+  </section>
+
+  <section class="private" id="privacy">
+    <div class="wrap">
+      <div>
+        <h2>Your Mac stays yours</h2>
+        <p>MacDoc has no account, no analytics and no network code. It reads your disk and your system on your Mac, and that is where everything stays.</p>
+      </div>
+      <ul>
+        <li><b>Nothing sent anywhere</b><span>No tracking, no telemetry, no update server. The source is on GitHub for anyone to check.</span></li>
+        <li><b>You confirm every deletion</b><span>Caches are cleaned only after you review them. Your own files go to the Trash, after asking, so you can put them back.</span></li>
+        <li><b>Permissions asked once</b><span>A welcome screen explains Full Disk Access and Bluetooth and why each helps. Both are optional.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap install" id="install">
+    <h2>Install in a minute</h2>
+    <ol>
+      <li><b>Download</b><p>Get the zip from the latest release on GitHub and double-click it.</p></li>
+      <li><b>Move it</b><p>Drag MacDoc into your Applications folder.</p></li>
+      <li><b>Open it once</b><p>MacDoc isn't notarised by Apple yet, so macOS asks first. Open System Settings, then Privacy &amp; Security, and click Open Anyway.</p></li>
+      <li><b>Follow the welcome screen</b><p>It walks you through Full Disk Access, opening at login and automatic cleaning, and ticks each step off.</p></li>
+    </ol>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/BaldBit/macdoc/releases/latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+        Download for Mac
+      </a>
+      <span class="note">Prefer the Terminal? After moving it, run <code>xattr -dr com.apple.quarantine /Applications/MacDoc.app</code></span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MacDoc is free and open source under the MIT License.</span>
+    <a href="https://github.com/BaldBit/macdoc">Source and issues on GitHub</a>
+  </div>
+</footer>
+
+</body>
+</html>

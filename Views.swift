@@ -118,9 +118,9 @@ enum Tab: String, CaseIterable {
 
 struct MainWindow: View {
     @ObservedObject var model: Model
-    @StateObject private var monitor = ProcessMonitor()
-    @StateObject private var space = SpaceModel()
-    @StateObject private var sys = SystemMonitor()
+    @StateObject private var monitor: ProcessMonitor
+    @StateObject private var space: SpaceModel
+    @StateObject private var sys: SystemMonitor
     @State private var tab: Tab
     /// Whether the last switch went to a tab further right (content slides in from the right).
     @State private var forward = true
@@ -129,9 +129,13 @@ struct MainWindow: View {
     @AppStorage("onboarded") private var onboarded = false
     @Namespace private var tabSpace
 
-    init(model: Model, tab: Tab = .overview) {
+    /// The data sources can be handed in (the website's screenshots fill them with sample data).
+    init(model: Model, tab: Tab = .overview, monitor: ProcessMonitor? = nil, space: SpaceModel? = nil, sys: SystemMonitor? = nil) {
         self.model = model
         _tab = State(initialValue: tab)
+        _monitor = StateObject(wrappedValue: monitor ?? ProcessMonitor())
+        _space = StateObject(wrappedValue: space ?? SpaceModel())
+        _sys = StateObject(wrappedValue: sys ?? SystemMonitor())
     }
 
     var body: some View {

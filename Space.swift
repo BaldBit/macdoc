@@ -214,7 +214,7 @@ final class SpaceModel: ObservableObject {
     var log: (String) -> Void = { _ in }
     private var cache: [String: [Node]] = [:]
     private var loadToken = UUID()
-    private var started = false
+    var started = false   // true once measuring began (or a saved result was shown)
 
     /// Shows the last measurement straight away; only measures when there is none
     /// (or Full Disk Access changed what can be seen). "Measure again" updates it.

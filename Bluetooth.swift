@@ -194,19 +194,30 @@ struct BTDeviceRow: View {
     let device: BTDevice
     var compact = false
 
+    /// In the narrow menu bar panel, earbuds (left, right, case) don't fit beside the name,
+    /// so their levels go on a line of their own.
+    private var stacked: Bool { compact && device.levels.count > 1 }
+
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: device.symbol).frame(width: 20).foregroundStyle(.secondary)
-            Text(device.name).font(compact ? .callout : .callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 6)
-            if device.levels.isEmpty {
-                Text("No level shared").font(.caption).foregroundStyle(.tertiary)
-            } else {
-                HStack(spacing: 10) {
-                    ForEach(device.levels, id: \.label) { level in
-                        LevelBar(level: level, width: compact ? 34 : 54)
-                    }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 10) {
+                Image(systemName: device.symbol).frame(width: 20).foregroundStyle(.secondary)
+                Text(device.name).font(compact ? .callout : .callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 6)
+                if device.levels.isEmpty {
+                    Text("No level shared").font(.caption).foregroundStyle(.tertiary)
+                } else if !stacked {
+                    levels
                 }
+            }
+            if stacked { levels.padding(.leading, 30) }
+        }
+    }
+
+    private var levels: some View {
+        HStack(spacing: 10) {
+            ForEach(device.levels, id: \.label) { level in
+                LevelBar(level: level, width: compact ? 34 : 54)
             }
         }
     }

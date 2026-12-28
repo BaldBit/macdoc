@@ -183,7 +183,7 @@ final class SystemMonitor: ObservableObject {
     @Published var battery: BatteryInfo?
     @Published var thermal = ProcessInfo.processInfo.thermalState
 
-    let computerName = Host.current().localizedName ?? "This Mac"
+    var computerName = Host.current().localizedName ?? "This Mac"
     let chip = sysctlString("machdep.cpu.brand_string")
     let model = sysctlString("hw.model")
     let macOS = "macOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion)"

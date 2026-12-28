@@ -1,84 +1,127 @@
-# MacDoc
+<p align="center"><img src="docs/images/icon.png" width="112" alt="MacDoc icon"></p>
 
-A Mac app that shows how full your disk is, explains what can be cleaned, and cleans it with live progress. It also lives in the menu bar (drive icon with the free GB).
+<h1 align="center">MacDoc</h1>
 
-## Download
+<p align="center"><b>Find out what filled your Mac's disk, and get the space back.</b><br>
+MacDoc measures every part of the disk, cleans the caches that are safe to delete,<br>and shows what your Mac is doing right now. Free and open source.</p>
+
+<p align="center">
+  <a href="https://github.com/BaldBit/macdoc/releases/latest"><b>Download for Mac</b></a> ·
+  <a href="https://baldbit.github.io/macdoc/">Website</a> ·
+  macOS 15 or later, Apple silicon or Intel
+</p>
+
+![MacDoc's Overview: live processor, memory, network, storage, VPN, batteries, top apps and a checkup](docs/images/overview.jpg)
+
+## Why MacDoc
+
+"Your disk is almost full" doesn't say what filled it. Storage settings lump much of it into "System Data". Cleaner apps scare you with red numbers and want a subscription. MacDoc does three things instead:
+
+- **Shows the whole disk adding up.** Used plus free equals your disk's size, split into your files, apps, macOS, simulators and the rest, so nothing hides.
+- **Cleans what is safe to clean.** Developer and app caches that grow quietly (Docker, Xcode, npm, pnpm, Homebrew, Flutter, logs), each with a plain explanation of what goes. Nothing is deleted until you confirm.
+- **Tells you what your Mac is doing.** Processor, memory, network, batteries and apps, in words instead of Activity Monitor's columns.
+
+## Overview
+
+Everything on one screen, updated every 1.5 seconds and animated smoothly, while using about a tenth of one processor core.
+
+- Processor load with a two-minute graph (point at it to read any moment) and a bar for each core
+- What fills your memory: apps, macOS, compressed, cached files, free
+- Download and upload speed, disk read and write speed, free space
+- Every VPN set up on the Mac, with a switch for each
+- Battery charge, health and cycles, plus AirPods, keyboards and mice
+- The top five apps by processor or memory
+- A checkup of disk space, memory, swap, temperature and whether a restart is due
+
+## Clean Up
+
+![The Clean Up tab: free space ring and a card for each cache with its size and a Safe badge](docs/images/cleanup.jpg)
+
+One card per cache, with its size, a safety badge and **What gets deleted**: what is removed, what happens afterwards, and the exact folders, projects or devices. Pick what to clean, review the list with its total, and watch each step tick off with a live count of space freed, read from the disk itself.
+
+**Cleaned when you choose (or automatically):** Docker unused images and build cache, app caches (skipping macOS's own and any app that's open), Flutter build caches, Xcode build data and device files, unused pnpm packages, old Homebrew versions, uv and npm caches, Docker installer leftovers, old logs and broken Simulator devices.
+
+**Only when you ask:** Dart and Flutter package downloads, Maven and Gradle downloads, and `node_modules` in projects you haven't touched.
+
+**Yours to decide:** Downloads (its biggest files listed, each with Show in Finder and Move to Trash), Trash, iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
+
+## Disk Space
+
+![The Disk Space tab: a bar where used and free add up to the disk's capacity, and a ring chart of what takes space](docs/images/space.jpg)
+
+- **One bar for the whole disk**, with each part's share. Point at a part to light it up.
+- **Fills in as it measures.** Quick parts show within a second; a faded "Still measuring" part shrinks as the rest arrive.
+- **A ring chart you can click into**, from the whole disk down to any folder: the inner ring is what's inside, the outer ring the biggest items in each.
+- **The biggest files** on the Mac, found with Spotlight, each saying what it is when it shouldn't simply be deleted (Docker's disk, app updater copies, cloud files).
+- **No pile of permission pop-ups.** Folders macOS protects stay locked until you turn on Full Disk Access.
+
+## Apps & Memory
+
+![The Apps & Memory tab: memory, processor and swap, then one row per app with a Quit button](docs/images/apps.jpg)
+
+A plain version of Activity Monitor. Every app's helper processes are added together, so each app is one row. See what each app uses, whether memory is fine, tight or overloaded, and what swap is doing.
+
+**Free up memory** lists the apps holding the most memory, ticks the ones you haven't used for 30 minutes, and quits the ones you choose (each can still ask to save your work). It never "cleans" memory without quitting apps, as memory cleaners do: on a Mac that only slows things down.
+
+## Menu bar
+
+<img src="docs/images/panel.png" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
+
+MacDoc lives in the menu bar, showing your free gigabytes and whether a VPN is on. Click it for:
+
+- Processor, memory and disk at a glance
+- A switch for each VPN
+- Battery levels for the Mac and your Bluetooth devices
+- **Keep awake**: stops the Mac and its screen from sleeping, until you turn it off or quit
+- One click to clean the safe items
+
+**Automatic cleaning:** every 30 minutes, if free space is under 20 GB, MacDoc cleans the items marked automatic (at most once a day). Docker is skipped if it isn't running, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
+
+Everything it does is written to `~/Library/Logs/MacDoc.log`.
+
+<br clear="right">
+
+## Private by design
+
+- **No account, no analytics, no network code.** MacDoc reads your disk and system on your Mac and sends nothing anywhere.
+- **You confirm every deletion.** Your own files go to the Trash, so you can put them back.
+- **Permissions asked once.** The welcome screen explains Full Disk Access and Bluetooth and why each helps. Both are optional.
+
+## Install
 
 1. Download **MacDoc-x.y.z.zip** from the [latest release](https://github.com/BaldBit/macdoc/releases/latest) and double-click it.
 2. Drag **MacDoc** into your Applications folder.
-3. Open it. The app isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to MacDoc. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` once.)
-4. The welcome screen walks you through three steps: **Full Disk Access** (one switch, so macOS never pops up a request for each protected folder), **open at login**, and **automatic cleaning**. Each step ticks itself off when it's done.
+3. Open it. MacDoc isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to MacDoc. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` once.)
+4. The welcome screen walks you through **Full Disk Access** (one switch, so macOS never asks for each protected folder), **Bluetooth**, **open at login** and **automatic cleaning**. Each step ticks itself off when it's done.
 
-Needs macOS 15 or later, on Apple silicon or Intel.
+Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
 
-Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2. If you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
+Opening the app shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open MacDoc**, to bring the window back.
 
-## Build it yourself
+## For developers
 
 ```bash
 ./build.sh            # builds build/MacDoc.app (Apple silicon + Intel)
 ./build.sh --install  # also copies it to ~/Applications and opens it
 ```
 
-Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon. To publish a release: on GitHub open **Actions → Release → Run workflow** and type the new version (for example `1.0.2`). It builds, tags and publishes it. Nothing else runs on GitHub.
+Needs the Xcode command line tools. Releases are signed with the project's certificate (the `SIGNING_P12` and `SIGNING_PASSWORD` secrets); without it the build is signed ad hoc, and macOS asks for Full Disk Access again after every rebuild. `icon/make-icon.sh` redraws the app icon.
 
-Opening the app yourself shows the window; starting at login only puts the icon in the menu bar. Click the icon, then **Open MacDoc**, to bring the window back.
+To publish a release, open **Actions → Release → Run workflow** on GitHub and type the new version (for example `1.0.2`). It builds, tags and publishes it. Nothing else runs on GitHub. The website is `docs/`, served by GitHub Pages.
 
-## Overview tab
+| File | What's in it |
+|---|---|
+| `Core.swift` | Shell helpers, measuring, Docker and project helpers |
+| `Items.swift` | The cleanup items and the places to review yourself |
+| `Model.swift` | Thresholds (`autoCleanBelow`, `warnBelow`, `swapWarnGB`, `uptimeWarnDays`), scanning, cleaning and the schedule |
+| `SystemMonitor.swift`, `Overview.swift` | Live processor, memory, network, disk and battery readings, and the Overview tab |
+| `Smooth.swift` | Animated rings, bars, numbers and charts drawn with Core Animation, so live updates stay light |
+| `Space.swift` | Disk Space measuring and the ring chart |
+| `Processes.swift`, `ProcessesView.swift` | Per-app memory and processor use, and its tab |
+| `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |
+| `Views.swift`, `MenuBar.swift`, `Onboarding.swift` | The window, Clean Up, the menu bar panel and the welcome screen |
+| `App.swift` | App entry point |
 
-The first tab is a live picture of the whole Mac, updated every 1.5 seconds:
+## License
 
-- **Header**: the Mac's name, chip, macOS version, memory, time since restart, VPN and temperature, and **Keep awake** (also in the menu bar panel): while it's on, the Mac doesn't sleep and the screen stays on. It turns off when MacDoc quits.
-- **Processor**: total load with a two-minute graph (point at it to read any moment) and a bar for each core.
-- **Memory**: what it's made of (apps, macOS, compressed, cached files, free), how tight it is, and a graph.
-- **Network**: download and upload speed with a graph.
-- **Storage**: space used and free, disk read and write speed, and a button to Clean Up.
-- **VPN**: every VPN set up on the Mac, with a switch to connect or disconnect each one.
-- **Batteries**: this Mac's charge, time left, health and charge cycles, plus each connected Bluetooth device (mouse, keyboard, headphones) and its level. AirPods and Apple accessories report on their own; many other devices share their level only once you allow Bluetooth for MacDoc (asked once, on the welcome screen or with the Allow button). Devices report a percentage only, not time left.
-- **Top apps**: the top five by processor or memory.
-- **Checkup**: disk space, memory, swap, temperature and whether a restart is due, each green or orange.
-
-## Clean Up tab
-
-- **Disk ring**: free space, with tiles for space used, swap, days since restart and how much can be freed. A banner suggests a restart when swap passes 8 GB or the Mac has run 5+ days.
-- **Cards**: one per cache, with its size, a safety badge and a checkbox. **What gets deleted** opens what is removed, what happens afterwards, and the exact folders, projects or devices involved.
-- **Review & clean**: a confirmation sheet lists everything selected and its size before anything is deleted.
-- **Cleaning screen**: each step is ticked off as it runs, with a progress bar, a live "freed so far" count from the disk itself, and a summary when it finishes.
-- **Review yourself**: Downloads (its biggest files listed, each with Show in Finder and Move to Trash, after asking), Trash (with Empty Trash, after asking), iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
-- **Recent activity**: the last things done.
-
-## Cleanup items
-
-Automatic and safe: Docker unused images and cache, app caches in `~/Library/Caches` (skipping macOS's own and any app that's open), Flutter build caches, Xcode build data and device files, unused pnpm packages, Homebrew old versions, uv and npm caches, Docker installer leftovers, old logs and broken Simulator devices.
-
-Only when you choose: Dart and Flutter package downloads, Maven and Gradle downloads, and `node_modules` in idle projects.
-
-## Disk Space tab
-
-- **Where your disk space goes**: used + free = disk capacity, then one bar splitting the whole disk into your files, Applications, macOS, iPhone simulators, shared apps & tools, swap, other (or locked folders) and free space, each with its share. Point at a part, in the bar or below it, to light it up.
-- **What's taking space**: fills in part by part while measuring (quick parts first, a faded "Still measuring" part shrinking as the rest land), then a ring chart that starts with the whole disk, split like the bar (click Your files, Applications or Shared apps & tools to go inside), then any folder. The inner ring is what's in it, the outer ring the biggest items inside each of those (the faded part is everything else). Hover for details, click to go inside, click the middle to go back. Folders macOS protects are shown locked until Full Disk Access is on; they are never opened, so there are no permission pop-ups.
-- **Biggest files**: files and app copies over 100 MB that are really on this Mac, found with Spotlight. Each says what it is when it shouldn't simply be deleted (Docker's disk, app updater copies, files synced with the cloud).
-- **Move to Trash** (after asking) is offered only for files outside `~/Library`; they can be put back from the Trash.
-
-## Apps & Memory tab
-
-A plain version of Activity Monitor. Every app's helper processes are added together, so each app is one row. It shows how much memory and processor each app uses (refreshed every 2 seconds), whether memory is fine, tight or overloaded, how busy the processor is, and swap. Each app has a Quit button, which asks first and lets the app ask to save your work.
-
-**Free up memory** lists the apps holding the most memory, ticks the ones you haven't used for 30 minutes, and quits the ones you choose (each can still ask to save). It never clears memory without quitting apps, as "memory cleaners" do: on a Mac that only slows things down.
-
-## Automatic cleaning
-
-Every 30 minutes, if free space is under 20 GB, it cleans the items marked automatic (at most once a day). Docker is skipped if it isn't running, Flutter caches are only cleared in projects not built for 14 days, and `node_modules` is never cleaned automatically. It sends a notification if space stays low or a restart is due (at most once a day each).
-
-Everything it does is written to `~/Library/Logs/MacDoc.log`.
-
-## Files
-
-- `Core.swift`: shell helpers, measuring, Docker and project helpers.
-- `Items.swift`: the cleanup items (`items`) and the places to review yourself.
-- `Processes.swift` and `ProcessesView.swift`: per-app memory and processor use, and its tab.
-- `Model.swift`: thresholds (`autoCleanBelow`, `warnBelow`, `swapWarnGB`, `uptimeWarnDays`), scanning, the cleaning run and the schedule.
-- `Views.swift`: the window, cards, confirmation, cleaning screen and menu bar panel.
-- `App.swift`: app entry point.
-
-Run `./build.sh` after editing.
+MIT. See [LICENSE](LICENSE).
