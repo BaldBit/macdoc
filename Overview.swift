@@ -481,7 +481,7 @@ struct OverviewView: View {
                             .font(.callout.weight(.semibold)).monospacedDigit().frame(width: 80, alignment: .trailing)
                             .contentTransition(.numericText())
                     }
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    .transition(.opacity.combined(with: .offset(y: 24)))
                 }
             }
             .animation(.spring(duration: 0.6), value: apps.map(\.id))
