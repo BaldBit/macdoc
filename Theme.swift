@@ -29,6 +29,19 @@ struct Palette: Identifiable, Equatable {
 }
 
 private struct PaletteKey: EnvironmentKey { static let defaultValue = Palette.standard }
+extension AnyTransition {
+    /// How every list row arrives: rising into place from below, never from beside its section.
+    /// It fades out where it is. Use it inside `rowsStayInside()`.
+    static var listRow: AnyTransition {
+        .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity)
+    }
+}
+
+extension View {
+    /// Cuts rows off at the list's edge while they move, so they never show outside their section.
+    func rowsStayInside() -> some View { clipped() }
+}
+
 extension EnvironmentValues {
     var palette: Palette {
         get { self[PaletteKey.self] }

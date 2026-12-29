@@ -115,7 +115,7 @@ struct OnboardingView: View {
                             if openedSettings {
                                 Button { relaunch() } label: { Label("Restart MacDoc", systemImage: "arrow.clockwise") }
                                     .help("macOS sometimes only applies the switch after a restart")
-                                    .transition(.move(edge: .leading).combined(with: .opacity))
+                                    .transition(.opacity)
                             }
                         }
                         if openedSettings {

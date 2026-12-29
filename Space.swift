@@ -995,9 +995,10 @@ struct SpaceView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 6) {
                 ForEach(space.bigFiles) { file in
                     BigFileRow(file: file) { space.confirmTrash(path: file.path, bytes: file.bytes) }
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        .transition(.listRow)
                 }
             }
+            .rowsStayInside()
             if space.bigFiles.isEmpty && !space.findingFiles {
                 Text("No big files found.").font(.caption).foregroundStyle(.secondary)
             }

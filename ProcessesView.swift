@@ -148,9 +148,10 @@ struct ProcessesView: View {
                     AppRow(app: app, totalMemory: monitor.memory.total, maxCPU: maxCPU, highlight: monitor.sort) {
                         confirmQuit(app)
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(.listRow)
                 }
             }
+            .rowsStayInside()
 
             if list.count > 12 {
                 Button(showAll ? "Show fewer" : "Show all \(list.count)") { withAnimation(.spring) { showAll.toggle() } }
@@ -297,24 +298,34 @@ struct BoostSheet: View {
             } else if candidates.isEmpty {
                 Text("No open app is using much memory.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
             }
+            if candidates.contains(where: tooSoon) {
+                Label("MacDoc opened \(AppUseTracker.shared.since.formatted(.relative(presentation: .named))), so it can't tell yet which apps you've left alone. Tick the ones you don't need.",
+                      systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView {
                 VStack(spacing: 6) {
                     ForEach(candidates) { c in
-                        Toggle(isOn: Binding(get: { chosen.contains(c.id) },
-                                             set: { on in if on { chosen.insert(c.id) } else { chosen.remove(c.id) } })) {
-                            HStack(spacing: 12) {
-                                Image(nsImage: c.app.icon).resizable().frame(width: 30, height: 30)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(c.app.name).font(.headline)
-                                    Text(lastUsedText(c)).font(.caption).foregroundStyle(c.idle ? Color.secondary : Color.orange)
+                        // The label is drawn beside the box, not in it: a checkbox lines up with
+                        // its label's first line of text, too high for a row with an icon.
+                        HStack(spacing: 12) {
+                            Toggle("\(c.app.name), \(formatBytes(Int64(c.app.memory)))",
+                                   isOn: Binding(get: { chosen.contains(c.id) }, set: { _ in toggle(c) }))
+                                .toggleStyle(.checkbox).labelsHidden()
+                            Image(nsImage: c.app.icon).resizable().frame(width: 30, height: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.app.name).font(.headline)
+                                if let used = lastUsedText(c) {
+                                    Text(used).font(.caption).foregroundStyle(c.idle ? Color.secondary : Color.orange)
                                 }
-                                Spacer()
-                                Text(formatBytes(Int64(c.app.memory))).font(.subheadline.bold()).monospacedDigit()
                             }
+                            Spacer()
+                            Text(formatBytes(Int64(c.app.memory))).font(.subheadline.bold()).monospacedDigit()
                         }
-                        .toggleStyle(.checkbox)
                         .padding(.vertical, 8).padding(.horizontal, 12)
                         .background(.white.opacity(chosen.contains(c.id) ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                        .onTapGesture { toggle(c) }
                     }
                 }
             }.themedScroll()
@@ -359,8 +370,16 @@ struct BoostSheet: View {
         .frame(maxWidth: .infinity, minHeight: 220)
     }
 
-    func lastUsedText(_ c: BoostCandidate) -> String {
+    func toggle(_ c: BoostCandidate) {
+        if chosen.contains(c.id) { chosen.remove(c.id) } else { chosen.insert(c.id) }
+    }
+
+    /// Not used since MacDoc opened, but that wasn't long enough ago to mean anything.
+    func tooSoon(_ c: BoostCandidate) -> Bool { c.lastUsed == nil && !c.idle && !c.isDocker }
+
+    func lastUsedText(_ c: BoostCandidate) -> String? {
         if c.isDocker { return "Stops your running containers" }
+        if tooSoon(c) { return nil }
         guard let last = c.lastUsed else {
             return "Not used since MacDoc started \(AppUseTracker.shared.since.formatted(.relative(presentation: .named)))"
         }

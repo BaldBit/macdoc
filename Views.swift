@@ -340,7 +340,7 @@ struct MainWindow: View {
             }
         }
         .panel(highlight: .orange)
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .transition(.opacity)
     }
 
     // MARK: Items
@@ -406,10 +406,13 @@ struct MainWindow: View {
             if model.recent.isEmpty {
                 Text("Nothing cleaned yet.").foregroundStyle(.secondary)
             }
-            ForEach(model.recent, id: \.self) { line in
-                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(model.recent, id: \.self) { line in
+                    Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .transition(.listRow)
+                }
             }
+            .rowsStayInside()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panel()
@@ -527,7 +530,7 @@ struct ItemCard: View {
                         .background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             }
         }
         .panel(highlight: isSelected ? item.tint : nil)
@@ -582,6 +585,7 @@ struct ReviewCard: View {
                         ReviewFileRow(file: file) { file.app == nil ? model.confirmTrash(file) : onUninstall(file) }
                     }
                 }
+                .rowsStayInside()
                 if spot.files.count > few {
                     Button(showAll ? "Show fewer" : "Show all \(spot.files.count)") { withAnimation { showAll.toggle() } }
                         .buttonStyle(.borderless).font(.caption)
@@ -629,7 +633,7 @@ struct ReviewFileRow: View {
         .padding(.horizontal, 6).padding(.vertical, 4)
         .background(.white.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6))
         .onHover { hovering = $0 }
-        .transition(.opacity.combined(with: .move(edge: .leading)))
+        .transition(.listRow)
     }
 }
 
