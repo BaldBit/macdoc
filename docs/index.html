@@ -3,12 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MacDoc: find out what filled your Mac's disk</title>
-<meta name="description" content="MacDoc measures your whole disk, cleans the caches that are safe to delete, uninstalls apps with what they leave behind, and shows what your Mac is doing now and what it did all week. Free and open source, for macOS 15 and later.">
+<title>MacDoc: see what filled your Mac, and get the space back</title>
+<meta name="description" content="MacDoc shows what filled your disk, clears caches that are safe to delete, uninstalls apps completely, explains slowdowns and keeps a clipboard history. Free and open source, for macOS 15 and later.">
 <meta name="theme-color" content="#0C0A1A">
 <meta property="og:title" content="MacDoc">
-<meta property="og:description" content="Find out what filled your Mac's disk, and get the space back.">
-<meta property="og:image" content="https://baldbit.github.io/macdoc/images/overview.jpg">
+<meta property="og:description" content="See what filled your Mac. Take the space back. Free and open source.">
+<meta property="og:image" content="https://baldbit.github.io/macdoc/images/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="images/icon.png">
 <style>
   :root {
@@ -65,50 +68,132 @@
   .button.ghost:hover { background: rgb(255 255 255 / .1); transform: translateY(-2px); }
   .note { font-size: 14px; color: var(--muted); }
 
-  /* Hero */
-  .hero { position: relative; padding: 150px 0 0; text-align: center; isolation: isolate; overflow-x: clip; }
-  .aurora { position: absolute; inset: -10% -20% auto; height: 1100px; z-index: -1; pointer-events: none; overflow: hidden; }
-  .aurora i { position: absolute; width: 60vw; height: 60vw; max-width: 820px; max-height: 820px; border-radius: 50%; opacity: .55; }
-  .aurora i:nth-child(1) { left: 8%; top: -10%; background: radial-gradient(circle, rgb(211 58 240 / .55), transparent 62%); animation: drift1 18s ease-in-out infinite alternate; }
-  .aurora i:nth-child(2) { right: 6%; top: 0; background: radial-gradient(circle, rgb(58 134 255 / .5), transparent 62%); animation: drift2 22s ease-in-out infinite alternate; }
-  .aurora i:nth-child(3) { left: 35%; top: 25%; background: radial-gradient(circle, rgb(120 70 255 / .4), transparent 62%); animation: drift3 26s ease-in-out infinite alternate; }
-  @keyframes drift1 { to { transform: translate(14vw, 8vh) scale(1.15); } }
-  @keyframes drift2 { to { transform: translate(-16vw, 12vh) scale(.9); } }
-  @keyframes drift3 { to { transform: translate(-6vw, -10vh) scale(1.2); } }
-  .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background-image: linear-gradient(rgb(255 255 255 / .035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .035) 1px, transparent 1px);
-    background-size: 56px 56px; mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, #000 20%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, #000 20%, transparent 75%); }
-  .badge { display: inline-flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; border-radius: 999px; background: rgb(255 255 255 / .06); border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
-  .badge b { color: #fff; font: 700 12px/1 var(--rounded); padding: 5px 9px; border-radius: 999px; background: linear-gradient(90deg, var(--magenta), var(--blue)); }
-  h1 { font-size: clamp(44px, 7.6vw, 96px); line-height: 1; margin: 26px auto 0; max-width: 13ch; color: #fff; }
-  /* The gradient sits on each word: a moving word is its own layer, so a gradient on the heading wouldn't reach it. */
-  h1 .w { display: inline-block; padding-bottom: .08em; background: linear-gradient(180deg, #fff 35%, #C9BEF5); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .js h1 .w { opacity: 0; transform: translateY(.5em) rotate(4deg); filter: blur(8px); animation: rise .9s var(--ease) forwards; animation-delay: calc(var(--i) * 70ms + 100ms); }
-  @keyframes rise { to { opacity: 1; transform: none; filter: none; } }
-  .hero .sub { margin: 26px auto 0; font-size: 20px; }
-  .hero .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: center; margin-top: 36px; }
-  .js .hero .fade { opacity: 0; animation: fadeup .9s var(--ease) forwards; animation-delay: var(--d); }
-  @keyframes fadeup { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
-  /* The app window tilts back, then settles flat as you scroll */
-  .stage3d { perspective: 1600px; margin-top: 70px; }
-  .hero-window { --p: 0; transform: rotateX(calc((1 - var(--p)) * 24deg)) scale(calc(.9 + var(--p) * .1)) translateY(calc((1 - var(--p)) * 30px)); transform-origin: 50% 0; will-change: transform; }
-  .js .hero-window { opacity: 0; animation: fadeup 1.2s var(--ease) .7s forwards; }
-  .window { position: relative; border-radius: 16px; overflow: hidden; background: #1A1530;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / .1), 0 40px 120px rgb(0 0 0 / .6), 0 0 120px rgb(160 80 255 / .25); }
-  .window .chrome { height: 32px; display: flex; align-items: center; gap: 8px; padding-left: 14px; background: #221C3B; }
-  .window .chrome i { width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; }
-  .window .chrome i:nth-child(2) { background: #FEBC2E; }
-  .window .chrome i:nth-child(3) { background: #28C840; }
-  .hero-window .window::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / .07) 50%, transparent 65%); transform: translateX(-100%); animation: glint 1.6s var(--ease) 1.8s forwards; }
-  @keyframes glint { to { transform: translateX(100%); } }
+  /* Mockups: a laptop drawn in CSS. Everything on its screen is sized in cqw, so it scales as one. */
+  .laptop { position: relative; width: 100%; perspective: 2400px; }
+  .lid { position: relative; width: 84%; margin-inline: auto; padding: 1.15% 1.15% 1.5%; border-radius: 2.6% 2.6% .6% .6% / 3.9% 3.9% .9% .9%; background: #05040A;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 0 0 2px #2B2838; transform-origin: 50% 100%; }
+  .scr { position: relative; container-type: size; aspect-ratio: 1.54; overflow: hidden; border-radius: 1.4% 1.4% 0 0 / 2.1% 2.1% 0 0; background: #17132B url(images/wallpaper.webp) center / cover; }
+  .base { position: relative; height: 0; padding-bottom: 2.3%; border-radius: 0 0 3% 3% / 0 0 90% 90%; background: linear-gradient(#8F8CA0, #5B586B 22%, #35323F 75%, #1B1923); box-shadow: 0 3.2vw 5vw rgb(0 0 0 / .55); }
+  .base::before { content: ""; position: absolute; left: 43%; right: 43%; top: 0; height: 38%; border-radius: 0 0 10px 10px; background: #3A3746; }
+  .mbar { position: absolute; inset: 0 0 auto; z-index: 3; height: 2.7cqw; display: flex; align-items: center; gap: 1.5cqw; padding: 0 1.4cqw; font: 500 1.2cqw/1 var(--text); color: #fff; background: rgb(18 12 36 / .5); white-space: nowrap; }
+  .mbar .right { margin-left: auto; display: flex; align-items: center; gap: 1.5cqw; }
+  .mbar .md, .mbar .mr { display: flex; align-items: center; gap: .4em; font-variant-numeric: tabular-nums; }
+  .mbar .md { gap: .75em; }
+  .mbar svg { width: 1.5em; height: 1.5em; }
+  .mbar .trk { fill: none; stroke: rgb(0 0 0 / .45); stroke-width: 2.4; }
+  .mbar .use { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 10px 10px; stroke-dasharray: 50.27; stroke-dashoffset: calc(50.27 * (1 - var(--p) / 100)); }
+
+  /* Hero */
+  .hero { position: relative; padding: 136px 0 0; text-align: center; isolation: isolate; overflow: clip; }
+  .hero::before { content: ""; position: absolute; inset: 0; z-index: -2; background:
+    radial-gradient(48% 40% at 22% 24%, color-mix(in srgb, var(--magenta) 26%, transparent), transparent 70%), radial-gradient(46% 42% at 80% 30%, color-mix(in srgb, var(--blue) 24%, transparent), transparent 70%); }
+  #water { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+  h1 { font-size: clamp(42px, 6.5vw, 92px); line-height: 1.02; margin: 0 auto; max-width: 14em; text-wrap: balance; }
+  .hero .sub { margin: 24px auto 0; font-size: 20px; max-width: 54ch; text-wrap: balance; color: #C4BEDC; }
+  .hero .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 32px; }
+  .hero .fine { margin: 18px 0 0; }
+  .hero .laptop { max-width: 1240px; margin: 56px auto 0; }
+  .js .hero .up { opacity: 0; animation: up .8s var(--ease) var(--d, 0s) forwards; }
+  @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .js .hero .lid { transform: rotateX(-86deg); animation: open 1.5s cubic-bezier(.22, .9, .25, 1) .45s forwards; }
+  @keyframes open { to { transform: none; } }
+  .js .hero .scr::after { content: ""; position: absolute; inset: 0; z-index: 9; background: #000; animation: wake .7s ease-out 1.25s forwards; }
+  @keyframes wake { to { opacity: 0; visibility: hidden; } }
+  .appwin { position: absolute; left: 50%; top: 53.4%; width: 66cqw; transform: translate(-50%, -50%); border-radius: .9cqw; filter: drop-shadow(0 2cqw 3cqw rgb(0 0 0 / .55)); }
 
   section { position: relative; }
   .block { padding: 150px 0 0; }
-
-  /* Reveal as things scroll in */
-  .js .reveal { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); transition-delay: var(--d, 0s); }
+  .js .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
   .js .reveal.in { opacity: 1; transform: none; }
+  .head { text-align: center; }
+  .head h2 { max-width: 18ch; margin-inline: auto; text-wrap: balance; }
+  .head .sub { margin-inline: auto; text-wrap: balance; }
+
+  /* Tour: scrolling asks one question at a time, and the picture moves to the answer */
+  .tour { margin-top: 20px; height: calc(100vh + 15 * 38vh); }
+  .pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: minmax(290px, 3.4fr) 8.6fr; gap: 52px; align-items: center; width: min(1400px, 100% - 64px); margin-inline: auto; padding-top: 56px; }
+  .scene { border-top: 1px solid var(--line); }
+  .scene:last-child { border-bottom: 1px solid var(--line); }
+  .scene h3 { font-size: clamp(19px, 1.7vw, 24px); line-height: 1.2; }
+  .scene h3 button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 18px 0; cursor: pointer; color: var(--muted); transition: color .3s; }
+  .scene h3 button:hover, .scene.on h3 button { color: var(--ink); }
+  .scene h3 button:focus-visible { outline: 3px solid var(--blue); border-radius: 8px; }
+  .beats { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s var(--ease); }
+  .scene.on .beats { grid-template-rows: 1fr; }
+  .beats ol { overflow: hidden; list-style: none; margin: 0; padding: 0; display: grid; }
+  .beats li { position: relative; padding: 0 0 14px 20px; color: var(--muted); font-size: 16px; line-height: 1.5; opacity: .5; transition: opacity .3s, color .3s; }
+  .beats li:last-child { padding-bottom: 24px; }
+  .beats li::before { content: ""; position: absolute; left: 0; top: 3px; bottom: 17px; width: 3px; border-radius: 3px; background: rgb(255 255 255 / .14); }
+  .beats li:last-child::before { bottom: 27px; }
+  .beats li.on { opacity: 1; color: var(--ink); }
+  .beats li.on::before { background: var(--tint); }
+  .beats p { margin: 0; }
+  .shot { display: none; }
+  .stage { position: relative; aspect-ratio: 1180 / 900; max-height: calc(100vh - 130px); width: 100%; margin-inline: auto; border-radius: 14px; overflow: hidden; background: #14122A;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 40px 110px rgb(0 0 0 / .6); }
+  .cam { position: absolute; inset: 0 0 auto; transform-origin: 0 0; opacity: 0; transition: transform .9s cubic-bezier(.45, .05, .15, 1), opacity .45s; }
+  .cam.on { opacity: 1; }
+  .cam img { width: 100%; }
+  .lit { position: absolute; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 200vmax rgb(8 6 20 / .42), inset 0 0 0 2px var(--tint); transition: left .9s cubic-bezier(.45, .05, .15, 1), top .9s cubic-bezier(.45, .05, .15, 1), width .9s cubic-bezier(.45, .05, .15, 1), height .9s cubic-bezier(.45, .05, .15, 1); }
+
+  /* Clipboard demo */
+  .clipdemo { margin-top: 48px; }
+  .clipdemo .laptop { max-width: 1080px; margin-inline: auto; }
+  .mail { position: absolute; left: 9cqw; top: 6.4cqw; width: 60cqw; height: 52cqw; border-radius: 1.1cqw; background: #FBFAFE; color: #221D33; font: 1.75cqw/1.5 var(--text); text-align: left; box-shadow: 0 2cqw 4cqw rgb(0 0 0 / .45); }
+  .mail .bar { height: 3.6cqw; display: flex; align-items: center; gap: .7cqw; padding-left: 1.3cqw; border-bottom: 1px solid #E6E2F0; }
+  .mail .bar i { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: #FF5F57; } .mail .bar i:nth-child(2) { background: #FEBC2E; } .mail .bar i:nth-child(3) { background: #28C840; }
+  .mail .f { margin: 0 2cqw; padding: .9cqw 0; border-bottom: 1px solid #ECE9F4; } .mail .f span { color: #6E6784; }
+  .mail .b { padding: 1.6cqw 2cqw; } .mail .b p { margin: 0 0 1.2cqw; }
+  .mail .caret { display: inline-block; width: .22cqw; height: 2.2cqw; vertical-align: -.35cqw; background: #7C3AED; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .mail .pasted { width: 26cqw; border-radius: .6cqw; display: none; }
+  .pop { position: absolute; left: 11cqw; top: 23.6cqw; width: 30cqw; opacity: 0; transform: translateY(-.8cqw) scale(.97); transform-origin: 0 0; transition: opacity .16s, transform .22s var(--ease); filter: drop-shadow(0 1.6cqw 2.6cqw rgb(0 0 0 / .5)); }
+  .pop img { position: absolute; inset: 0 auto auto 0; width: 100%; visibility: hidden; } .pop img:first-child { position: relative; }
+  .big { position: absolute; left: 42.5cqw; top: 23.6cqw; width: 48cqw; opacity: 0; transform: scale(.94); transform-origin: 0 40%; transition: opacity .2s, transform .3s var(--ease); filter: drop-shadow(0 1.6cqw 2.6cqw rgb(0 0 0 / .5)); }
+  .share { position: absolute; z-index: 4; right: 2cqw; top: 4.2cqw; padding: .8cqw 1.4cqw; border-radius: 99px; background: #E5383B; color: #fff; font: 600 1.45cqw/1 var(--text); opacity: 0; transition: opacity .25s; }
+  .clipdemo:not([data-step="0"]):not([data-step="4"]) .pop, .clipdemo[data-step="3"] .big, .clipdemo[data-step="5"] .share { opacity: 1; transform: none; }
+  .clipdemo[data-step="1"] .c1, .clipdemo[data-step="2"] .c3, .clipdemo[data-step="3"] .c3, .clipdemo[data-step="5"] .cm { visibility: visible; }
+  .clipdemo[data-step="4"] .pasted { display: block; }
+  .keys { display: flex; justify-content: center; gap: 10px; height: 58px; margin-top: 34px; }
+  .keys kbd { min-width: 58px; height: 56px; padding: 0 16px; display: grid; place-items: center; font: 600 20px/1 var(--text); color: var(--ink); border-radius: 12px; background: linear-gradient(#3A3454, #262139); box-shadow: 0 4px 0 #14111F, inset 0 1px 0 rgb(255 255 255 / .16); animation: press .5s var(--ease); }
+  @keyframes press { 40% { transform: translateY(4px); box-shadow: 0 0 0 #14111F, inset 0 1px 0 rgb(255 255 255 / .16); } }
+  .keys .say { align-self: center; color: var(--muted); }
+  .picks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0 26px; margin: 30px 0 0; padding: 0; list-style: none; }
+  .picks button, .points button { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; color: var(--muted); transition: color .25s, border-color .25s; }
+  .picks button { padding: 16px 0 6px; border-top: 3px solid rgb(255 255 255 / .12); font-size: 15px; line-height: 1.45; }
+  .picks button b, .points button b { display: block; font: 700 18px/1.3 var(--rounded); margin-bottom: 4px; color: #CFC9E6; }
+  .picks button:hover, .points button:hover { color: var(--ink); }
+  .picks button[aria-pressed=true] { border-color: var(--magenta); color: var(--ink); }
+  .picks button[aria-pressed=true] b, .points button[aria-pressed=true] b { color: #fff; }
+  .picks button:focus-visible, .points button:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
+
+  /* Menu bar: the corner of the screen, close up */
+  .corner { display: grid; grid-template-columns: 7fr 5fr; gap: 64px; align-items: center; }
+  .bezel { position: relative; height: 800px; padding: 14px 14px 0 0; border-radius: 0 34px 0 0; background: #05040A; box-shadow: inset -1px 1px 0 rgb(255 255 255 / .2); -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .bezel .in { position: relative; height: 100%; overflow: hidden; border-radius: 0 22px 0 0; background: url(images/wallpaper.webp) 70% 30% / auto 130%; }
+  .bezel .mbar { height: 38px; font-size: 15px; padding: 0 20px; gap: 20px; } .bezel .mbar .right { gap: 20px; }
+  .panel { position: absolute; top: 46px; right: 74px; width: 312px; border-radius: 14px; box-shadow: 0 30px 70px rgb(0 0 0 / .6); }
+  .panel .lit { border-radius: 10px; box-shadow: 0 0 0 100vmax rgb(8 6 20 / .45), inset 0 0 0 2px var(--green); clip-path: none; }
+  .panel .clip { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; }
+  .points { list-style: none; margin: 34px 0 0; padding: 0; }
+  .points button { padding: 16px 0 16px 20px; border-left: 3px solid rgb(255 255 255 / .12); font-size: 16px; }
+  .points button[aria-pressed=true] { border-color: var(--green); color: var(--ink); }
+
+  /* Themes */
+  .themes { margin: 48px auto 0; max-width: 1040px; position: relative; }
+  .themes .frame { position: relative; aspect-ratio: 1180 / 700; overflow: hidden; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
+  .themes .frame img { position: absolute; inset: 0 auto auto 0; width: 100%; opacity: 0; transition: opacity .5s; } .themes .frame img.on { opacity: 1; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 34px; }
+  .sw { display: flex; align-items: center; gap: 10px; padding: 11px 18px 11px 12px; border-radius: 99px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); color: var(--muted); font: 600 15px/1 var(--text); cursor: pointer; transition: border-color .2s, color .2s; }
+  .sw span { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(90deg, var(--a), var(--b)); }
+  .sw:hover { color: var(--ink); } .sw.on { border-color: #fff; color: var(--ink); }
+
+  /* The features' names. The canvas draws them on the water; this list is for screen readers, and for browsers that can't draw it. */
+  .cloud { list-style: none; margin: 40px auto 0; padding: 0 20px; max-width: 1000px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; color: var(--muted); font-size: 15px; }
+  .cloud.drawn, .cloud .def { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  #tip { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(190px, 100vw - 40px); text-align: center; text-wrap: balance; font-size: 12px; line-height: 1.45; color: #E4DFF5; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  #tip.on { opacity: 1; transition: opacity .35s .3s; }
 
   /* The cleaning moment */
   .clean-demo { margin-top: 56px; padding: 40px; border-radius: 28px; background: linear-gradient(180deg, rgb(255 255 255 / .05), rgb(255 255 255 / .02)); border: 1px solid var(--line); }
@@ -142,99 +227,6 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .demo-actions { display: flex; align-items: center; gap: 16px; margin-top: 28px; }
 
-  /* Live strip */
-  .live { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 18px; margin-top: 56px; }
-  .tile { position: relative; padding: 24px; border-radius: 22px; background: rgb(255 255 255 / .04); border: 1px solid var(--line); overflow: hidden; }
-  .tile h3 { font: 700 13px/1 var(--rounded); letter-spacing: .02em; color: var(--muted); }
-  .bignum { font: 800 46px/1 var(--rounded); letter-spacing: -0.03em; margin-top: 14px; display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
-  .bignum small { font-size: 18px; color: var(--muted); font-weight: 700; }
-  .roll { display: inline-block; }
-  .roll.up { animation: rollup .45s var(--ease); }
-  .roll.down { animation: rolldown .45s var(--ease); }
-  @keyframes rollup { from { transform: translateY(.45em); opacity: 0; } }
-  @keyframes rolldown { from { transform: translateY(-.45em); opacity: 0; } }
-  .cpu-row { display: flex; gap: 18px; margin-top: 16px; align-items: flex-end; }
-  .chart { flex: 1; height: 110px; overflow: hidden; }
-  .chart svg { width: 100%; height: 100%; overflow: visible; }
-  .cores { display: flex; gap: 6px; height: 110px; align-items: flex-end; }
-  .cores span { width: 10px; height: 100%; border-radius: 6px; background: rgb(255 255 255 / .07); position: relative; overflow: hidden; }
-  .cores span::after { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--v) * 100%); border-radius: 6px; background: linear-gradient(0deg, #2563EB, #60A5FA); transition: height 1s var(--ease); }
-  .ring { width: 130px; height: 130px; margin: 18px auto 0; position: relative; }
-  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-  .ring circle { fill: none; stroke-width: 12; stroke-linecap: round; }
-  .ring .track { stroke: rgb(255 255 255 / .08); }
-  .ring .val { stroke: url(#memgrad); transition: stroke-dashoffset 1s var(--ease); filter: drop-shadow(0 0 8px rgb(192 132 252 / .6)); }
-  .ring .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-family: var(--rounded); }
-  .ring .mid b { font-size: 28px; font-variant-numeric: tabular-nums; }
-  .ring .mid span { font-size: 12px; color: var(--muted); }
-  .net { display: grid; gap: 14px; margin-top: 16px; }
-  .net div { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--rounded); }
-  .net span { color: var(--muted); font-size: 14px; }
-  .net b { font-size: 26px; font-variant-numeric: tabular-nums; }
-  .spark { height: 44px; margin-top: 8px; }
-  .spark svg { width: 100%; height: 100%; }
-  .live-note { text-align: center; color: var(--muted); font-size: 15px; margin-top: 22px; }
-
-  /* Tabs story: the window stays pinned and changes screen as you read */
-  .story { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; margin-top: 40px; }
-  .chapter { min-height: 82vh; display: flex; flex-direction: column; justify-content: center; opacity: .3; transition: opacity .5s; }
-  .chapter.active { opacity: 1; }
-  .chapter h3 { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.1; }
-  .chapter p { color: var(--muted); margin: 16px 0 0; max-width: 46ch; }
-  .chapter ul { margin: 22px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
-  .chapter li { padding-left: 30px; position: relative; }
-  .chapter li::before { content: ""; position: absolute; left: 0; top: .35em; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--tint) 25%, transparent); box-shadow: inset 0 0 0 2px var(--tint); }
-  .chapter .inline-shot { display: none; }
-  .pin { position: sticky; top: 14vh; height: 72vh; display: flex; align-items: center; }
-  .pin .window { width: 100%; }
-  .screens { position: relative; aspect-ratio: 2360 / 2020; }
-  .screens { background: #16122B; }
-  .screens img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: top; opacity: 0; transform: scale(1.04); transition: opacity .7s var(--ease), transform .9s var(--ease); }
-  .screens img.active { opacity: 1; transform: none; }
-  .pin .glow { position: absolute; inset: 10% 5%; z-index: -1; border-radius: 50%; background: radial-gradient(circle, var(--glow, rgb(211 58 240 / .35)), transparent 65%); transition: background .8s; filter: blur(10px); }
-
-  /* Menu bar */
-  .menubar-scene { margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
-  .desk { position: relative; border-radius: 22px; overflow: hidden; min-height: 720px;
-    background: radial-gradient(120% 80% at 70% 0%, #4C2A8C, transparent 60%), radial-gradient(100% 80% at 0% 100%, #173A7A, transparent 60%), #120E26; border: 1px solid var(--line); }
-  .mbar { height: 30px; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: rgb(20 16 40 / .55); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 13px; color: #E9E4FF; }
-  .mbar .left { display: flex; gap: 16px; align-items: center; }
-  .mbar .left b { font-weight: 700; }
-  .mbar .right { margin-left: auto; display: flex; gap: 14px; align-items: center; }
-  .mbar svg { width: 16px; height: 16px; }
-  .mbar .md { display: flex; align-items: center; gap: 9px; padding: 2px 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .mbar .mr { display: flex; align-items: center; gap: 4px; }
-  .mbar .mr svg { width: 18px; height: 18px; color: #fff; }
-  .mbar .mr .trk { fill: none; stroke: rgb(0 0 0 / .45); stroke-width: 2.4; }
-  /* The used part: white, drawn round from the top as the scene comes into view. */
-  .mbar .mr .use { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 10px 10px;
-    stroke-dasharray: 50.27; stroke-dashoffset: 50.27; transition: stroke-dashoffset 1.2s var(--ease) .5s; }
-  .desk.in .mbar .mr .use { stroke-dashoffset: calc(50.27 * (1 - var(--p) / 100)); }
-  .mbar .md .vpn { width: 15px; height: 15px; }
-  .mbar span { white-space: nowrap; }
-  @media (max-width: 1180px) { .mbar .left span:nth-of-type(3) { display: none; } }
-  .drop { position: absolute; top: 38px; right: 14px; width: min(270px, 72%); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .12);
-    transform-origin: 85% 0; transform: translateY(-14px) scale(.92); opacity: 0; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1), opacity .4s; }
-  .desk.in .drop { transform: none; opacity: 1; transition-delay: .35s; }
-  /* Make it yours */
-  .yours { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
-  .swatches { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-  .sw { display: grid; justify-items: center; gap: 8px; padding: 10px 10px 8px; border-radius: 16px; border: 1px solid var(--line); background: rgb(255 255 255 / .03);
-    color: var(--muted); font: 600 13px var(--text); cursor: pointer; transition: transform .2s var(--ease), border-color .2s, color .2s; }
-  .sw span { width: 52px; height: 10px; border-radius: 99px; background: linear-gradient(90deg, var(--a), var(--b)); }
-  .sw:hover { transform: translateY(-2px); color: var(--ink); }
-  .sw.on { border-color: #fff; color: var(--ink); box-shadow: 0 0 0 1px #fff inset; }
-  .settings-shot { margin: 0; justify-self: center; width: min(380px, 100%); border-radius: 18px; overflow: hidden;
-    box-shadow: 0 40px 90px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .1), 0 0 80px color-mix(in srgb, var(--magenta) 25%, transparent); }
-  .feature-list { display: grid; gap: 22px; margin: 0; padding: 0; list-style: none; }
-  .feature-list li { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-items: start; }
-  .feature-list .ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
-  .feature-list .ic svg { width: 24px; height: 24px; }
-  .feature-list b { display: block; font: 700 18px/1.3 var(--rounded); }
-  .feature-list span { color: var(--muted); font-size: 15px; }
-
-  /* Small things: cards with a glow that follows the cursor */
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 56px; }
   .card { --x: 50%; --y: 50%; position: relative; padding: 28px; border-radius: 22px; background: rgb(255 255 255 / .04); border: 1px solid var(--line); overflow: hidden; transition: transform .3s var(--ease), border-color .3s; }
   .card::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; background: radial-gradient(360px circle at var(--x) var(--y), color-mix(in srgb, var(--c) 22%, transparent), transparent 60%); }
   .card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--c) 40%, transparent); }
@@ -249,10 +241,7 @@
   .private { margin-top: 150px; padding: 120px 0; background: linear-gradient(180deg, transparent, var(--bg2) 20%, var(--bg2) 80%, transparent); }
   .shield { width: 110px; height: 110px; margin: 0 auto 30px; position: relative; display: grid; place-items: center; }
   .shield svg { width: 60px; height: 60px; color: var(--green); position: relative; }
-  .shield::before, .shield::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgb(52 210 123 / .5); animation: ping 3s var(--ease) infinite; }
-  .shield::after { animation-delay: 1.5s; }
-  @keyframes ping { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
-  .promises { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 50px; }
+    .promises { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 50px; }
 
   /* Install: a line that draws itself across the steps */
   .install-steps { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin: 60px 0 0; padding: 0; list-style: none; counter-reset: s; }
@@ -279,88 +268,101 @@
   footer .links a { text-decoration: none; color: var(--muted); transition: color .2s; }
   footer .links a:hover { color: var(--ink); }
 
-  /* Download guide: how to get past macOS's warning */
-  .guide { width: min(720px, 100% - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; color-scheme: dark; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .22) transparent; color: var(--ink); background: var(--bg2); border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 40px 120px rgb(0 0 0 / .6); }
-  .guide::backdrop { background: rgb(6 4 16 / .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-  .guide[open] { animation: guide-in .35s var(--ease); }
-  @keyframes guide-in { from { opacity: 0; transform: translateY(16px); } }
-  html:has(.guide[open]) { overflow: hidden; }
-  .guide .in { padding: 30px 32px 28px; }
-  .guide h2 { font-size: clamp(25px, 4vw, 32px); padding-right: 48px; text-wrap: balance; }
-  .guide .in > p { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
-  .guide .close { position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: rgb(255 255 255 / .06); color: var(--ink); cursor: pointer; }
-  .guide .close svg { width: 16px; height: 16px; }
-  .guide ol { list-style: none; margin: 24px 0 0; padding: 0; counter-reset: g; }
-  .guide li { counter-increment: g; display: grid; grid-template-columns: 1fr 260px; gap: 8px 28px; align-items: center; padding: 22px 0; border-top: 1px solid var(--line); }
-  .guide li.wide { grid-template-columns: 1fr; gap: 16px; }
-  .guide li b { font: 700 18px/1.3 var(--rounded); }
-  .guide li b::before { content: counter(g) ". "; color: var(--magenta); }
-  .guide li p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
-  .guide li strong, .guide .in > p strong { color: var(--ink); }
-  .guide figure { margin: 0; position: relative; }
-  .guide li.wide figure { max-width: 490px; }
+  /* Download guide. The heading and the button stay put; the steps scroll between them. */
+  .guide { width: min(680px, 100% - 32px); height: fit-content; max-height: min(760px, 100dvh - 96px); margin: auto; padding: 0; overflow: hidden; color-scheme: dark; color: var(--ink); background: #17132E; border: 1px solid rgb(255 255 255 / .14); border-radius: 22px; box-shadow: 0 40px 120px rgb(0 0 0 / .65); }
+  .guide[open] { display: flex; flex-direction: column; animation: up .35s var(--ease); }
+  .guide::backdrop { background: rgb(6 4 16 / .74); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  html:has(.guide[open]) { overflow: hidden; scrollbar-gutter: stable; }
+  .guide header { flex: none; display: flex; align-items: flex-start; gap: 20px; padding: 26px 24px 20px 30px; border-bottom: 1px solid var(--line); }
+  .guide h2 { flex: 1; font-size: clamp(22px, 3.4vw, 28px); line-height: 1.15; text-wrap: balance; }
+  .guide h2 + .close { margin-left: auto; }
+  .guide .close { flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0; background: rgb(255 255 255 / .1); color: var(--ink); cursor: pointer; transition: background .2s; }
+  .guide .close:hover { background: rgb(255 255 255 / .2); }
+  .guide .close svg { width: 14px; height: 14px; }
+  .guide .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 30px 26px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .28) transparent; }
+  .guide .scroll > p { margin: 0 0 12px; color: #BDB6D6; font-size: 16px; }
+  .guide ol { list-style: none; margin: 22px 0; padding: 0; counter-reset: g; }
+  .guide li { counter-increment: g; position: relative; padding: 0 0 28px 50px; }
+  .guide li::before { content: counter(g); position: absolute; left: 0; top: -3px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; font: 800 16px/1 var(--rounded); background: linear-gradient(135deg, var(--magenta), var(--blue)); color: #fff; }
+  .guide li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 36px; bottom: 9px; width: 2px; background: var(--line); }
+  .guide li:last-child { padding-bottom: 0; }
+  .guide li b { font: 700 18px/1.35 var(--rounded); }
+  .guide li p { margin: 4px 0 0; color: #BDB6D6; font-size: 15px; }
+  .guide strong { color: var(--ink); }
+  .guide figure { margin: 16px 0 0; position: relative; width: min(480px, 100%); }
+  .guide figure.small { width: 240px; }
   .guide figure img { width: 100%; border-radius: 10px; }
   .guide .mark { position: absolute; border-radius: 999px; box-shadow: 0 0 0 3px var(--mark); }
   .guide .mark i { position: absolute; right: -10px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--mark); color: #0C0A1A; }
   .guide .mark svg { width: 15px; height: 15px; }
-  .guide .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; position: sticky; bottom: 0; margin: 8px -32px 0; padding: 16px 32px; background: var(--bg2); border-top: 1px solid var(--line); }
-  .guide .actions .note { flex: 1 1 200px; }
+  .guide footer { flex: none; display: flex; align-items: center; gap: 18px; padding: 16px 30px; border-top: 1px solid var(--line); background: #1C1737; }
+  .guide footer .button { padding: 14px 24px; }
 
-  @media (max-width: 900px) {
-    .live, .menubar-scene, .promises, .yours { grid-template-columns: 1fr; }
-    .story { grid-template-columns: 1fr; gap: 0; }
-    .pin { display: none; }
-    .chapter { min-height: 0; opacity: 1; padding: 40px 0; }
-    .chapter .inline-shot { display: block; margin-top: 28px; }
+  @media (max-width: 960px), (max-height: 640px) {
+    .tour { height: auto; }
+    .pin { position: static; height: auto; display: block; padding: 0; width: min(640px, 100% - 40px); }
+    .stage { display: none; }
+    .scene, .scene:last-child { border: 0; padding-top: 44px; }
+    .scene h3 { font-size: 27px; } .scene h3 button { color: var(--ink); padding: 0 0 16px; pointer-events: none; }
+    .beats { display: block; margin-inline: -20px; }
+    .beats ol { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 20px 10px; scrollbar-width: none; }
+    .beats li, .beats li:last-child { flex: 0 0 84%; scroll-snap-align: center; padding: 0; opacity: 1; color: #C4BEDC; }
+    .beats li::before { display: none; }
+    .beats p { margin-top: 14px; }
+    /* The same camera, in CSS: --z is how close, --cx and --cy the point in the middle. */
+    .shot { display: block; position: relative; container-type: inline-size; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 1px rgb(255 255 255 / .14); }
+    .shot img { position: absolute; max-width: none; width: calc(var(--z) * 100cqw); left: clamp(100cqw - var(--z) * 100cqw, 50cqw - var(--cx) * var(--z) * 100cqw, 0px); top: min(0px, 37.5cqw - var(--cy) * var(--z) * 100cqw); }
+  }
+  @media (max-width: 899px) {
+    .hero .laptop { margin-top: 270px; }
+    .promises, .corner { grid-template-columns: 1fr; gap: 40px; }
+    .promises { gap: 18px; }
     .install-steps { grid-template-columns: 1fr 1fr; }
     .install-steps::before { display: none; }
     .nav nav a:not(.pill) { display: none; }
+    .picks { grid-template-columns: 1fr; gap: 0; }
+    .picks button { border-top: 0; border-left: 3px solid rgb(255 255 255 / .12); padding: 12px 0 12px 18px; }
+    .bezel { height: 720px; }
   }
-  @media (max-width: 560px) {
+  @media (max-width: 640px) {
+    #tip { font-size: 13px; }
     body { font-size: 16px; }
-    .hero { padding-top: 120px; }
+    .block { padding-top: 110px; }
+    .hero { padding-top: 112px; } .hero .sub { font-size: 18px; }
+    .hero .laptop { width: 150%; margin-left: -25%; }
+    .appwin { width: 60cqw; }
+    .clipdemo { overflow: hidden; margin-inline: -20px; }
+    .clipdemo .laptop { width: 175%; margin-left: -10%; }
+    .clipdemo[data-step="3"] .laptop { margin-left: -62%; } .clipdemo .laptop { transition: margin-left .5s var(--ease); }
+    .clipdemo .picks { margin-inline: 20px; }
     .clean-demo { padding: 24px 18px; }
     .dbar { height: 40px; gap: 3px; }
     .dbar > span { border-radius: 8px; }
     .freed { text-align: left; }
     .install-steps { grid-template-columns: 1fr; }
-    .guide .in { padding: 24px 20px; }
-    .guide li { grid-template-columns: 1fr; gap: 16px; }
-    .guide li:not(.wide) figure { width: 240px; margin-inline: auto; }
-    .guide .actions { margin-inline: -20px; padding-inline: 20px; }
-    .guide .actions .button { width: 100%; justify-content: center; }
-    .guide .actions .note { display: none; }
-    .desk { min-height: 700px; }
-    .mbar .left span, .mbar .hide-s { display: none; }
-    .swatches { gap: 7px; }
-    .sw { padding: 9px 7px 7px; font-size: 12px; }
-    .sw span { width: 40px; }
+    .bezel { margin-inline: -20px; border-radius: 0 26px 0 0; } .bezel .mbar > b, .bezel .mbar > span:not(.right) { display: none; } .panel { right: 20px; }
+    .themes .frame { aspect-ratio: 1 / 1; } .themes .frame img { width: 160%; max-width: none; }
+    .guide header { padding: 20px 16px 16px 20px; } .guide .scroll { padding: 18px 20px 22px; }
+    .guide footer { padding: 14px 20px; } .guide footer .button { flex: 1; justify-content: center; } .guide footer .note { display: none; }
+    .guide li { padding-left: 44px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
-    .js h1 .w, .js .hero .fade, .js .hero-window, .js .reveal { opacity: 1; transform: none; filter: none; }
-    .hero-window { transform: none; }
-    .drop { opacity: 1; transform: none; }
+    .js .hero .up, .js .reveal { opacity: 1; transform: none; }
+    .js .hero .lid { transform: none; } .js .hero .scr::after { display: none; }
   }
 </style>
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <linearGradient id="memgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C084FC"/><stop offset="1" stop-color="#F472B6"/></linearGradient>
-    <linearGradient id="cpufill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A86FF" stop-opacity=".45"/><stop offset="1" stop-color="#3A86FF" stop-opacity="0"/></linearGradient>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  </defs>
-</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"/></symbol></defs></svg>
 
 <header class="nav" id="nav">
   <div class="wrap">
     <a class="brand" href="#top"><img src="images/icon.png" alt="">MacDoc</a>
     <nav aria-label="Main">
-      <a href="#clean">Clean Up</a>
       <a href="#tour">Tour</a>
+      <a href="#clipboard">Clipboard</a>
       <a href="#privacy">Privacy</a>
       <a href="https://github.com/BaldBit/macdoc">GitHub</a>
       <a class="pill" href="#install">Install</a>
@@ -370,33 +372,26 @@
 
 <main id="top">
   <section class="hero">
-    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <canvas id="water" aria-hidden="true"></canvas>
     <div class="wrap">
-      <span class="badge fade" style="--d:0s"><b>Free</b> Open source, for macOS 15 and later</span>
-      <h1 id="headline">Find out what filled your Mac's disk, and get the space back.</h1>
-      <p class="sub fade" style="--d:.55s">MacDoc measures every part of the disk, cleans the caches that are safe to delete, and shows what your Mac is doing right now.</p>
-      <div class="actions fade" style="--d:.7s">
-        <a class="button primary" data-guide href="https://github.com/BaldBit/macdoc/releases/latest">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
-          Download for Mac
-        </a>
-        <a class="button ghost" href="#clean">See it clean</a>
+      <h1 class="up">See what filled your Mac. Take the space back.</h1>
+      <p class="sub up" style="--d:.12s">MacDoc shows where every gigabyte went, clears the caches that are safe to delete, tells you what slowed your Mac down, and remembers what you copied.</p>
+      <div class="actions up" style="--d:.24s">
+        <a class="button primary" data-guide href="https://github.com/BaldBit/macdoc/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Mac</a>
+        <a class="button ghost" href="#tour">Take the tour</a>
       </div>
-      <div class="stage3d">
-        <div class="hero-window" id="heroWindow">
-          <div class="window"><div class="chrome"><i></i><i></i><i></i></div>
-            <img src="images/overview.jpg" width="2360" height="2020" alt="MacDoc's Overview: processor load with a graph and a bar per core, memory, network, storage, VPN switches, batteries including AirPods, top apps and a checkup.">
-          </div>
-        </div>
-      </div>
+      <p class="note fine up" style="--d:.3s">Free and open source. macOS 15 or later, Apple silicon or Intel.</p>
+      <div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>MacDoc</b><span>Edit</span><span>Window</span><span>Help</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><img class="appwin" src="images/overview.webp" width="2360" height="2084" alt="MacDoc open on a MacBook: processor, memory, network, storage, VPN, batteries, top apps and a checkup on one screen."></div></div><div class="base"></div></div>
     </div>
+    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li data-g="0" data-f="3.3"><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li data-g="5" data-f="3.3"><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li data-g="1" data-f="3.3"><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li data-g="3" data-f="2.9"><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li data-g="2" data-f="2.9"><span>Menu bar</span><span class="def">: Small rings show disk and memory at a glance, whatever you’re doing.</span></li><li data-g="4" data-f="2.9"><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li data-g="3" data-f="2.6"><span>Free up memory</span><span class="def">: Quits the apps you haven’t used for a while. You choose which.</span></li><li data-g="2" data-f="2.6"><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li data-g="2" data-f="2.6"><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li data-g="2" data-f="2.6"><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li data-g="1" data-f="2.6"><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li data-g="0" data-f="2.6"><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li data-g="0" data-f="2.6"><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li data-g="0" data-f="2.6"><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li data-g="5" data-f="2.3"><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li data-g="5" data-f="2.3"><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li data-g="5" data-f="2.3"><span>⌘1 to ⌘9</span><span class="def">: Paste any of the first nine items with one key press.</span></li><li data-g="5" data-f="2.3"><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li data-g="5" data-f="2.3"><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li data-g="0" data-f="2.3"><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li data-g="0" data-f="2.3"><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li data-g="3" data-f="2.3"><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li data-g="3" data-f="2.3"><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li data-g="4" data-f="2.3"><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li data-g="4" data-f="2.3"><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li data-g="2" data-f="2.3"><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li data-g="2" data-f="2.3"><span>Network speed</span><span class="def">: Download and upload speed, as it happens.</span></li><li data-g="2" data-f="2.1"><span>Every core</span><span class="def">: A bar for each processor core.</span></li><li data-g="6" data-f="2.3"><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li data-g="6" data-f="2.3"><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li data-g="6" data-f="2.6"><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li data-g="6" data-f="2.3"><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li data-g="0" data-f="2.1"><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li data-g="1" data-f="2.1"><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li data-g="1" data-f="2.1"><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li data-g="3" data-f="2.1"><span>Swap</span><span class="def">: Explains memory moved to disk, and how to get the space back.</span></li><li data-g="6" data-f="2.1"><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
+    <p id="tip" aria-hidden="true"></p>
   </section>
 
   <section class="wrap block" id="clean">
-    <div class="kicker reveal center" style="--tint:var(--green); text-align:center">Clean Up</div>
-    <h2 class="reveal center" style="text-align:center; max-width:18ch">Watch the free space come back.</h2>
-    <p class="sub reveal center" style="text-align:center">This is what a clean looks like. MacDoc only touches caches that rebuild themselves, shows you each one first, and counts the space as the disk reports it.</p>
-
+    <div class="head reveal">
+      <h2>Watch the free space come back.</h2>
+      <p class="sub">MacDoc clears caches and leftovers you don’t need, shows you each one first, and counts the space as the disk reports it.</p>
+    </div>
     <div class="clean-demo reveal" id="demo">
       <div class="demo-top">
         <div class="free-readout"><span class="n" id="freeN">18</span><span class="u">GB free</span><span class="of">of a 245 GB disk</span></div>
@@ -440,174 +435,142 @@
     </div>
   </section>
 
-  <section class="wrap block" id="live">
-    <div class="kicker reveal" style="--tint:var(--blue); text-align:center">Overview</div>
-    <h2 class="reveal" style="text-align:center; max-width:20ch; margin-inline:auto">Your whole Mac, live and smooth.</h2>
-    <p class="sub reveal" style="text-align:center; margin-inline:auto">Processor, memory, network, disk, batteries and VPNs update every second and a half. Numbers roll, bars glide and graphs scroll, using about a tenth of one processor core.</p>
-    <div class="live" id="liveTiles">
-      <div class="tile reveal">
-        <h3>Processor</h3>
-        <div class="bignum"><span class="roll" id="cpuN">21</span><small>%</small></div>
-        <div class="cpu-row">
-          <div class="chart"><svg id="cpuChart" viewBox="0 0 400 110" preserveAspectRatio="none"><g id="cpuG"><path id="cpuArea" fill="url(#cpufill)"/><path id="cpuLine" fill="none" stroke="#60A5FA" stroke-width="2.5" vector-effect="non-scaling-stroke"/></g></svg></div>
-          <div class="cores" id="cores"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <section class="block" id="tour">
+    <div class="wrap head reveal">
+      <h2>Ask your Mac what’s going on.</h2>
+      <p class="sub">Five questions every Mac owner asks, and where MacDoc shows the answer.</p>
+    </div>
+    <div class="tour" id="tourTrack">
+      <div class="pin">
+        <div class="scenes">
+        <article class="scene on" style="--tint:var(--magenta)">
+          <h3><button type="button">Where did my space go?</button></h3>
+          <div class="beats"><ol>
+            <li data-box="0.028,0.148,0.942,0.105" data-z="1">
+              <div class="shot"><img src="images/space.webp" width="2360" height="2132" loading="lazy" alt="The Disk Space tab: Used plus free adds up to your whole disk, so nothing hides as “System Data”." style="--z:1.35; --cx:0.376; --cy:0.200"></div>
+              <p>Used plus free adds up to your whole disk, so nothing hides as “System Data”.</p>
+            </li>
+            <li data-box="0.03,0.262,0.94,0.155" data-z="1.25">
+              <div class="shot"><img src="images/space.webp" width="2360" height="2132" loading="lazy" alt="The Disk Space tab: Each part says how big it is, what’s in it, and whether it can go." style="--z:1.35; --cx:0.378; --cy:0.340"></div>
+              <p>Each part says how big it is, what’s in it, and whether it can go.</p>
+            </li>
+            <li data-box="0.055,0.505,0.355,0.36" data-z="1.6">
+              <div class="shot"><img src="images/space.webp" width="2360" height="2132" loading="lazy" alt="The Disk Space tab: Click into the ring, folder by folder, until you find what grew." style="--z:2.59; --cx:0.232; --cy:0.685"></div>
+              <p>Click into the ring, folder by folder, until you find what grew.</p>
+            </li>
+          </ol></div>
+        </article>
+        <article class="scene" style="--tint:var(--green)">
+          <h3><button type="button">What can I safely delete?</button></h3>
+          <div class="beats"><ol>
+            <li data-box="0.02,0.111,0.961,0.19" data-z="1">
+              <div class="shot"><img src="images/cleanup.webp" width="2360" height="1800" loading="lazy" alt="The Clean Up tab: MacDoc finds caches that rebuild themselves, from Docker and Xcode to everyday apps." style="--z:1.35; --cx:0.368; --cy:0.206"></div>
+              <p>MacDoc finds caches that rebuild themselves, from Docker and Xcode to everyday apps.</p>
+            </li>
+            <li data-box="0.02,0.343,0.476,0.098" data-z="1.6">
+              <div class="shot"><img src="images/cleanup.webp" width="2360" height="1800" loading="lazy" alt="The Clean Up tab: Every card has a safety badge and lists exactly what gets deleted." style="--z:1.93; --cx:0.258; --cy:0.392"></div>
+              <p>Every card has a safety badge and lists exactly what gets deleted.</p>
+            </li>
+            <li data-box="0.775,0.704,0.207,0.055" data-z="1.6">
+              <div class="shot"><img src="images/cleanup.webp" width="2360" height="1800" loading="lazy" alt="The Clean Up tab: Nothing goes until you’ve reviewed the list and confirmed." style="--z:2.60; --cx:0.879; --cy:0.731"></div>
+              <p>Nothing goes until you’ve reviewed the list and confirmed.</p>
+            </li>
+          </ol></div>
+        </article>
+        <article class="scene" style="--tint:var(--blue)">
+          <h3><button type="button">What’s using all my memory?</button></h3>
+          <div class="beats"><ol>
+            <li data-box="0.02,0.142,0.961,0.133" data-z="1">
+              <div class="shot"><img src="images/apps.webp" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: Memory, processor and swap, in words instead of columns." style="--z:1.35; --cx:0.368; --cy:0.208"></div>
+              <p>Memory, processor and swap, in words instead of columns.</p>
+            </li>
+            <li data-box="0.02,0.405,0.961,0.25" data-z="1">
+              <div class="shot"><img src="images/apps.webp" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: Each app is one row, with all its helper processes added together." style="--z:1.35; --cx:0.368; --cy:0.530"></div>
+              <p>Each app is one row, with all its helper processes added together.</p>
+            </li>
+            <li data-box="0.02,0.291,0.961,0.058" data-z="1">
+              <div class="shot"><img src="images/apps.webp" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: Quit the apps you haven’t touched for 30 minutes. They can still ask to save your work." style="--z:1.35; --cx:0.368; --cy:0.320"></div>
+              <p>Quit the apps you haven’t touched for 30 minutes. They can still ask to save your work.</p>
+            </li>
+          </ol></div>
+        </article>
+        <article class="scene" style="--tint:var(--orange)">
+          <h3><button type="button">How do I remove an app completely?</button></h3>
+          <div class="beats"><ol>
+            <li data-box="0.28,0.302,0.44,0.112" data-z="1.5">
+              <div class="shot"><img src="images/uninstall.webp" width="2360" height="1800" loading="lazy" alt="The uninstall window: MacDoc finds the caches, settings and helpers an app would leave behind." style="--z:2.09; --cx:0.500; --cy:0.358"></div>
+              <p>MacDoc finds the caches, settings and helpers an app would leave behind.</p>
+            </li>
+            <li data-box="0.28,0.418,0.44,0.056" data-z="1.6">
+              <div class="shot"><img src="images/uninstall.webp" width="2360" height="1800" loading="lazy" alt="The uninstall window: Files that only share the app’s name are left for you to decide." style="--z:2.09; --cx:0.500; --cy:0.446"></div>
+              <p>Files that only share the app’s name are left for you to decide.</p>
+            </li>
+            <li data-box="0.573,0.555,0.148,0.032" data-z="1.6">
+              <div class="shot"><img src="images/uninstall.webp" width="2360" height="1800" loading="lazy" alt="The uninstall window: It all goes to the Trash, so you can still put it back." style="--z:2.60; --cx:0.647; --cy:0.571"></div>
+              <p>It all goes to the Trash, so you can still put it back.</p>
+            </li>
+          </ol></div>
+        </article>
+        <article class="scene" style="--tint:#14C4D6">
+          <h3><button type="button">What happened while I was away?</button></h3>
+          <div class="beats"><ol>
+            <li data-box="0.02,0.158,0.961,0.32" data-z="1">
+              <div class="shot"><img src="images/history.webp" width="2360" height="1800" loading="lazy" alt="The History tab: One reading a minute for 7 days: processor, memory, free space and battery." style="--z:1.35; --cx:0.368; --cy:0.318"></div>
+              <p>One reading a minute for 7 days: processor, memory, free space and battery.</p>
+            </li>
+            <li data-box="0.02,0.492,0.961,0.253" data-z="1">
+              <div class="shot"><img src="images/history.webp" width="2360" height="1800" loading="lazy" alt="The History tab: Slowdowns, lost space and fast battery drain, told in plain words." style="--z:1.35; --cx:0.368; --cy:0.619"></div>
+              <p>Slowdowns, lost space and fast battery drain, told in plain words.</p>
+            </li>
+            <li data-box="0.02,0.519,0.5,0.056" data-z="1.6">
+              <div class="shot"><img src="images/history.webp" width="2360" height="1800" loading="lazy" alt="The History tab: And, when it can tell, the app most likely behind it." style="--z:1.84; --cx:0.270; --cy:0.547"></div>
+              <p>And, when it can tell, the app most likely behind it.</p>
+            </li>
+          </ol></div>
+        </article>
         </div>
-      </div>
-      <div class="tile reveal" style="--d:.1s">
-        <h3>Memory</h3>
-        <div class="ring"><svg viewBox="0 0 130 130"><circle class="track" cx="65" cy="65" r="56"/><circle class="val" id="memRing" cx="65" cy="65" r="56" stroke-dasharray="351.9" stroke-dashoffset="100"/></svg>
-          <div class="mid"><b class="roll" id="memN">11.8</b><span>of 16 GB</span></div></div>
-      </div>
-      <div class="tile reveal" style="--d:.2s">
-        <h3>Network</h3>
-        <div class="net">
-          <div><span>Download</span><b class="roll" id="downN">2.4 MB/s</b></div>
-          <div><span>Upload</span><b class="roll" id="upN">310 KB/s</b></div>
-        </div>
-        <div class="spark"><svg viewBox="0 0 200 44" preserveAspectRatio="none"><path id="netLine" fill="none" stroke="#34D27B" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
+        <div class="stage" id="stage" aria-hidden="true"><div class="cam on" data-h="0.9034"><img src="images/space.webp" width="2360" height="2132" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/cleanup.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/apps.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/uninstall.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/history.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div></div>
       </div>
     </div>
-    <p class="live-note reveal">A moving example of the Overview cards. The full screen is at the top of this page.</p>
   </section>
 
-  <section class="wrap block" id="tour">
-    <div class="kicker reveal" style="--tint:var(--magenta)">A tour</div>
-    <h2 class="reveal" style="max-width:24ch">Where did my space go, and what slowed my Mac down?</h2>
-    <div class="story">
-      <div class="chapters">
-        <article class="chapter active" data-i="0" data-glow="rgb(255 159 46 / .35)" style="--tint:var(--orange)">
-          <div class="kicker">Clean Up</div>
-          <h3>Clean caches, never your files.</h3>
-          <p>One card per cache, each with its size, a safety badge and exactly what gets deleted. Nothing goes until you review it and confirm.</p>
-          <ul>
-            <li>Docker, Xcode, app caches, npm, pnpm, Homebrew, Flutter, logs</li>
-            <li>A live count of space freed as it cleans</li>
-            <li>Downloads, Trash and iPhone backups listed for you to decide</li>
-          </ul>
-          <div class="inline-shot window"><img src="images/cleanup.jpg" width="2360" height="2020" loading="lazy" alt="The Clean Up tab with a card for each cache, its size and a Safe badge."></div>
-        </article>
-        <article class="chapter" data-i="1" data-glow="rgb(211 58 240 / .4)" style="--tint:var(--magenta)">
-          <div class="kicker">Disk Space</div>
-          <h3>The whole disk adds up, to the last gigabyte.</h3>
-          <p>Used plus free equals your disk's size, so nothing hides as "System Data". Quick parts appear in a second, and the rest fill in while you watch.</p>
-          <ul>
-            <li>One bar for the whole disk, with each part's share</li>
-            <li>A ring chart you can click into, folder by folder</li>
-            <li>The biggest files, each saying what it is</li>
-          </ul>
-          <div class="inline-shot window"><img src="images/space.jpg" width="2360" height="2000" loading="lazy" alt="The Disk Space tab: a bar adding used and free space up to the disk's capacity, and a ring chart."></div>
-        </article>
-        <article class="chapter" data-i="2" data-glow="rgb(58 134 255 / .4)" style="--tint:var(--blue)">
-          <div class="kicker">Apps &amp; Memory</div>
-          <h3>Activity Monitor, made readable.</h3>
-          <p>Every app's helper processes are added together, so Chrome is one row, not forty. See what each app costs and whether memory is fine or tight.</p>
-          <ul>
-            <li>Quit an app from its row; it still asks to save your work</li>
-            <li>Free up memory by quitting apps idle for 30 minutes</li>
-            <li>Swap explained: why it fills your disk, and what clears it</li>
-          </ul>
-          <div class="inline-shot window"><img src="images/apps.jpg" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab with one row per app and a Quit button."></div>
-        </article>
-        <article class="chapter" data-i="3" data-glow="rgb(255 159 46 / .35)" style="--tint:var(--orange)">
-          <div class="kicker">Uninstall &amp; Startup</div>
-          <h3>Remove an app and what it leaves behind.</h3>
-          <p>Dragging an app to the Trash leaves its caches, settings and helpers on your disk. MacDoc finds them, shows you the list, and moves what you tick to the Trash.</p>
-          <ul>
-            <li>Files that only share the app's name wait for you to decide</li>
-            <li>Leftovers of apps you already deleted, found too</li>
-            <li>See the background helpers apps install, and switch yours off</li>
-          </ul>
-          <div class="inline-shot window"><img src="images/uninstall.jpg" width="2360" height="1800" loading="lazy" alt="Uninstalling an app: the app, its own files ticked, and one file under Check first left unticked."></div>
-        </article>
-        <article class="chapter" data-i="4" data-glow="rgb(52 210 123 / .35)" style="--tint:var(--green)">
-          <div class="kicker">History</div>
-          <h3>See what happened while you weren't looking.</h3>
-          <p>MacDoc takes one reading a minute while it runs and keeps the last 7 days on your Mac. When something goes wrong, it says so in plain words and, when it can tell, names the app most likely behind it.</p>
-          <ul>
-            <li>Processor, memory, free space and battery on one timeline</li>
-            <li>Slowdowns, sudden loss of space and fast battery drain</li>
-            <li>Which apps used the processor and wrote to the disk most</li>
-          </ul>
-          <div class="inline-shot window"><img src="images/history.jpg" width="2360" height="2020" loading="lazy" alt="The History tab: a 24-hour timeline, then a list of what happened with the likely app for each."></div>
-        </article>
-      </div>
-      <div class="pin" aria-hidden="true">
-        <div class="glow" id="glow"></div>
-        <div class="window">
-          <div class="chrome"><i></i><i></i><i></i></div>
-          <div class="screens" id="screens">
-            <img class="active" src="images/cleanup.jpg" alt="" decoding="async">
-            <img src="images/space.jpg" alt="" decoding="async">
-            <img src="images/apps.jpg" alt="" decoding="async">
-            <img src="images/uninstall.jpg" alt="" decoding="async">
-            <img src="images/history.jpg" alt="" decoding="async">
-          </div>
-        </div>
-      </div>
+  <section class="wrap block" id="clipboard">
+    <div class="head reveal">
+      <h2>Copied it an hour ago? It’s still here.</h2>
+      <p class="sub">Text, images and files you copied, one shortcut away. It’s off until you switch it on, it stays on your Mac, and passwords your password manager marks as private are never kept.</p>
+    </div>
+    <div class="clipdemo" id="clipdemo" data-step="1">
+      <div aria-hidden="true"><div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>Mail</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><div class="mail"><div class="bar"><i></i><i></i><i></i></div><div class="f"><span>To:</span> Maya</div><div class="f"><span>Subject:</span> The view from the top</div><div class="b"><p>Hi Maya, we made it! Here’s the photo I promised:</p><img class="pasted" src="images/wallpaper.webp" alt=""><span class="caret"></span></div></div><div class="pop"><img class="c1" src="images/clip-1.webp" width="720" height="880" alt="" loading="lazy"><img class="c3" src="images/clip-3.webp" width="720" height="880" alt="" loading="lazy"><img class="cm" src="images/clip-masked.webp" width="720" height="880" alt="" loading="lazy"></div><img class="big" src="images/viewer.webp" width="1280" height="960" alt="" loading="lazy"><div class="share">Screen is being shared</div></div></div><div class="base"></div></div>
+      <div class="keys" id="keys"></div></div>
+      <ul class="picks"><li><button type="button" data-step="1" aria-pressed="true"><b>Open it anywhere</b>⌘⇧V brings up what you copied, right under your cursor.</button></li><li><button type="button" data-step="2" aria-pressed="false"><b>Pick</b>Arrows to choose, ⌘1 to ⌘9 for one of the first nine, or type to search.</button></li><li><button type="button" data-step="3" aria-pressed="false"><b>Look closer</b>Space opens a copied image bigger. Zoom in and move around.</button></li><li><button type="button" data-step="4" aria-pressed="false"><b>Paste</b>Return puts it where you were typing. Pinned items stay for next time.</button></li><li><button type="button" data-step="5" aria-pressed="false"><b>Share safely</b>While your screen is shared, items hide what they say.</button></li></ul>
     </div>
   </section>
 
   <section class="wrap block" id="menubar">
-    <div class="menubar-scene">
-      <div class="desk reveal" id="desk">
-        <div class="mbar">
-          <div class="left"><b>Finder</b><span>File</span><span>Edit</span><span>View</span></div>
-          <div class="right">
-            <svg class="hide-s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>
-            <svg class="hide-s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="3"/><rect x="4.5" y="9.5" width="11" height="5" rx="1" fill="currentColor"/><path d="M22 11v2"/></svg>
-            <span class="md" title="Disk 93% used · Memory 62% · VPN connected"><span class="mr"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv" data-ring="disk">93%</span></span><span class="mr"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:62"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv" data-ring="mem">62%</span></span><svg class="vpn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span>
-            <span>Mon 9:41</span>
-          </div>
-        </div>
-        <div class="drop"><img src="images/panel.png" width="640" height="1540" loading="lazy" alt="The MacDoc menu bar panel: free space, processor, memory and disk, VPN switches, battery levels, Keep awake and buttons to open MacDoc or clean."></div>
-      </div>
+    <div class="corner">
+      <div class="bezel reveal" aria-hidden="true"><div class="in"><div class="mbar"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div>
+        <div class="panel"><img src="images/panel.webp" width="640" height="1518" alt="" loading="lazy"><div class="clip"><div class="lit" id="panelLit"></div></div></div></div></div>
       <div>
-        <div class="kicker reveal" style="--tint:var(--green)">Menu bar</div>
-        <h2 class="reveal">Your Mac, one glance away.</h2>
-        <p class="sub reveal">Small rings in the menu bar fill as disk space and memory are used, with a green shield while a VPN is on. Add the processor, hide the numbers, or show just the icon. Click it for the essentials.</p>
-        <ul class="feature-list" style="margin-top:36px">
-          <li class="reveal" style="--c:var(--blue)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span><div><b>Processor, memory and disk</b><span>Three bars that glide to their new value.</span></div></li>
-          <li class="reveal" style="--c:var(--green); --d:.08s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg></span><div><b>A switch for each VPN</b><span>Connect or disconnect without opening settings.</span></div></li>
-          <li class="reveal" style="--c:var(--orange); --d:.16s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg></span><div><b>Every battery</b><span>The Mac, AirPods and case, keyboards and mice.</span></div></li>
-          <li class="reveal" style="--c:var(--magenta); --d:.24s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 2.5c-1 1 1 2 0 3.5M12 2.5c-1 1 1 2 0 3.5"/></svg></span><div><b>Keep awake</b><span>Stop the Mac and its screen from sleeping, until you say so.</span></div></li>
+        <h2 class="reveal">Always one glance away.</h2>
+        <p class="sub reveal">Two small rings in the menu bar show how full your disk and memory are. Click them for the rest.</p>
+        <ul class="points reveal" id="points">
+          <li><button type="button" data-box="0.0219,0.1884,0.9563,0.1449" aria-pressed="true"><b>Processor, memory and disk</b>What’s in use right now, and what needs attention.</button></li>
+          <li><button type="button" data-box="0.0219,0.3557,0.9563,0.1291" aria-pressed="false"><b>A switch for each VPN</b>Connect without opening System Settings.</button></li>
+          <li><button type="button" data-box="0.0219,0.5165,0.9563,0.1581" aria-pressed="false"><b>Every battery</b>The Mac, your headphones, keyboard and mouse.</button></li>
+          <li><button type="button" data-box="0.0219,0.6943,0.9563,0.0606" aria-pressed="false"><b>Keep awake</b>No sleeping mid-download or mid-presentation.</button></li>
+          <li><button type="button" data-box="0.6000,0.0158,0.3656,0.0448" aria-pressed="false"><b>Your clipboard</b>The history, one click away when it’s switched on.</button></li>
         </ul>
       </div>
     </div>
   </section>
 
   <section class="wrap block" id="yours">
-    <div class="yours">
-      <div>
-        <div class="kicker reveal" style="--tint:var(--magenta)">Settings</div>
-        <h2 class="reveal">Make it yours.</h2>
-        <p class="sub reveal">The gear beside the tabs opens a small Settings card. Pick a theme and the whole window changes colour. Try it on this page:</p>
-        <div class="swatches reveal" role="group" aria-label="Theme">
-          <button class="sw on" type="button" data-a="#D33AF0" data-b="#3A86FF" aria-pressed="true" style="--a:#D33AF0; --b:#3A86FF"><span></span>MacDoc</button>
-          <button class="sw" type="button" data-a="#F5548C" data-b="#FF9933" aria-pressed="false" style="--a:#F5548C; --b:#FF9933"><span></span>Sunset</button>
-          <button class="sw" type="button" data-a="#21CCD9" data-b="#3373FF" aria-pressed="false" style="--a:#21CCD9; --b:#3373FF"><span></span>Ocean</button>
-          <button class="sw" type="button" data-a="#4DD973" data-b="#1AA69E" aria-pressed="false" style="--a:#4DD973; --b:#1AA69E"><span></span>Forest</button>
-          <button class="sw" type="button" data-a="#B8B8B8" data-b="#737373" aria-pressed="false" style="--a:#B8B8B8; --b:#737373"><span></span>Graphite</button>
-        </div>
-        <ul class="feature-list" style="margin-top:40px">
-          <li class="reveal" style="--c:var(--blue)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="4" rx="1.5"/><path d="M6 13h12M6 17h8"/></svg></span><div><b>Your menu bar, your way</b><span>Choose processor, memory, disk space and VPN, show or hide the percentages, or remove it.</span></div></li>
-          <li class="reveal" style="--c:var(--green); --d:.08s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/><path d="M12 8v5l3 2"/></svg></span><div><b>Updates itself</b><span>A red dot on the gear when a new version is ready. One click installs it, checked against the project's signing key.</span></div></li>
-          <li class="reveal" style="--c:var(--orange); --d:.16s"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/><circle cx="12" cy="12" r="9"/></svg></span><div><b>Login, cleaning and history</b><span>One switch each, and a button that deletes the history.</span></div></li>
-        </ul>
-      </div>
-      <figure class="settings-shot reveal">
-        <img src="images/settings.jpg" width="776" height="1818" loading="lazy" alt="MacDoc's Settings card: open at login, automatic cleaning, the 7-day history, menu bar choices, updates, five themes and links.">
-      </figure>
+    <div class="head reveal">
+      <h2>Pick your colours.</h2>
+      <p class="sub">Five themes for the whole app. Try one: this page changes with it.</p>
     </div>
-  </section>
-
-  <section class="wrap block" id="more">
-    <h2 class="reveal" style="text-align:center">And the small things.</h2>
-    <div class="cards">
-      <div class="card reveal" style="--c:var(--green)"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><h3>Automatic cleaning</h3><p>When free space drops under 20 GB, MacDoc cleans the safe items by itself, at most once a day.</p></div>
-      <div class="card reveal" style="--c:var(--orange); --d:.08s"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg></div><h3>Restart reminders</h3><p>A nudge when swap passes 8 GB or the Mac has run for days, because a restart is what clears them.</p></div>
-      <div class="card reveal" style="--c:var(--blue); --d:.16s"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h10M7 17h6"/></svg></div><h3>A log of everything</h3><p>Every clean is written to a log you can open from the menu bar: what was removed and how much it freed.</p></div>
-      <div class="card reveal" style="--c:var(--magenta); --d:.24s"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></div><h3>No permission pop-ups</h3><p>One welcome screen explains Full Disk Access and Bluetooth once. Protected folders stay locked until you allow them.</p></div>
-    </div>
+    <div class="swatches reveal" role="group" aria-label="Theme"><button class="sw on" type="button" data-t="macdoc" data-a="#D33AF0" data-b="#3A86FF" aria-pressed="true" style="--a:#D33AF0; --b:#3A86FF"><span></span>MacDoc</button><button class="sw" type="button" data-t="sunset" data-a="#F5548C" data-b="#FF9933" aria-pressed="false" style="--a:#F5548C; --b:#FF9933"><span></span>Sunset</button><button class="sw" type="button" data-t="ocean" data-a="#21CCD9" data-b="#3373FF" aria-pressed="false" style="--a:#21CCD9; --b:#3373FF"><span></span>Ocean</button><button class="sw" type="button" data-t="forest" data-a="#4DD973" data-b="#1AA69E" aria-pressed="false" style="--a:#4DD973; --b:#1AA69E"><span></span>Forest</button><button class="sw" type="button" data-t="graphite" data-a="#B8B8B8" data-b="#737373" aria-pressed="false" style="--a:#B8B8B8; --b:#737373"><span></span>Graphite</button></div>
+    <div class="themes reveal"><div class="frame" id="themeFrame"><img class="on" data-t="macdoc" src="images/overview.webp" width="2360" height="2084" loading="lazy" alt="MacDoc’s Overview in the chosen theme."></div></div>
   </section>
 
   <section class="private" id="privacy">
@@ -616,7 +579,7 @@
       <h2 class="reveal" style="text-align:center">Your Mac stays yours.</h2>
       <p class="sub reveal" style="text-align:center; margin-inline:auto">MacDoc has no account and no analytics. It reads your disk and your system on your Mac, and that is where everything stays.</p>
       <div class="promises">
-        <div class="card reveal" style="--c:var(--green)"><h3>Nothing sent anywhere</h3><p>No tracking, no telemetry. Once a day it asks GitHub if there's a new version, and you can turn that off. The 7-day history stays on your Mac, and you can switch it off. The source is there for anyone to check.</p></div>
+        <div class="card reveal" style="--c:var(--green)"><h3>Nothing sent anywhere</h3><p>No tracking, no telemetry. Once a day it asks GitHub if there's a new version, and you can turn that off. Your history and clipboard stay on your Mac, and you can switch both off. The source is there for anyone to check.</p></div>
         <div class="card reveal" style="--c:var(--blue); --d:.1s"><h3>You decide what goes</h3><p>You review a list before cleaning. Automatic cleaning only clears caches, build leftovers and old logs, and you can switch it off. Your own files go to the Trash, so you can put them back.</p></div>
         <div class="card reveal" style="--c:var(--magenta); --d:.2s"><h3>Free, for good</h3><p>No subscription and no locked features. MIT licensed: read it, build it, change it.</p></div>
       </div>
@@ -635,7 +598,7 @@
   </section>
 
   <section class="finale">
-    <div class="aurora" aria-hidden="true" style="inset:0 -20%; height:auto"><i></i><i></i><i></i></div>
+    
     <div class="wrap">
       <img class="reveal" src="images/icon.png" alt="">
       <h2 class="reveal">Get your space back today.</h2>
@@ -666,54 +629,46 @@
 </footer>
 
 <dialog class="guide" id="guide" aria-labelledby="guideTitle">
-  <div class="in">
-    <button class="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-    <h2 id="guideTitle">macOS will warn you. Don't click Move to Trash.</h2>
-    <p>You'll see this the first time you open MacDoc. It doesn't mean anything harmful was found: Apple hasn't checked MacDoc, because it isn't notarised yet. You only need to do this once.</p>
-    <p><strong>Why not?</strong> Notarising needs an Apple Developer account, which costs US$99 every year. MacDoc is a free project, so it doesn't have one yet. You can <a href="https://github.com/BaldBit/macdoc">read all of its code</a> instead.</p>
+  <header>
+    <h2 id="guideTitle">macOS will warn you. Don’t click Move to Trash.</h2>
+    <button class="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </header>
+  <div class="scroll" tabindex="0" role="region" aria-label="How to open MacDoc the first time">
+    <p>It doesn’t mean anything harmful was found: Apple hasn’t checked MacDoc, because it isn’t notarised yet. You only do this once.</p>
     <ol>
-      <li>
-        <div><b>Click Done</b><p>Unzip MacDoc, drag it into Applications and open it. When this message appears, click <strong>Done</strong>. <strong>Move to Trash</strong> would delete MacDoc.</p></div>
-        <figure><img src="images/warning.png" width="260" height="293" loading="lazy" alt="The macOS warning: MacDoc.app Not Opened. Move to Trash is the blue button; Done is the grey one below it.">
+      <li><b>Click Done</b><p>Unzip MacDoc, drag it into Applications and open it. When this message appears, click <strong>Done</strong>. <strong>Move to Trash</strong> would delete MacDoc.</p>
+        <figure class="small"><img src="images/warning.png" width="260" height="293" loading="lazy" alt="The macOS warning: MacDoc.app Not Opened. Move to Trash is the blue button; Done is the grey one below it.">
           <span class="mark" aria-hidden="true" style="--mark:#FF6B6B; left:6.2%; right:6.2%; top:73.7%; height:9.2%"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></i></span>
           <span class="mark" aria-hidden="true" style="--mark:var(--green); left:6.2%; right:6.2%; top:85.4%; height:9.2%"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><use href="#i-check"/></svg></i></span>
-        </figure>
-      </li>
-      <li class="wide">
-        <div><b>Click Open Anyway</b><p>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, and scroll down to <strong>Security</strong>. Click <strong>Open Anyway</strong> next to MacDoc.</p></div>
+        </figure></li>
+      <li><b>Click Open Anyway</b><p>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, and scroll down to <strong>Security</strong>. Click <strong>Open Anyway</strong> next to MacDoc.</p>
         <figure><img src="images/open-anyway.png" width="478" height="182" loading="lazy" alt="The Security section of System Settings: MacDoc.app was blocked to protect your Mac, with an Open Anyway button beside it.">
           <span class="mark" aria-hidden="true" style="--mark:var(--green); left:75.1%; right:2.5%; top:50%; height:13.7%"></span>
-        </figure>
-      </li>
-      <li class="wide">
-        <div><b>Confirm once more</b><p>macOS asks again. Click <strong>Open Anyway</strong> and enter your password or use Touch ID. MacDoc opens, and won't ask again.</p></div>
-      </li>
+        </figure></li>
+      <li><b>Confirm once more</b><p>macOS asks again. Click <strong>Open Anyway</strong> and enter your password or use Touch ID. MacDoc opens, and won’t ask again.</p></li>
     </ol>
-    <div class="actions">
-      <a class="button primary" id="guideDownload" href="https://github.com/BaldBit/macdoc/releases/latest" target="_blank" rel="noopener">Download MacDoc</a>
-      <span class="note">Keep this page open while you install.</span>
-    </div>
-    <p class="note" style="font-size:14px">Only do this for a copy you downloaded from here or our GitHub page. If macOS says MacDoc <em>will damage your computer</em>, stop and <a href="https://github.com/BaldBit/macdoc/issues">tell us</a>.</p>
+    <p><strong>Why isn’t it notarised?</strong> That needs an Apple Developer account, at US$99 every year. MacDoc is a free project and doesn’t have one yet. You can <a href="https://github.com/BaldBit/macdoc">read all of its code</a> instead.</p>
+    <p style="margin:0">Only do this for a copy from here or our GitHub page. If macOS says MacDoc <em>will damage your computer</em>, stop and <a href="https://github.com/BaldBit/macdoc/issues">tell us</a>.</p>
   </div>
+  <footer>
+    <a class="button primary" id="guideDownload" href="https://github.com/BaldBit/macdoc/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download MacDoc</a>
+    <span class="note">Keep this page open while you install.</span>
+  </footer>
 </dialog>
 
 <script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const $ = (s) => document.querySelector(s);
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-
-  // Headline: each word rises in turn.
-  const h1 = $('#headline');
-  h1.innerHTML = h1.textContent.split(' ').map((w, i) => `<span class="w" style="--i:${i}">${w}</span>`).join(' ');
 
   // Download: show how to get past macOS's warning first, and keep it open while the zip downloads.
   // Without this script the buttons are plain links to the release.
   const guide = $('#guide'), get = $('#guideDownload');
   let asked = false;
-  document.querySelectorAll('[data-guide]').forEach((a) => a.addEventListener('click', async (e) => {
+  $$('[data-guide]').forEach((a) => a.addEventListener('click', async (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault(); guide.showModal(); guide.scrollTop = 0;
+    e.preventDefault(); guide.showModal(); guide.querySelector('.scroll').scrollTop = 0;
     if (asked) return; asked = true;
     try {   // straight to the zip; if GitHub doesn't answer, the button opens the release page
       const release = await (await fetch('https://api.github.com/repos/BaldBit/macdoc/releases/latest')).json();
@@ -723,53 +678,248 @@
   }));
   guide.addEventListener('click', (e) => { if (e.target === guide || e.target.closest('.close')) guide.close(); });
 
-  // Frosted navigation once the page scrolls; the hero window flattens as it comes up.
-  const nav = $('#nav'), hero = $('#heroWindow');
-  let ticking = false;
-  function onScroll() {
-    nav.classList.toggle('solid', scrollY > 10);
-    if (!reduce) {
-      const top = hero.getBoundingClientRect().top, vh = innerHeight;
-      hero.style.setProperty('--p', clamp((vh * .78 - top) / (vh * .55), 0, 1).toFixed(3));
-    }
-    ticking = false;
-  }
-  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
-  onScroll();
-
-  // Theme picker: the page takes the theme's two colours, as the app's window does.
-  document.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('.sw').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', o === b); });
-    document.documentElement.style.setProperty('--magenta', b.dataset.a);
-    document.documentElement.style.setProperty('--blue', b.dataset.b);
-  }));
-
-  // The menu bar's memory ring drifts a little, as it does on a real Mac.
-  const memRing = document.querySelector('.mbar .use.mem'), memText = document.querySelector('.mbar [data-ring="mem"]');
-  if (memRing && !reduce) {
-    let m = 62;
-    setInterval(() => {
-      if (!$('#desk').classList.contains('in') || document.hidden) return;
-      m = clamp(m + (Math.random() - .5) * 6, 52, 74);
-      memRing.style.setProperty('--p', m.toFixed(1));
-      memText.textContent = Math.round(m) + '%';
-    }, 2000);
-  }
-
   // Reveal on scroll.
   const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
     if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); }
-  }), { threshold: .15, rootMargin: '0px 0px -8% 0px' });
-  document.querySelectorAll('.reveal, #installSteps, #desk').forEach((el) => seen.observe(el));
+  }), { threshold: .12 });
+  $$('.reveal, #installSteps').forEach((el) => seen.observe(el));
 
-  // Rolling numbers: the new value slides in from below when it grows, from above when it shrinks.
-  function roll(el, text, value, old) {
-    if (el.textContent === text) return;
-    el.textContent = text;
-    if (reduce) return;
-    el.classList.remove('up', 'down'); void el.offsetWidth;
-    el.classList.add(value >= old ? 'up' : 'down');
+  // Whether something is on screen, so nothing moves while nobody can see it.
+  const showing = (el, change) => { let on = false;
+    const tell = (v) => { v = v && !document.hidden; if (v !== on) { on = v; change(v); } };
+    let near = false;
+    new IntersectionObserver(([e]) => { near = e.isIntersecting; tell(near); }, { threshold: .05 }).observe(el);
+    document.addEventListener('visibilitychange', () => tell(near)); };
+
+  // Hero: a sheet of water whose particles are the features' names. Hundreds of tiny names float on it; drops, and
+  // the pointer, send ripples through them. Around the pointer the water works like a lens: names spread and grow
+  // until the nearest can be read, with what it does. The graphics chip moves every name; the processor only says
+  // where the ripples and the lens are.
+  const water = (() => {
+    const hero = $('.hero'), list = $('#cloud'), tip = $('#tip'), canvas = $('#water'), none = { colours() {} };
+    const names = $$('#cloud li').map((li) => ({ text: li.firstElementChild.textContent, say: li.lastElementChild.textContent.slice(2), group: +li.dataset.g, font: +li.dataset.f }));
+    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' });
+    if (!gl) return none;   // the names stay as plain text under the buttons
+    const DROPS = 12, CLEAR = 8;
+    const vs = `attribute vec2 home, corner, uv; attribute vec4 k; uniform float t, born, picked, R, S, T; uniform vec2 size; uniform vec4 drop[${DROPS}]; uniform vec4 lens; uniform float D; uniform vec3 pal[7]; uniform vec4 clear[${CLEAR}];
+      varying vec2 at; varying vec4 c;
+      void main() {
+        // The water: a slow swell, and rings running out from every drop.
+        vec2 move = 5. * vec2(sin(home.y * .011 + t * .55) + .6 * sin(home.x * .007 - t * .4), sin(home.x * .010 + t * .5) + .6 * cos(home.y * .013 - t * .35));
+        float up = .16 * sin(home.x * .008 + home.y * .011 + t * .7);
+        for (int i = 0; i < ${DROPS}; i++) {
+          float age = t - drop[i].z; if (age < 0. || drop[i].w <= 0.) continue;
+          vec2 from = home - drop[i].xy; float d = length(from), x = d - age * 210.;
+          float wave = drop[i].w * exp(-x * x / 7000.) * exp(-age * .62) * smoothstep(0., 40., d);
+          move += from / max(d, 1.) * sin(x * .042) * wave * 20.; up += cos(x * .042) * wave;
+        }
+        // The lens: full size in the middle, then smaller and smaller out to the size of dust, with the names in
+        // between pushed along like a stretched sheet, which is slack again by the distance R.
+        vec2 off = home - lens.xy; float d = length(off), e = exp(-2. * d / S), rise = 4. * e / ((1. + e) * (1. + e)), grow = max(1. + D * (T / k.w - 1.) * rise, .45);   // k.w is the name's own size, T the size in the middle
+        float me = 1. - step(.5, abs(k.x - picked)), on = clamp(D, 0., 1.);
+        vec2 p = home + off / max(d, .01) * D * 2.1 * S * (1. - e) / (1. + e) * (1. - smoothstep(S, R, d)) + lens.zw * exp(-d / 150.) + move * (1. - on * exp(-d * d / 6000.));
+        vec2 half_ = corner * grow * max(1. + 1.3 * up * (1. - on * rise), .5), pos = p + half_;
+        gl_Position = vec4(pos.x / size.x * 2. - 1., 1. - pos.y / size.y * 2., 0., 1.); at = uv;
+        float shown = smoothstep(0., 260., t * 520. - length(home - vec2(size.x * .5, born)));   // the first ring uncovers them
+        float light = (.24 + .5 * k.z * k.z + 1.1 * max(up, 0.) - .1 * max(-up, 0.)) + .5 * on * rise;
+        // Names fade out before they reach the menu, the headline, the buttons, or the explanation of the picked one.
+        light *= smoothstep(56., 92., p.y);
+        for (int i = 0; i < ${CLEAR}; i++) if (clear[i].z > 0.) light *= smoothstep(0., 26., length(max(abs(p - clear[i].xy) - clear[i].zw - abs(half_), 0.)));
+        light = mix(light, 1., me * on);
+        c = vec4(mix(pal[int(k.y)], vec3(1.), clamp(.55 * up, 0., .4) * (1. - me) + .25 * me * on), clamp(light, 0., 1.) * shown);
+      }`;
+    const fs = `precision mediump float; uniform sampler2D ink; varying vec2 at; varying vec4 c; void main() { float a = texture2D(ink, at, -.8).a * c.a; gl_FragColor = vec4(c.rgb * a, a); }`;
+    const prog = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); }
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); return none; }
+    gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); list.classList.add('drawn');
+    const u = {}; for (const n of ['t', 'born', 'picked', 'R', 'S', 'T', 'size', 'drop', 'lens', 'D', 'pal', 'clear']) u[n] = gl.getUniformLocation(prog, n);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    for (const [n, len, off] of [['home', 2, 0], ['corner', 2, 8], ['uv', 2, 16], ['k', 4, 24]]) { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, len, gl.FLOAT, false, 40, off); }
+
+    // Every name is drawn once, large, on one sheet; the particles are pieces of it.
+    const sheet = document.createElement('canvas'), ctx = sheet.getContext('2d'), BIG = 72, TALL = 100, face = getComputedStyle($('h1')).fontFamily;
+    sheet.width = 2048; sheet.height = 1024; ctx.font = `700 ${BIG}px ${face}`; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+    let sx = 0, sy = 0;
+    names.forEach((n) => { const w = Math.ceil(ctx.measureText(n.text).width) + 16; if (sx + w > 2048) { sx = 0; sy += TALL; }
+      ctx.fillText(n.text, sx + 8, sy + TALL / 2); n.uv = [sx / 2048, sy / 1024, (sx + w) / 2048, (sy + TALL) / 1024]; n.wide = w / BIG; sx += w; });
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+
+    let w = 0, h = 0, count = 0, running = false, clock = 0, last = 0, R = 300, floats = [], solid = [], picked = null, want = null, lastPicked = -9;
+    const lens = { x: 0, y: 0, sx: 0, sy: 0, D: 0 }, speed = { x: 0, y: 0, sx: 0, sy: 0, D: 0 }, clear = new Float32Array(CLEAR * 4), drops = new Float32Array(DROPS * 4); let nextDrop = 0;
+    const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+    function layout() {
+      const dpr = Math.min(devicePixelRatio || 1, 2), o = hero.getBoundingClientRect(); w = hero.clientWidth; h = hero.clientHeight; R = w < 700 ? 380 : 620;
+      // What has to stay readable: each line of the headline, then the text, the buttons and the laptop.
+      const rects = $$('.hero .up').flatMap((el) => {
+        const dy = new DOMMatrix(getComputedStyle(el).transform).m42, range = document.createRange(); range.selectNodeContents(el);   // where it will be, not where it slides from
+        const at = (r) => ({ x: r.left - o.left, y: r.top - o.top - dy, w: r.width, h: r.height });
+        return el.matches('h1') ? [...range.getClientRects()].map(at) : [at(range.getBoundingClientRect())];
+      }).filter((r) => r.w).slice(0, CLEAR - 1);
+      clear.fill(0); rects.forEach((r, i) => clear.set([r.x + r.w / 2, r.y + r.h / 2, r.w / 2 + 4, r.h / 2 - (i < rects.length - 3 ? 8 : 0)], i * 4));
+      const m = $('.hero .laptop').getBoundingClientRect(), lid = m.width * .08;
+      solid = [{ x: 0, y: 0, w, h: 70 }, ...rects.map((r) => ({ x: r.x - 12, y: r.y - 6, w: r.w + 24, h: r.h + 12 })), { x: m.left - o.left + lid, y: m.top - o.top - 8, w: m.width - lid * 2, h: m.height + 8 }];
+      // Scatter the names in loose rows, dealt like a shuffled pack so the same one never sits next to itself.
+      floats = []; let pack = []; const data = [], small = w < 700 ? 1.05 : 1;
+      for (let y = 14, row = 0; y < h; y += 14, row++) for (let x = -60 * Math.random(); x < w;) {
+        if (!pack.length) pack = names.map((n, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+        const i = pack.pop(), n = names[i], font = n.font * small, nw = n.wide * font, nh = TALL / BIG * font;
+        const f = { n, font, w: nw, h: nh, x: x + nw / 2, y: y + (Math.random() - .5) * 11 }, id = floats.push(f) - 1, z = Math.random(), [a, b, c, d] = n.uv;
+        for (const [cx, cy, tu, tv] of [[-1, -1, a, b], [1, -1, c, b], [-1, 1, a, d], [-1, 1, a, d], [1, -1, c, b], [1, 1, c, d]]) data.push(f.x, f.y, cx * nw / 2, cy * nh / 2, tu, tv, id, n.group, z, font);
+        x += nw + 12 + Math.random() * 30;
+      }
+      count = data.length / 10; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      canvas.width = w * dpr; canvas.height = h * dpr; gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(u.size, w, h); gl.uniform1f(u.R, R); gl.uniform1f(u.S, w < 700 ? 34 : 44); gl.uniform1f(u.born, rects[0] ? rects[0].y + 120 : 200);
+      pick(null); lens.D = speed.D = 0; lastPicked = -9; if (!running) draw(0);
+    }
+
+    // How big the picked name can get, and the nearest spot where it and its explanation are clear of everything.
+    function fit(f) {
+      const wide = Math.min(190, w - 32);
+      for (let s = (w < 700 ? 14 : 12) / f.font; s > 2; s *= .92) {
+        let best = null, near = 1e9; const bw = Math.max(f.w * s, wide), bh = f.h * s + 56;
+        for (let x = -320; x <= 320; x += 10) for (let y = -160; y <= 160; y += 10) {
+          const far = Math.hypot(x, y), a = { x: f.x + x - bw / 2, y: f.y + y - f.h * s / 2, w: bw, h: bh };
+          if (far < near && a.x > 10 && a.x + bw < w - 10 && a.y + bh < h - 10 && !solid.some((b) => hits(a, b))) { near = far; best = { s, x, y }; }
+        }
+        if (best) return best;
+      }
+      return null;
+    }
+    let telling;
+    function pick(f) {
+      if (f === picked) return;
+      picked = f; clearTimeout(telling); tip.classList.remove('on'); clear.fill(0, CLEAR * 4 - 4);
+      want = f && (f.fit ||= fit(f)); if (f && !want) picked = null;
+      if (want) {
+        if (Math.abs(lens.D) < .04) { Object.assign(lens, { x: f.x, y: f.y, sx: want.x, sy: want.y }); Object.assign(speed, { x: 0, y: 0, sx: 0, sy: 0 }); }
+        lastPicked = floats.indexOf(f); gl.uniform1f(u.T, want.s * f.font);
+        telling = setTimeout(() => {   // explain it once the pointer has settled
+          const x = f.x + want.x, y = f.y + want.y + f.h * want.s / 2 - 2; tip.textContent = f.n.say; tip.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`; tip.classList.add('on');
+          clear.set([x, y + tip.offsetHeight / 2, tip.offsetWidth / 2, tip.offsetHeight / 2], CLEAR * 4 - 4); if (!running) draw(0);
+        }, reduce ? 0 : 320);
+      }
+      if (!running && count) draw(0);
+    }
+    const ripple = (x, y, power) => { drops.set([x, y, clock, power], nextDrop * 4); nextDrop = (nextDrop + 1) % DROPS; };
+    function draw(dt) {
+      // Springs, so the lens glides to the next name and everything it stretched bounces a little on its way back.
+      const spring = (n, to, pull, drag) => { if (reduce) { lens[n] = to; return; }
+        for (let left = dt; left > 0; left -= 1 / 120) { const s = Math.min(left, 1 / 120); speed[n] += ((to - lens[n]) * pull - speed[n] * drag) * s; lens[n] += speed[n] * s; } };
+      if (picked) { spring('x', picked.x, 130, 17); spring('y', picked.y, 130, 17); spring('sx', want.x, 130, 17); spring('sy', want.y, 130, 17); }
+      spring('D', picked ? 1 : 0, picked ? 130 : 70, picked ? 13 : 7);
+      gl.uniform1f(u.t, reduce ? 99 : clock); gl.uniform1f(u.picked, lastPicked); gl.uniform1f(u.D, lens.D);
+      gl.uniform4f(u.lens, lens.x, lens.y, lens.sx, lens.sy); gl.uniform4fv(u.drop, drops); gl.uniform4fv(u.clear, clear);
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, count);
+    }
+    let rain = 2.6;
+    const frame = (now) => { if (!running) return; const dt = Math.min((now - last) / 1000, .1); clock += dt; last = now;
+      if (clock > rain) { rain = clock + 1.7 + Math.random() * 1.6; ripple(Math.random() * w, scrollY + Math.random() * innerHeight, .8 + Math.random() * .4); }
+      draw(dt); requestAnimationFrame(frame); };
+
+    let taken = false, trail = null;
+    const point = (e) => {
+      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; taken = true;
+      if (solid.some((b) => hits({ x, y, w: 1, h: 1 }, b))) return pick(null);
+      if (!trail || Math.hypot(x - trail[0], y - trail[1]) > 80) { trail = [x, y]; ripple(x, y, .55); }
+      // Stay with the picked name while the pointer is on it, though it has moved from where it floats.
+      if (picked && Math.abs(x - picked.x - want.x) < picked.w * want.s / 2 && Math.abs(y - picked.y - want.y) < picked.h * want.s / 2.6) return;
+      let best = null, near = 1e9;
+      for (const f of floats) { const d = Math.hypot(Math.max(Math.abs(f.x - x) - f.w / 2, 0), (f.y - y) * 1.3); if (d < near) { near = d; best = f; } }
+      pick(best);
+    };
+    hero.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') point(e); }, { passive: true });
+    hero.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') pick(null); });
+    hero.addEventListener('click', (e) => { if (e.target.closest('a')) return; const r = canvas.getBoundingClientRect(); ripple(e.clientX - r.left, e.clientY - r.top, 1.5); point(e); });
+
+    // Until someone points at the water, bring one of the main names up now and then, so it's clear they can be read.
+    const wander = () => {
+      if (taken || !running || clock < 4) return;
+      const seen = floats.filter((f) => f.n.font > 2.5 && f.y > scrollY + 90 && f.y < scrollY + innerHeight - 110 && f.x > 60 && f.x < w - 60 && !solid.some((b) => hits({ x: f.x - f.w / 2, y: f.y - 8, w: f.w, h: 16 }, b)));
+      if (seen.length) { const f = seen[Math.floor(Math.random() * seen.length)]; ripple(f.x, f.y, 1); pick(f); setTimeout(() => { if (!taken) pick(null); }, 3200); }
+    };
+    const colours = (a, b) => { const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
+      gl.uniform3fv(u.pal, ['#34D27B', a, b, '#FFB057', '#3FD3E0', '#FF7EB6', '#B9B2D9'].flatMap(rgb)); if (!running && count) draw(0); };
+    colours('#D978F5', '#6BA5FF'); layout();
+    let size = [w, h]; new ResizeObserver(() => { if (hero.clientWidth !== size[0] || hero.clientHeight !== size[1]) { size = [hero.clientWidth, hero.clientHeight]; layout(); } }).observe(hero, { box: 'border-box' });
+    if (!reduce) { showing(canvas, (on) => { running = on; if (on) { last = performance.now(); requestAnimationFrame(frame); } }); setInterval(wander, 5000); }
+    return { colours };
+  })();
+
+  // Navigation: clear at the top, frosted once you scroll. Tour: the scroll position picks the question and its answer.
+  const nav = $('#nav'), track = $('#tourTrack'), stage = $('#stage'), scenes = $$('.scene'), cams = $$('.cam');
+  const beats = scenes.flatMap((s, i) => [...s.querySelectorAll('.beats li')].map((li) => ({ li, i, box: li.dataset.box.split(',').map(Number), z: +li.dataset.z })));
+  cams.forEach((c) => { c.lit = c.appendChild(Object.assign(document.createElement('div'), { className: 'lit' })); });
+  let beat = -1;
+  function showBeat(n) {
+    const { li, i, box: [x, y, bw, bh], z } = beats[n], w = stage.clientWidth, h = stage.clientHeight, cam = cams[i];
+    if (!w) return;
+    beats.forEach((b) => b.li.classList.toggle('on', b.li === li));
+    scenes.forEach((s, j) => s.classList.toggle('on', j === i));
+    cams.forEach((c) => c.classList.toggle('on', c === cam));
+    const tx = clamp(w / 2 - (x + bw / 2) * w * z, w - w * z, 0), ty = clamp(h / 2 - (y + bh / 2) * w * z, Math.min(h - cam.dataset.h * w * z, 0), 0);
+    cam.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
+    cam.lit.style.setProperty('--tint', getComputedStyle(scenes[i]).getPropertyValue('--tint'));
+    Object.assign(cam.lit.style, { left: x * 100 + '%', top: y * w + 'px', width: bw * 100 + '%', height: bh * w + 'px' });
   }
+  function onScroll() {
+    nav.classList.toggle('solid', scrollY > 10);
+    const r = track.getBoundingClientRect(), n = clamp(Math.floor(-r.top / (r.height - innerHeight) * beats.length), 0, beats.length - 1);
+    if (stage.clientWidth && n !== beat) showBeat(beat = n);
+  }
+  let ticking = false;
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; onScroll(); }); } }, { passive: true });
+  addEventListener('resize', () => { beat = -1; onScroll(); });
+  onScroll();
+  scenes.forEach((s, i) => s.querySelector('button').addEventListener('click', () => {
+    const r = track.getBoundingClientRect(), n = beats.findIndex((b) => b.i === i);
+    scrollTo({ top: scrollY + r.top + (r.height - innerHeight) * (n + .5) / beats.length, behavior: reduce ? 'auto' : 'smooth' });
+  }));
+
+  // Plays a row of buttons by itself while it's on screen, until someone chooses one.
+  function play(root, buttons, pick, ms) {
+    let timer = null, now = 0, taken = false;
+    const go = (n) => { now = n; buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === n)); pick(buttons[n], n); };
+    buttons.forEach((b, i) => b.addEventListener('click', () => { taken = true; clearInterval(timer); go(i); }));
+    if (!reduce) showing(root, (on) => { clearInterval(timer); if (on && !taken) timer = setInterval(() => go((now + 1) % buttons.length), ms); });
+    go(0);
+  }
+
+  const caps = [['⌘', '⇧', 'V'], ['↓'], ['space'], ['return'], ['⌘', '⇧', 'V']];
+  play($('#clipdemo'), $$('.picks button'), (b, n) => {
+    $('#clipdemo').dataset.step = n + 1;
+    $('#keys').replaceChildren(...caps[n].map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
+  }, 3200);
+
+  play($('#menubar'), $$('#points button'), (b) => {
+    const [x, y, w, h] = b.dataset.box.split(',').map((v) => v * 100 + '%');
+    Object.assign($('#panelLit').style, { left: x, top: y, width: w, height: h });
+  }, 3000);
+
+  // Themes: the page takes the theme's two colours and shows the app in it.
+  $$('.sw').forEach((b) => b.addEventListener('click', () => {
+    $$('.sw').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', o === b); });
+    document.documentElement.style.setProperty('--magenta', b.dataset.a);
+    document.documentElement.style.setProperty('--blue', b.dataset.b);
+    water.colours(b.dataset.a, b.dataset.b);
+    const frame = $('#themeFrame'), t = b.dataset.t;
+    let img = frame.querySelector(`[data-t="${t}"]`);
+    if (!img) { img = Object.assign(new Image(), { src: `images/theme-${t}.webp`, alt: '' }); img.dataset.t = t; frame.append(img); }
+    const show = () => { if (b.classList.contains('on')) frame.querySelectorAll('img').forEach((o) => o.classList.toggle('on', o === img)); };
+    img.decode().then(show, show);
+  }));
+
+  // Cards: a soft light follows the cursor.
+  $$('.card').forEach((card) => card.addEventListener('pointermove', (e) => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--x', (e.clientX - r.left) + 'px'); card.style.setProperty('--y', (e.clientY - r.top) + 'px');
+  }));
+
+
   function tween(from, to, ms, step) {
     if (reduce) { step(to); return; }
     const t0 = performance.now();
@@ -827,79 +977,6 @@
     if (e.isIntersecting) { setTimeout(runClean, 400); o.disconnect(); }
   }), { threshold: .45 }).observe($('#demo'));
 
-  // Live tiles: a scrolling processor graph, gliding core bars, a memory ring and rolling numbers.
-  const N = 41, W = 400, H = 110, dx = W / (N - 1);
-  let cpu = Array.from({ length: N }, (_, i) => 18 + 10 * Math.sin(i / 3) + Math.random() * 10);
-  let net = Array.from({ length: 30 }, () => Math.random());
-  const cores = [...document.querySelectorAll('#cores span')];
-  let mem = 11.8, down = 2.4, up = 310;
-  function smooth(pts) {
-    let d = `M${pts[0][0]},${pts[0][1]}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, clamp(p1[1] + (p2[1] - p0[1]) / 6, 2, H)];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, clamp(p2[1] - (p3[1] - p1[1]) / 6, 2, H)];
-      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
-    }
-    return d;
-  }
-  function drawCpu() {
-    const pts = cpu.map((v, i) => [i * dx, H - v / 100 * H * .95]);
-    const line = smooth(pts);
-    $('#cpuLine').setAttribute('d', line);
-    $('#cpuArea').setAttribute('d', `${line} L${W},${H} L0,${H} Z`);
-  }
-  function drawNet() {
-    const pts = net.map((v, i) => [i * (200 / 29), 42 - v * 38]);
-    $('#netLine').setAttribute('d', smooth(pts).replace(/,(\d+(\.\d+)?)/g, (m, y) => ',' + Math.min(+y, 44)));
-  }
-  function tick() {
-    const last = cpu[cpu.length - 1];
-    const next = clamp(last + (Math.random() - .5) * 22 + (24 - last) * .2, 4, 92);
-    cpu = [...cpu.slice(1), next];
-    drawCpu();
-    const g = $('#cpuG');
-    // The newest point starts one step to the right and glides into place over the interval.
-    g.style.transition = 'none'; g.style.transform = `translateX(${dx}px)`;
-    void g.getBoundingClientRect();
-    g.style.transition = 'transform 1.5s linear'; g.style.transform = 'translateX(0)';
-    roll($('#cpuN'), String(Math.round(next)), next, last);
-    cores.forEach((c, i) => c.style.setProperty('--v', clamp(next / 100 * (i < 4 ? 1.6 : .7) + (Math.random() - .5) * .25, .04, 1).toFixed(2)));
-    const m0 = mem; mem = clamp(mem + (Math.random() - .5) * .5, 9.5, 14);
-    roll($('#memN'), mem.toFixed(1), mem, m0);
-    $('#memRing').setAttribute('stroke-dashoffset', (351.9 * (1 - mem / 16)).toFixed(1));
-    const d0 = down; down = clamp(down + (Math.random() - .5) * 2.2, .2, 9);
-    roll($('#downN'), down.toFixed(1) + ' MB/s', down, d0);
-    const u0 = up; up = Math.round(clamp(up + (Math.random() - .5) * 180, 40, 900));
-    roll($('#upN'), up + ' KB/s', up, u0);
-    net = [...net.slice(1), down / 9];
-    drawNet();
-  }
-  drawCpu(); drawNet();
-  cores.forEach((c, i) => c.style.setProperty('--v', (.15 + i % 3 * .12).toFixed(2)));
-  $('#memRing').setAttribute('stroke-dashoffset', (351.9 * (1 - mem / 16)).toFixed(1));
-  let timer = null;
-  new IntersectionObserver((entries) => entries.forEach((e) => {
-    if (e.isIntersecting && !reduce && !timer) { tick(); timer = setInterval(tick, 1500); }
-    if (!e.isIntersecting && timer) { clearInterval(timer); timer = null; }
-  })).observe($('#liveTiles'));
-
-  // Tour: the pinned window shows the screen for the text in the middle of the view.
-  const shots = [...document.querySelectorAll('#screens img')], chapters = [...document.querySelectorAll('.chapter')];
-  const tour = new IntersectionObserver((entries) => entries.forEach((e) => {
-    if (!e.isIntersecting) return;
-    chapters.forEach((c) => c.classList.toggle('active', c === e.target));
-    shots.forEach((s, j) => s.classList.toggle('active', j === +e.target.dataset.i));
-    $('#glow').style.setProperty('--glow', e.target.dataset.glow);
-  }), { rootMargin: '-45% 0px -45% 0px' });
-  chapters.forEach((c) => tour.observe(c));
-
-  // Cards: a soft light follows the cursor.
-  document.querySelectorAll('.card').forEach((card) => card.addEventListener('pointermove', (e) => {
-    const r = card.getBoundingClientRect();
-    card.style.setProperty('--x', (e.clientX - r.left) + 'px');
-    card.style.setProperty('--y', (e.clientY - r.top) + 'px');
-  }));
 })();
 </script>
 </body>

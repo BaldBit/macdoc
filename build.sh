@@ -28,7 +28,7 @@ rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" build/obj
 
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos15.0" \
+  swiftc -O -j 4 -swift-version 5 -parse-as-library -target "$arch-apple-macos15.0" \
     -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     *.swift -o "build/obj/MacDoc-$arch"
 done
