@@ -126,7 +126,15 @@ The gear beside the tabs (or **⌘,**) opens a small Settings card:
 
 1. Download **MacDoc-x.y.z.zip** from the [latest release](https://github.com/BaldBit/macdoc/releases/latest) and double-click it.
 2. Drag **MacDoc** into your Applications folder.
-3. Open it. MacDoc isn't notarised by Apple, so the first time macOS says it can't check it. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to MacDoc. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` once.)
+3. Open it. The first time, macOS says it "could not verify" MacDoc. **Click Done, not Move to Trash**, which would delete MacDoc. The message doesn't mean anything harmful was found: Apple hasn't checked MacDoc, because it isn't notarised yet.
+
+   <img src="docs/images/warning.png" width="260" alt="The macOS warning: MacDoc.app Not Opened. Click Done, the grey button, not Move to Trash, the blue one.">
+
+   Then open **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway** next to MacDoc, and confirm. You only do this once. (Or run `xattr -dr com.apple.quarantine "/Applications/MacDoc.app"` instead.)
+
+   <img src="docs/images/open-anyway.png" width="478" alt="The Security section of System Settings: MacDoc.app was blocked to protect your Mac, with an Open Anyway button beside it.">
+
+   Only do this for a copy from this page or [the website](https://baldbit.github.io/macdoc/). If macOS says MacDoc *will damage your computer*, stop and [open an issue](https://github.com/BaldBit/macdoc/issues).
 4. The welcome screen walks you through **Full Disk Access** (one switch, so macOS never asks for each protected folder), **Bluetooth**, **open at login** and **automatic cleaning**. Each step ticks itself off when it's done.
 
 From 1.0.2 on, MacDoc updates itself: it offers each new version and installs it when you say so. The list of updates and every update are checked against the project's signing key before anything is unpacked or installed. Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
