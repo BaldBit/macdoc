@@ -164,6 +164,21 @@ ready.wait()
 check(handed.sorted() == Array(0..<20), "every item is handed over once, with its own result: \(handed)")
 check((2...3).contains(most), "runs side by side, never more than the limit: \(most)")
 
+// MARK: When the disk is measured again
+
+let present = Date()
+func stale(age: TimeInterval, changed: TimeInterval? = nil, room: Int64 = 0) -> Bool {
+    spaceIsStale(measured: present - age, changed: changed.map { present - $0 } ?? .distantPast, roomThen: 20 * gb, roomNow: 20 * gb + room, now: present)
+}
+check(!stale(age: 3600), "nothing changed: keep the numbers")
+check(stale(age: 60, changed: 10), "MacDoc removed something since: measure again, however recent")
+check(stale(age: 60, changed: 59), "removed while measuring: measure again")
+check(!stale(age: 60, changed: 90), "removed before measuring: already counted")
+check(stale(age: 3600, room: 3 * gb) && stale(age: 3600, room: -3 * gb), "space came or went outside MacDoc")
+check(!stale(age: 3600, room: gb), "small changes don't count")
+check(!stale(age: 300, room: 3 * gb), "outside changes: not more than every 10 minutes")
+check(stale(age: 90000), "over a day old")
+
 // MARK: Which app a process belongs to
 
 check(owner(of: "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/").key == dockerApp, "an app inside an app belongs to the outer one")

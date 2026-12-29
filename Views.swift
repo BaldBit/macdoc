@@ -230,7 +230,7 @@ struct MainWindow: View {
             }
         case .space:
             SpaceView(space: space, model: model)
-                .onAppear { space.log = model.log }
+                .onAppear { space.log = model.log; space.changed = { model.diskChangedAt = Date() } }
         case .memory:
             AppsTab(monitor: monitor, model: model)
         case .history:

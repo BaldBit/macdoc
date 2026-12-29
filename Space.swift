@@ -195,6 +195,15 @@ func measureNode(_ node: Node) -> Node {
 
 // MARK: - Model
 
+/// Whether the disk should be measured again. `room` is free space plus swap: swap comes and goes
+/// with memory, which says nothing about your files.
+func spaceIsStale(measured: Date, changed: Date, roomThen: Int64, roomNow: Int64, now: Date = Date()) -> Bool {
+    if changed > measured { return true }                       // MacDoc removed something
+    let age = now.timeIntervalSince(measured)
+    if age > 86400 { return true }
+    return age > 600 && abs(roomNow - roomThen) >= 2_000_000_000   // Finder, a download, Docker…
+}
+
 @MainActor
 final class SpaceModel: ObservableObject {
     @Published var current = diskRoot
@@ -203,9 +212,14 @@ final class SpaceModel: ObservableObject {
     @Published var segments: [Segment] = []
     @Published var bigFiles: [BigFile] = []
     @Published var findingFiles = false
-    /// When the numbers shown were measured (nil while measuring for the first time).
+    /// When measuring the numbers shown began (nil while measuring for the first time).
     @Published var measuredAt: Date?
+    /// Measuring again with the last numbers still on screen.
+    @Published var updating = false
     var log: (String) -> Void = { _ in }
+    /// Called after something here was moved to the Trash.
+    var changed: () -> Void = {}
+    private var began = Date()
     private var cache: [String: [Node]] = [:]
     private var loadToken = UUID()
     var started = false   // true once measuring began (or a saved result was shown)
@@ -226,7 +240,25 @@ final class SpaceModel: ObservableObject {
         measureEverything()
     }
 
+    /// Measures again in the background if the numbers no longer fit the disk.
+    func refreshIfStale(changed: Date, free: Int64) {
+        guard started, let measuredAt, !updating, !overviewMeasuring, !findingFiles, free > 0 else { return }
+        let roomThen = segments.filter { $0.id == "free" || $0.id == "swap" }.reduce(0) { $0 + $1.bytes }
+        guard spaceIsStale(measured: measuredAt, changed: changed, roomThen: roomThen, roomNow: free + swapSpace().total) else { return }
+        updating = true
+        began = Date()
+        progress = Progress()
+        // Folders opened from here on are measured afresh; these two are replaced when they're done.
+        cache = cache.filter { $0.key == diskRoot || $0.key == home }
+        while current.hasPrefix("/"), !exists(current), canGoUp { goUp() }
+        if ![diskRoot, home].contains(current) { measure(current, list: listNodes(current)) }
+        startOverview()
+        measure(home, list: listNodes(home))
+        findBigFiles()
+    }
+
     private func measureEverything() {
+        began = Date()
         cache = [:]
         segments = []
         measuredAt = nil
@@ -248,6 +280,9 @@ final class SpaceModel: ObservableObject {
         var shared: [Node]?
         var home: [String: Node] = [:]
         var homeDone = false
+        var isComplete: Bool {
+            capacity > 0 && macOS != nil && working != nil && apps != nil && shared != nil && homeDone
+        }
     }
     private var progress = Progress()
 
@@ -314,6 +349,7 @@ final class SpaceModel: ObservableObject {
                                 explain: "Memory moved onto the disk. Restarting clears it."))
         }
         let complete = !segs.contains { $0.isPending }
+        if updating && !complete { return }   // the last numbers stay until all the new ones are in
         let rest = max(used - segs.reduce(0) { $0 + $1.bytes }, 0)
         if !complete {
             segs.append(Segment(id: "measuring", name: "Still measuring", bytes: rest, symbol: "hourglass",
@@ -356,8 +392,9 @@ final class SpaceModel: ObservableObject {
 
     /// Saves once the whole disk has been measured.
     private func saveIfComplete() {
-        guard cache[diskRoot] != nil, !findingFiles else { return }
-        measuredAt = Date()
+        guard cache[diskRoot] != nil, !findingFiles, !updating || progress.isComplete else { return }
+        measuredAt = began
+        updating = false
         SpaceSnapshot(date: measuredAt!, fullDiskAccess: fullDiskAccess, folders: cache, segments: segments, bigFiles: bigFiles).save()
     }
 
@@ -420,7 +457,7 @@ final class SpaceModel: ObservableObject {
     /// Measures each item in a folder; the ring grows as sizes arrive if you're looking at it.
     /// Keeps going when you look elsewhere, so the home folder always finishes.
     private func measure(_ path: String, list: [Node]) {
-        let token = UUID()
+        let token = UUID(), began = began
         if current == path { loadToken = token }
         Task.detached {
             var results = list
@@ -442,8 +479,9 @@ final class SpaceModel: ObservableObject {
             }
             let finished = results.sorted { ($0.bytes ?? -1) > ($1.bytes ?? -1) }
             await MainActor.run {
-                self.cache[path] = finished
-                if self.current == path {
+                // Begun before the disk changed: not worth keeping.
+                if self.began == began { self.cache[path] = finished }
+                if self.current == path, self.loadToken == token || self.began == began {
                     self.measuring = false
                     withAnimation(.spring(duration: 0.6)) { self.nodes = finished }
                 }
@@ -492,9 +530,7 @@ final class SpaceModel: ObservableObject {
             try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
             log("Moved to Trash: \(short(path)) (\(formatBytes(bytes)))")
             withAnimation(.spring) { bigFiles.removeAll { $0.path == path } }
-            let place = current
-            cache[place] = nil
-            if place != diskRoot { open(place) }
+            changed()
         } catch {
             log("Couldn't move \(short(path)) to the Trash: \(error.localizedDescription)")
         }
@@ -707,7 +743,17 @@ struct SpaceView: View {
             }
             .padding(24)
         }.themedScroll()
-        .onAppear { space.start() }
+        .onAppear { space.start(); keepCurrent() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in keepCurrent() }
+        .onChange(of: model.free) { keepCurrent() }
+        .onChange(of: model.diskChangedAt) { keepCurrent() }
+        .onChange(of: space.updating) { keepCurrent() }   // something may have changed meanwhile
+    }
+
+    /// Only while you're looking: measuring reads the whole home folder.
+    func keepCurrent() {
+        guard NSApp.isActive, !model.isCleaning else { return }
+        space.refreshIfStale(changed: model.diskChangedAt, free: model.free)
     }
 
     // MARK: Overview
@@ -756,12 +802,12 @@ struct SpaceView: View {
                 if let at = space.measuredAt, !space.measuring {
                     Text("Measured \(at.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
                 }
-                if space.overviewMeasuring && !space.segments.isEmpty {
+                if space.updating || space.overviewMeasuring && !space.segments.isEmpty {
                     ProgressView().controlSize(.small)
-                    Text("Measuring…").font(.caption).foregroundStyle(.secondary)
+                    Text(space.updating ? "Updating…" : "Measuring…").font(.caption).foregroundStyle(.secondary)
                 }
                 Button { space.refresh() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
-                    .buttonStyle(.borderless).disabled(space.overviewMeasuring)
+                    .buttonStyle(.borderless).disabled(space.overviewMeasuring || space.updating)
             }
             if space.segments.isEmpty {
                 HStack(spacing: 10) {

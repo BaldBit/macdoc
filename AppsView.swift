@@ -364,6 +364,8 @@ struct RemovalSheet: View {
                 }
                 bytes += appBytes
             }
+            // Also when some files stay behind: the app itself has moved.
+            defer { model.diskChangedAt = Date() }
             phase = .working("Moving its files to the Trash…")
             let failed = await Task.detached { trashLeftovers(list) }.value
             bytes += list.filter { !failed.contains($0) }.reduce(0) { $0 + $1.bytes }

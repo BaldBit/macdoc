@@ -61,6 +61,7 @@ final class Model: ObservableObject {
         do {
             try FileManager.default.trashItem(at: URL(fileURLWithPath: file.path), resultingItemURL: nil)
             log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))")
+            diskChangedAt = Date()
             withAnimation(.spring(duration: 0.5)) {
                 for i in review.indices where review[i].files.contains(file) {
                     review[i].files.removeAll { $0 == file }
@@ -78,6 +79,11 @@ final class Model: ObservableObject {
     @Published var run: CleanRun?
     @Published var recent: [String] = []
     private var lastScan = Date.distantPast
+    /// When MacDoc last removed something, so anything measured before that is measured again.
+    /// Saved, because the Disk Space tab keeps its numbers between launches.
+    @Published var diskChangedAt = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "diskChangedAt")) {
+        didSet { defaults.set(diskChangedAt.timeIntervalSince1970, forKey: "diskChangedAt") }
+    }
     private var selectionSet = false
     private var timer: Timer?
     private var poller: Timer?
@@ -180,6 +186,7 @@ final class Model: ObservableObject {
         if access != fullDiskAccess {
             fullDiskAccess = access
             hasFullDiskAccess = access
+            diskChangedAt = Date()   // more (or less) can be measured now
             scan()
         }
         let space = currentDiskSpace()
@@ -193,6 +200,7 @@ final class Model: ObservableObject {
     func scan() {
         guard !scanning else { return }
         scanning = true
+        let began = Date()
         Task.detached {
             var results: [String: Measurement] = [:]
             var spots: [ReviewSpot] = []
@@ -213,7 +221,7 @@ final class Model: ObservableObject {
                     self.selectionSet = true
                 }
                 self.scanning = false
-                self.lastScan = Date()
+                self.lastScan = began
             }
         }
     }
@@ -223,7 +231,7 @@ final class Model: ObservableObject {
     func scanIfStale() {
         guard !showConfirm, !isCleaning else { return }
         refreshQuick()
-        if Date().timeIntervalSince(lastScan) > 600 { scan() }
+        if Date().timeIntervalSince(lastScan) > 600 || diskChangedAt > lastScan { scan() }
     }
 
     func toggle(_ id: String) {
@@ -287,6 +295,7 @@ final class Model: ObservableObject {
         poller?.invalidate()
         poller = nil
         refreshQuick()
+        diskChangedAt = Date()
         guard var finished = run else { return }
         finished.finished = true
         withAnimation(.spring) { run = finished }
@@ -316,6 +325,8 @@ final class Model: ObservableObject {
             let outcome = emptyTrash()
             await MainActor.run {
                 self.refreshQuick()
+                self.diskChangedAt = Date()
+                self.scanIfStale()
                 self.log("Trash: \(outcome.text), freed about \(formatBytes(max(self.free - before, 0)))")
             }
         }

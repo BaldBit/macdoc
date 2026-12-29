@@ -53,6 +53,7 @@ One card per cache, with its size, a safety badge and **What gets deleted**: wha
 - **One bar for the whole disk**, with each part's share. Point at a part to light it up.
 - **Fills in as it measures.** Quick parts show within a second; a faded "Still measuring" part shrinks as the rest arrive.
 - **A ring chart you can click into**, from the whole disk down to any folder: the inner ring is what's inside, the outer ring the biggest items in each.
+- **Sizes that keep up.** After MacDoc cleans, uninstalls or empties the Trash, the disk is measured again in the background, with the last sizes on screen until it's done. The same goes when free space moves by 2 GB for another reason, or when the sizes are over a day old.
 - **The biggest files** on the Mac, found with Spotlight, each saying what it is when it shouldn't simply be deleted (Docker's disk, app updater copies, cloud files).
 - **No pile of permission pop-ups.** Folders macOS protects stay locked until you turn on Full Disk Access.
 
