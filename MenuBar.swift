@@ -175,11 +175,9 @@ func menuBarImage(model: Model, stats: SystemStats, choice: MenuBarChoice) -> NS
     if choice.cpu { rings.append(("cpu", stats.cpu / 100, stats.cpu > 90)) }
     if choice.memory { rings.append(("memorychip", memShare, mem.pressure >= 4)) }
     let shield = choice.vpn && model.vpnConnected == true
+    if rings.isEmpty && !shield { return menuBarGlyph() }
 
     let view = HStack(spacing: choice.values ? 5 : 6) {
-        if rings.isEmpty && !shield {
-            MenuBarGlyph()
-        }
         ForEach(rings.indices, id: \.self) { i in
             MenuBarRing(icon: rings[i].icon, share: rings[i].share, alert: rings[i].alert)
             if choice.values {
@@ -227,21 +225,28 @@ struct MenuBarRing: View {
     }
 }
 
-/// MacDoc's icon in white (the segmented disk ring with the cross), for when nothing else is shown.
-struct MenuBarGlyph: View {
-    private let segments: [(Double, Double)] = [(0.0, 0.38), (0.38, 0.60), (0.60, 0.76), (0.76, 0.86)]
+/// MacDoc's icon on its own. A template, so macOS colours it like the icons beside it on any menu bar.
+@MainActor
+func menuBarGlyph() -> NSImage {
+    let renderer = ImageRenderer(content: MenuBarGlyph())
+    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+    let image = renderer.nsImage ?? NSImage()
+    image.isTemplate = true
+    image.accessibilityDescription = "MacDoc"
+    return image
+}
 
+/// The disk ring with the cross, kept to whole points so it stays sharp at this size.
+struct MenuBarGlyph: View {
     var body: some View {
         ZStack {
-            ForEach(0..<segments.count, id: \.self) { i in
-                Circle()
-                    .trim(from: segments[i].0 + 0.035, to: segments[i].1 - 0.035)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
-            }
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 3, height: 9)
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 9, height: 3)
+            Circle().inset(by: 1.25).stroke(lineWidth: 2.5).opacity(0.35)
+            Circle().inset(by: 1.25).trim(from: 0, to: 0.7)
+                .stroke(style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+            RoundedRectangle(cornerRadius: 0.6).frame(width: 2, height: 8)
+            RoundedRectangle(cornerRadius: 0.6).frame(width: 8, height: 2)
         }
+        .foregroundStyle(.black)
         .frame(width: 18, height: 18)
     }
 }
