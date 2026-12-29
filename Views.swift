@@ -208,19 +208,19 @@ struct MainWindow: View {
             OverviewView(sys: sys, monitor: monitor, model: model, tab: Binding(get: { tab }, set: { select($0) }))
         case .storage:
             VStack(spacing: 0) {
-                ScrollView {
+                ScrollViewReader { page in ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
-                        hero
+                        hero { withAnimation { page.scrollTo("review", anchor: .top) } }
                             .opacity(appeared ? 1 : 0)
                             .offset(y: appeared ? 0 : 12)
                         if let advice = model.advice { adviceBanner(advice) }
                         itemsSection
-                        reviewSection
+                        reviewSection.id("review")
                         activity
                     }
                     .padding(24)
-                }.themedScroll()
+                }.themedScroll() }
                 bottomBar
             }
             // The window can stay open for days, while Docker starts or caches grow.
@@ -287,11 +287,11 @@ struct MainWindow: View {
 
     // MARK: Hero
 
-    var hero: some View {
-        heroTop.panel()
+    func hero(showReview: @escaping () -> Void) -> some View {
+        heroTop(showReview: showReview).panel()
     }
 
-    var heroTop: some View {
+    func heroTop(showReview: @escaping () -> Void) -> some View {
         HStack(spacing: 28) {
             ZStack {
                 Ring(value: model.used, tint: model.healthColor)
@@ -306,6 +306,10 @@ struct MainWindow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(headline).font(.title2.bold())
                 Text(subline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !model.scanning, model.reviewBytes > 0 {
+                    Button("Review \(formatBytes(model.reviewBytes)) of apps and installers you may not need", action: showReview)
+                        .buttonStyle(.link)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -374,6 +378,8 @@ struct MainWindow: View {
 
     // MARK: Downloads and activity
 
+    @State private var uninstalling: ReviewFile?
+
     var reviewSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -382,8 +388,11 @@ struct MainWindow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                ForEach(model.review) { spot in ReviewCard(model: model, spot: spot) }
+                ForEach(model.review) { spot in ReviewCard(model: model, spot: spot) { uninstalling = $0 } }
             }
+        }
+        .sheet(item: $uninstalling) { file in
+            if let app = file.app { RemovalSheet(removal: .app(app), model: model) { model.dropFromReview(file) } }
         }
     }
 
@@ -543,6 +552,9 @@ struct ItemCard: View {
 struct ReviewCard: View {
     @ObservedObject var model: Model
     let spot: ReviewSpot
+    let onUninstall: (ReviewFile) -> Void
+    @State private var showAll = false
+    private let few = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -566,7 +578,13 @@ struct ReviewCard: View {
             }
             if !spot.files.isEmpty {
                 VStack(spacing: 2) {
-                    ForEach(spot.files) { file in ReviewFileRow(model: model, file: file) }
+                    ForEach(showAll ? spot.files : Array(spot.files.prefix(few))) { file in
+                        ReviewFileRow(file: file) { file.app == nil ? model.confirmTrash(file) : onUninstall(file) }
+                    }
+                }
+                if spot.files.count > few {
+                    Button(showAll ? "Show fewer" : "Show all \(spot.files.count)") { withAnimation { showAll.toggle() } }
+                        .buttonStyle(.borderless).font(.caption)
                 }
             }
             HStack {
@@ -585,24 +603,28 @@ struct ReviewCard: View {
 
 /// One file in a review card: its icon, name and size, and a Trash button.
 struct ReviewFileRow: View {
-    @ObservedObject var model: Model
     let file: ReviewFile
+    let onRemove: () -> Void
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 8) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 20, height: 20)
-            Text(file.name).font(.caption).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(file.name).font(.caption).lineLimit(1).truncationMode(.middle)
+                if let note = file.note { Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(1).help(note) }
+            }
             Spacer(minLength: 6)
             Text(formatBytes(file.bytes)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
             Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)]) } label: {
                 Image(systemName: "magnifyingglass")
             }
             .buttonStyle(.borderless).help("Show in Finder")
-            Button { model.confirmTrash(file) } label: {
+            Button(action: onRemove) {
                 Image(systemName: "trash").foregroundStyle(hovering ? .red : .secondary)
             }
-            .buttonStyle(.borderless).help("Move to Trash…")
+            .buttonStyle(.borderless).help(file.app == nil ? "Move to Trash…" : "Uninstall…")
+            .accessibilityLabel(file.app == nil ? "Move \(file.name) to the Trash" : "Uninstall \(file.name)")
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
         .background(.white.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6))

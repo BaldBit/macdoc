@@ -187,6 +187,35 @@ func found(automatic: Bool, days: Double = 14) -> Set<String> {
 check(found(automatic: true) == Set(anywhere), "projects are found wherever they are, and nothing else: \(found(automatic: true))")
 check(found(automatic: false) == Set(anywhere + ["Documents/handmade"]), "a build folder Flutter may not have made is only offered for review: \(found(automatic: false))")
 check(found(automatic: true, days: 60).isEmpty, "projects used lately are left alone")
+
+// MARK: Apps and installers you may not need
+
+let today = Date(timeIntervalSince1970: 1_800_000_000)
+func aged(_ name: String, used: Double?, added: Double?) -> InstalledApp {
+    var a = app(name, "com.maker.\(name.lowercased())")
+    a.lastUsed = used.map { today.addingTimeInterval(-$0 * 86400) }; a.added = added.map { today.addingTimeInterval(-$0 * 86400) }
+    return a
+}
+let shelf = [aged("Old", used: 200, added: 400), aged("Recent", used: 5, added: 400), aged("NoRecord", used: nil, added: 120),
+             aged("New", used: nil, added: 10), aged("Unknown", used: nil, added: nil), aged("Running", used: 200, added: 400),
+             aged("Helper", used: 200, added: 400), aged("Updated", used: 200, added: 3), aged("Run", used: 200, added: 400)]
+var changed = aged("Changed", used: nil, added: 400); changed.settingsChanged = today.addingTimeInterval(-13 * 86400)
+let idle = unusedApps(shelf + [changed], programs: ["/Applications/Running.app/Contents/MacOS/x"], labels: ["com.maker.helper.agent"], now: today).map(\.name)
+check(idle == ["Old", "NoRecord", "Run"], "only apps with no sign of use: \(idle)")
+
+let kept = "\(root)/installers"
+for folder in ["a b/c", "node_modules", "made"] { make("installers/\(folder)") }
+func installer(_ path: String, bytes: Int = 2_000_000, downloaded: Bool = true) {
+    try! Data(repeating: 7, count: bytes).write(to: URL(fileURLWithPath: "\(kept)/\(path)"))
+    if downloaded { _ = "0081;0;Safari;".withCString { setxattr("\(kept)/\(path)", "com.apple.quarantine", $0, 14, 0, 0) } }
+}
+installer("a b/c/App's one.DMG"); installer("top.pkg"); installer("node_modules/x.dmg"); installer("tiny.dmg", bytes: 5000)
+installer("made/mine.dmg", downloaded: false); installer("photo.jpg")
+let later = Date(timeIntervalSinceNow: 40 * 86400)
+let old = Set(oldInstallers(in: [kept], now: later).map(\.name))
+check(old == ["App's one.DMG", "top.pkg"], "downloaded installers anywhere, not ones you made: \(old)")
+check(oldInstallers(in: [kept]).isEmpty, "new installers are left out")
+
 check(hasTool("ls") && !hasTool("no-such-tool-here"), "finds installed tools only")
 
 // MARK: When the disk is measured again

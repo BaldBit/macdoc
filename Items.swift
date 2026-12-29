@@ -250,19 +250,67 @@ struct ReviewSpot: Identifiable {
 struct ReviewFile: Identifiable, Equatable {
     let path: String
     let bytes: Int64
+    var note: String? = nil
+    /// Set for an app, which goes through the uninstaller.
+    var app: InstalledApp? = nil
     var id: String { path }
-    var name: String { (path as NSString).lastPathComponent }
+    var name: String { app?.name ?? (path as NSString).lastPathComponent }
 }
 
 /// The biggest files and folders directly in Downloads.
-func largestDownloads() -> [ReviewFile] {
+func largestDownloads(except listed: Set<String>) -> [ReviewFile] {
     let dir = "\(home)/Downloads"
     let entries = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }
-    return sizesOf(entries.map { "\(dir)/\($0)" }).prefix(8).map { ReviewFile(path: $0.path, bytes: $0.bytes) }
+    return sizesOf(entries.map { "\(dir)/\($0)" }).filter { !listed.contains($0.path) }.prefix(8).map { ReviewFile(path: $0.path, bytes: $0.bytes) }
 }
+
+let installerAfterDays = 30.0
+
+/// Whether a file came from somewhere else. An installer you built yourself didn't.
+func wasDownloaded(_ path: String) -> Bool {
+    path.hasPrefix("\(home)/Downloads/")
+        || ["com.apple.quarantine", "com.apple.metadata:kMDItemWhereFroms"].contains { (name: String) in getxattr(path, name, nil, 0, 0, 0) >= 0 }
+}
+
+/// Downloaded installers that have been on this Mac for a while, biggest first. Ones under 1 MB
+/// are left out: they free next to nothing, or are kept online by a service such as iCloud.
+func oldInstallers(in places: [String] = projectPlaces(), now: Date = Date()) -> [ReviewFile] {
+    let added = Dictionary(findFiles(["*.dmg", "*.pkg", "*.mpkg", "*.xip"], in: places).filter(wasDownloaded).compactMap { path in
+        dateAdded(path).flatMap { now.timeIntervalSince($0) >= installerAfterDays * 86400 ? (path, $0) : nil }
+    }, uniquingKeysWith: { a, _ in a })
+    return sizesOf(Array(added.keys)).filter { $0.bytes >= 1_000_000 }.map { file in
+        ReviewFile(path: file.path, bytes: file.bytes, note: "Added \(added[file.path]!.formatted(.relative(presentation: .named)))")
+    }
+}
+
+/// Apps you may not need any more, biggest first.
+func unusedAppFiles() -> [ReviewFile] {
+    let use = backgroundUse()
+    return unusedApps(installedApps().filter(canUninstall), programs: use.programs, labels: use.labels).map { app in
+        let note = app.lastUsed.map { "Last opened \($0.formatted(.relative(presentation: .named)))" }
+            ?? app.settingsChanged.map { "Settings last changed \($0.formatted(.relative(presentation: .named)))" }
+            ?? "No record of it being opened; added \(app.added!.formatted(.relative(presentation: .named)))"
+        return ReviewFile(path: app.path, bytes: sizeOf([app.path]), note: note, app: app)
+    }.sorted { $0.bytes > $1.bytes }
+}
+
+/// The cards that only exist while something was found.
+let foundForReview: Set<String> = ["unusedApps", "installers"]
 
 func measureReviewSpots() -> [ReviewSpot] {
     var spots: [ReviewSpot] = []
+    let apps = unusedAppFiles(), installers = oldInstallers()
+    func all(_ files: [ReviewFile]) -> Int64 { files.reduce(0) { $0 + $1.bytes } }
+    if !apps.isEmpty {
+        spots.append(ReviewSpot(id: "unusedApps", title: "Apps you may not need", symbol: "app.dashed", tint: .purple,
+                                explain: "No sign of use for 3 months. macOS doesn't record every use, so check before you uninstall. Apps that are running or work in the background aren't listed.",
+                                bytes: all(apps), files: apps))
+    }
+    if !installers.isEmpty {
+        spots.append(ReviewSpot(id: "installers", title: "Old installers", symbol: "shippingbox.fill", tint: .orange,
+                                explain: "Downloaded over a month ago. Once an app is installed you rarely need its installer; keep any you can't download again.",
+                                bytes: all(installers), files: installers))
+    }
     if !fullDiskAccess {
         spots.append(ReviewSpot(id: "locked", title: "Downloads, Trash and backups", symbol: "lock.fill", tint: .orange,
                                 explain: "macOS protects these folders. Turn on Full Disk Access for MacDoc (see the card at the top) to see their sizes, with no pop-ups.",
@@ -271,7 +319,7 @@ func measureReviewSpots() -> [ReviewSpot] {
     }
     spots.append(ReviewSpot(id: "downloads", title: "Downloads", symbol: "arrow.down.circle.fill", tint: .cyan,
                             explain: "Files you downloaded. Delete what you no longer need; the biggest are listed here.",
-                            bytes: sizeOf(["\(home)/Downloads"]), files: largestDownloads(), openPath: "\(home)/Downloads"))
+                            bytes: sizeOf(["\(home)/Downloads"]), files: largestDownloads(except: Set(installers.map(\.path))), openPath: "\(home)/Downloads"))
     spots.append(ReviewSpot(id: "trash", title: "Trash", symbol: "trash.fill", tint: .gray,
                             explain: "Deleted files still take space until the Trash is emptied. Emptying deletes them for good.",
                             bytes: nil, openPath: "\(home)/.Trash"))

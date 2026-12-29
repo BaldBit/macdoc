@@ -74,14 +74,19 @@ final class Model: ObservableObject {
             try FileManager.default.trashItem(at: URL(fileURLWithPath: file.path), resultingItemURL: nil)
             log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))")
             diskChangedAt = Date()
-            withAnimation(.spring(duration: 0.5)) {
-                for i in review.indices where review[i].files.contains(file) {
-                    review[i].files.removeAll { $0 == file }
-                    review[i].bytes = review[i].bytes.map { max($0 - file.bytes, 0) }
-                }
-            }
+            dropFromReview(file)
         } catch {
             log("Couldn't move \(short(file.path)) to the Trash: \(error.localizedDescription)")
+        }
+    }
+    /// Takes a removed file off the cards, and its size off the folder it was in.
+    func dropFromReview(_ file: ReviewFile) {
+        withAnimation(.spring(duration: 0.5)) {
+            for i in review.indices where review[i].files.contains(file) || review[i].openPath.map({ file.path.hasPrefix($0 + "/") }) == true {
+                review[i].files.removeAll { $0 == file }
+                review[i].bytes = review[i].bytes.map { max($0 - file.bytes, 0) }
+            }
+            review.removeAll { foundForReview.contains($0.id) && $0.files.isEmpty }
         }
     }
     @Published var hasFullDiskAccess = fullDiskAccess
@@ -178,6 +183,8 @@ final class Model: ObservableObject {
     var lowSpace: Bool { total > 0 && free < warnBelow }
     var healthColor: Color { free < warnBelow ? .red : free < tightBelow ? .orange : .green }
     var cleanable: Int64 { items.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
+    /// Apps and installers found for you to look through.
+    var reviewBytes: Int64 { review.filter { foundForReview.contains($0.id) }.reduce(0) { $0 + ($1.bytes ?? 0) } }
     var selectedItems: [Item] { items.filter { selected.contains($0.id) && (sizes[$0.id]?.bytes ?? 0) > 0 } }
     var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
     var isCleaning: Bool { run.map { !$0.finished } ?? false }

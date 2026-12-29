@@ -153,7 +153,7 @@ struct InstalledView: View {
             .padding(24)
         }.themedScroll()
         .onAppear { library.load() }
-        .sheet(item: $removal) { RemovalSheet(removal: $0, library: library, model: model) }
+        .sheet(item: $removal) { RemovalSheet(removal: $0, model: model) { library.load() } }
     }
 }
 
@@ -200,8 +200,8 @@ struct ListRow: View {
 /// Lists everything that would go, with the safe matches ticked. Nothing moves until the button is pressed.
 struct RemovalSheet: View {
     let removal: Removal
-    @ObservedObject var library: AppsModel
     @ObservedObject var model: Model
+    let onRemoved: () -> Void
     @Environment(\.dismiss) private var dismiss
     enum Phase: Equatable { case looking, choose, working(String), done(Int64, failed: [String]), stopped(String) }
     @State private var phase = Phase.looking
@@ -337,7 +337,8 @@ struct RemovalSheet: View {
         switch removal {
         case .gone(let orphan): files = orphan.files   // nothing ticked: it's a guess that the app is gone
         case .app(let app):
-            let all = library.apps
+            // Read now: what's another app's is only known from every app on this Mac.
+            let all = await Task.detached { installedApps() }.value
             sharedCopy = all.contains { $0.path != app.path && $0.bundleID.lowercased() == app.bundleID.lowercased() }
             (files, appBytes) = await Task.detached { (leftovers(of: app, among: all), app.bytes ?? sizeOf([app.path])) }.value
             chosen = Set(files.filter { $0.match == .exact && !$0.needsAdmin }.map(\.path))
@@ -371,7 +372,7 @@ struct RemovalSheet: View {
             bytes += list.filter { !failed.contains($0) }.reduce(0) { $0 + $1.bytes }
             model.log("\(app == nil ? "Removed leftovers of" : "Uninstalled") \(name): \(formatBytes(bytes)) moved to the Trash\(failed.isEmpty ? "" : ", \(failed.count) couldn't be moved")")
             phase = .done(bytes, failed: failed.map(\.path))
-            library.load()
+            onRemoved()
         }
     }
 
