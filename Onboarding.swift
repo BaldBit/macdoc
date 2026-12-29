@@ -240,14 +240,16 @@ func accessSteps(review: Bool, inApplications: Bool, canDrag: Bool = false) -> [
                 "In Finder, drag **MacDoc** from Downloads into **Applications**.",
                 "Open it from Applications. The next steps appear here."]
     }
-    return review ? ["Click **Open Settings**, scroll down and click **Full Disk Access**.",
-              "Scroll to the end of the list, click the small **+** under it, pick **MacDoc** in Applications and click **Add**.",
+    return review ? ["Click **Open Settings** below. In the left sidebar, **Privacy & Security** should be selected; if not, click it.",
+              "On the right side, scroll down and click **Full Disk Access**. A list of apps opens.",
+              "Scroll to the end of that list, click the small **+** under it, pick **MacDoc** in Applications and click **Add**.",
               "macOS suggests choosing folders. Click **Bypass System Protections** instead.",
               "Click each red **OK**, then **Turn On Full Disk Access**, and enter your password.",
               "If macOS closes MacDoc, open it again."]
-           : ["Click **Open Settings**.",
-              "Scroll down to **MacDoc** and turn on its switch. The list is in A to Z order.",
-              "Not in the list? " + (canDrag ? "Drag the MacDoc tile into it, or scroll" : "Scroll") + " to the very bottom, click the small **+** and pick **MacDoc** in Applications.",
+           : ["Click **Open Settings** below. The page that opens should be titled **Full Disk Access**.",
+              "On another page? Click **Privacy & Security** in the left sidebar, then **Full Disk Access** on the right side.",
+              "The right side now shows a list of apps. Find **MacDoc** there and turn on its switch.",
+              "MacDoc isn't in that list? " + (canDrag ? "Drag the MacDoc tile into it, or scroll" : "Scroll") + " to the end of the list, click the small **+** and pick **MacDoc** in Applications.",
               "Come back and click **Restart MacDoc** if this is still here. Was its switch already on? Select MacDoc in the list, click **−** at the bottom, then add it again."]
 }
 

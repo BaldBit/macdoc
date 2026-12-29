@@ -275,6 +275,11 @@ check(isInApplications("/Applications/MacDoc.app") && isInApplications("/Users/x
 check(!isInApplications("/private/var/folders/ab/T/AppTranslocation/1/d/MacDoc.app") && !isInApplications("/Users/x/Downloads/MacDoc.app"), "a copy that wasn't moved is noticed")
 check(accessSteps(review: true, inApplications: false) == accessSteps(review: false, inApplications: false), "moving MacDoc comes first on every macOS")
 
+for review in [true, false] {
+    let steps = accessSteps(review: review, inApplications: true).joined()
+    check(steps.contains("Privacy & Security** ") && steps.contains("left sidebar") && steps.contains("Full Disk Access**") && steps.contains("right side"), "the steps name the page and where to look")
+}
+
 // MARK: System values
 
 let bootText = sh("sysctl -n kern.boottime").out   // "{ sec = 1766912345, usec = 0 } ..."
