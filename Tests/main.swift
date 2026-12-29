@@ -196,6 +196,13 @@ for folder in ["Photos Library.photoslibrary/originals", "Edit.fcpbundle", "Win.
 check(["Photos Library.photoslibrary", "Photos Library.photoslibrary/originals/file", "Edit.fcpbundle/file", "Win.utm/file"].allSatisfy { inPackage("\(root)/big/\($0)") }
       && !inPackage("\(root)/big/library/file"), "libraries and what's inside them can't be deleted as big files")
 
+for folder in ["Trip", "Photos Library.photoslibrary"] { make("downloads/\(folder)") }
+for name in ["film.mp4", "listed.dmg", ".hidden"] { try! Data(repeating: 7, count: 100_000).write(to: URL(fileURLWithPath: "\(root)/downloads/\(name)")) }
+var downloads = ReviewSpot(id: "downloads", title: "", symbol: "", tint: .cyan, explain: "")
+downloads.files = largestDownloads(in: "\(root)/downloads", except: ["\(root)/downloads/listed.dmg"])
+check(Set(downloads.files.map(\.name)) == ["Trip", "Photos Library.photoslibrary", "film.mp4"] && downloads.deletable.map(\.name) == ["film.mp4"],
+      "folders and libraries in Downloads are listed, but Delete all leaves them: \(downloads.deletable.map(\.name))")
+
 // MARK: Apps and installers you may not need
 
 let today = Date(timeIntervalSince1970: 1_800_000_000)

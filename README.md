@@ -48,7 +48,7 @@ One card per cache, with its size, a safety badge and **What gets deleted**: wha
 
 **Listed for you to review:** apps with no sign of use for 3 months and installers downloaded over a month ago, wherever you keep them. They're only for you to review: nothing is ticked or removed automatically, and what you remove goes to the Trash. Apps that are running or work in the background aren't listed.
 
-**Yours to decide:** Downloads (its biggest files listed, each with Show in Finder and Move to Trash), Trash, iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
+**Yours to decide:** Downloads (its biggest files listed, each with Show in Finder and Move to Trash; Delete all leaves folders and libraries), Trash, iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
 
 ## Disk Space
 

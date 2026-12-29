@@ -245,6 +245,8 @@ struct ReviewSpot: Identifiable {
     var files: [ReviewFile] = []
     /// Folder that the Open button shows in Finder.
     var openPath: String?
+    /// What Delete all takes.
+    var deletable: [ReviewFile] { files.filter { !$0.onlyAlone } }
 }
 
 struct ReviewFile: Identifiable, Equatable {
@@ -255,15 +257,21 @@ struct ReviewFile: Identifiable, Equatable {
     var parts: [String] = []
     /// Set for an app, which goes through the uninstaller.
     var app: InstalledApp? = nil
+    /// Delete all leaves it: a folder can hold anything, so it only goes when chosen by itself.
+    var onlyAlone = false
     var id: String { path }
     var name: String { app?.name ?? (path as NSString).lastPathComponent }
 }
 
-/// The biggest files and folders directly in Downloads.
-func largestDownloads(except listed: Set<String>) -> [ReviewFile] {
-    let dir = "\(home)/Downloads"
+/// The biggest files and folders directly in Downloads. Libraries, such as a Photos library, are folders too.
+func largestDownloads(in dir: String = "\(home)/Downloads", except listed: Set<String>) -> [ReviewFile] {
     let entries = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }
-    return sizesOf(entries.map { "\(dir)/\($0)" }).filter { !listed.contains($0.path) }.prefix(8).map { ReviewFile(path: $0.path, bytes: $0.bytes) }
+    return sizesOf(entries.map { "\(dir)/\($0)" }).filter { !listed.contains($0.path) }.prefix(8).map {
+        var isDir: ObjCBool = false
+        // Gone or unreadable counts as a folder, so Delete all leaves it.
+        let isFile = FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDir) && !isDir.boolValue
+        return ReviewFile(path: $0.path, bytes: $0.bytes, onlyAlone: !isFile)
+    }
 }
 
 let installerAfterDays = 30.0
@@ -320,7 +328,7 @@ func measureReviewSpots() -> [ReviewSpot] {
         return spots
     }
     spots.append(ReviewSpot(id: "downloads", title: "Downloads", symbol: "arrow.down.circle.fill", tint: .cyan,
-                            explain: "Files you downloaded. Delete what you no longer need; the biggest are listed here.",
+                            explain: "Files you downloaded. Delete what you no longer need; the biggest are listed here. Delete all leaves folders and libraries, which you can delete one by one.",
                             bytes: sizeOf(["\(home)/Downloads"]), files: largestDownloads(except: Set(installers.map(\.path))), openPath: "\(home)/Downloads"))
     spots.append(ReviewSpot(id: "trash", title: "Trash", symbol: "trash.fill", tint: .gray,
                             explain: "Deleted files still take space until the Trash is emptied. Emptying deletes them for good.",

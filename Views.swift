@@ -567,9 +567,12 @@ struct ReviewListHeader: View {
     let spot: ReviewSpot
 
     var body: some View {
-        let apps = spot.files.contains { $0.app != nil }, n = spot.files.count
-        ListCount(text: "\(spot.id == "downloads" ? "Biggest " : "")\(n) \(apps ? "app" : spot.id == "downloads" ? "item" : "file")\(n == 1 ? "" : "s")",
-                  button: apps ? "Uninstall all…" : "Delete all…", disabled: !model.removing.isEmpty) { model.confirmTrashAll(spot) }
+        let apps = spot.files.contains { $0.app != nil }, n = spot.files.count, mine = spot.deletable.count
+        if mine > 0 {
+            ListCount(text: "\(spot.id == "downloads" ? "Biggest " : "")\(n) \(apps ? "app" : spot.id == "downloads" ? "item" : "file")\(n == 1 ? "" : "s")"
+                        + (mine < n ? "; Delete all takes \(mine) file\(mine == 1 ? "" : "s")" : ""),
+                      button: apps ? "Uninstall all…" : "Delete all…", disabled: !model.removing.isEmpty) { model.confirmTrashAll(spot) }
+        }
     }
 }
 

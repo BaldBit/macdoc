@@ -121,13 +121,13 @@ final class Model: ObservableObject {
 
     /// Moves everything a review card lists to the Trash, after asking.
     func confirmTrashAll(_ spot: ReviewSpot) {
-        let files = spot.files, apps = files.contains { $0.app != nil }
+        let files = spot.deletable, apps = files.contains { $0.app != nil }
         guard !files.isEmpty, removing.isEmpty else { return }
         let size = formatBytes(files.reduce(0) { $0 + $1.bytes }), count = "\(files.count) \(apps ? "app" : "file")\(files.count == 1 ? "" : "s")"
         var info = "\(size) in all. " + trashNote
         if apps { info += " Their settings and saved data go too, and macOS may ask for your password for some. To choose what each one takes with it, uninstall it on its own." }
-        if spot.id == "downloads" { info += " Only the ones listed here go; the rest of Downloads stays." }
-        guard confirmAll(apps ? "Uninstall all \(count)?" : "Move all \(count) to the Trash?", files.map { ($0.name, $0.bytes) }, info,
+        if spot.id == "downloads" { info += " Folders, libraries and the rest of Downloads stay." }
+        guard confirmAll(apps ? "Uninstall all \(count)?" : "Move \(count) to the Trash?", files.map { ($0.name, $0.bytes) }, info,
                          button: apps ? "Uninstall All" : "Move All to Trash") else { return }
         removing = Set(files.map(\.path))
         Task.detached {
