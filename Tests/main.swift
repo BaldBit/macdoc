@@ -268,8 +268,17 @@ let tips = memoryTips([usage("edge", 2_000_000_000), usage("other", 9_000_000_00
                       bundleID: { ["edge": "com.microsoft.edgemac", "docker": "com.docker.docker", "chrome": "com.google.Chrome"][$0] })
 check(tips.map(\.id) == ["docker", "edge"], "memory tips: big apps we have steps for, biggest first: \(tips.map(\.id))")
 
-check(!accessSteps(review: false).joined().contains("Drag") && accessSteps(review: false, canDrag: true).joined().contains("Drag"), "dragging is only suggested beside the tile")
-check(accessSteps(review: true).joined().contains("Bypass System Protections") && !accessSteps(review: true, canDrag: true).joined().contains("Drag"), "macOS 27.3 has its own steps")
+check(!accessSteps(review: false, inApplications: true).joined().contains("Drag") && accessSteps(review: false, inApplications: true, canDrag: true).joined().contains("Drag"), "dragging is only suggested beside the tile")
+check(accessSteps(review: true, inApplications: true).joined().contains("Bypass System Protections") && !accessSteps(review: true, inApplications: true, canDrag: true).joined().contains("Drag"), "macOS 27.3 has its own steps")
+
+check(isInApplications("/Applications/MacDoc.app") && isInApplications("/Users/x/Applications/MacDoc.app"), "both Applications folders count")
+check(!isInApplications("/private/var/folders/ab/T/AppTranslocation/1/d/MacDoc.app") && !isInApplications("/Users/x/Downloads/MacDoc.app"), "a copy that wasn't moved is noticed")
+check(accessSteps(review: true, inApplications: false) == accessSteps(review: false, inApplications: false), "moving MacDoc comes first on every macOS")
+
+for review in [true, false] {
+    let steps = accessSteps(review: review, inApplications: true).joined()
+    check(steps.contains("Privacy & Security** ") && steps.contains("left sidebar") && steps.contains("Full Disk Access**") && steps.contains("right side"), "the steps name the page and where to look")
+}
 
 // MARK: System values
 

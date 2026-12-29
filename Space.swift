@@ -1097,26 +1097,21 @@ struct SpaceView: View {
 /// Asks, once, for the single permission that lets MacDoc see every folder without pop-ups.
 struct FullDiskAccessCard: View {
     @ObservedObject var model: Model
+    @State private var showSteps = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "lock.shield.fill").font(.system(size: 30)).foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("See everything, with one permission").font(.headline)
-                Text("macOS protects folders like Downloads, Documents, Desktop and other apps' data. Rather than pop up a request for each one, MacDoc skips them until you turn on Full Disk Access for it once. Then they're measured too, with no more pop-ups.")
+        HStack(spacing: 14) {
+            Image(systemName: "lock.shield.fill").font(.system(size: 26)).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Some folders are locked").font(.headline)
+                Text("Turn on Full Disk Access once, and MacDoc can measure Downloads, Documents and the rest.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                AccessSteps(steps: accessSteps(review: accessNeedsReview)).padding(.vertical, 4)
-                HStack {
-                    Button("Open Settings") { openFullDiskAccessSettings() }
-                        .buttonStyle(.borderedProminent).tint(.orange)
-                    Button("Restart MacDoc") { relaunch() }
-                    Button("Show setup steps") { UserDefaults.standard.set(false, forKey: "onboarded") }
-                        .buttonStyle(.borderless)
-                }
             }
-            Spacer()
+            Spacer(minLength: 12)
+            Button("Show me how") { showSteps = true }.buttonStyle(.borderedProminent).tint(.orange)
         }
         .panel(highlight: .orange)
+        .sheet(isPresented: $showSteps) { AccessSheet(model: model) }
     }
 }
 
