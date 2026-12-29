@@ -188,6 +188,10 @@ check(found(automatic: true) == Set(anywhere), "projects are found wherever they
 check(found(automatic: false) == Set(anywhere + ["Documents/handmade"]), "a build folder Flutter may not have made is only offered for review: \(found(automatic: false))")
 check(found(automatic: true, days: 60).isEmpty, "projects used lately are left alone")
 
+let measured = projectMeasure([Project(path: "\(projects)/plain")], folders: ["node_modules"], markers: [], verb: "last touched")
+check(measured.files.map(\.path) == Array(measured.folders) && measured.bytes == measured.files[0].bytes && measured.bytes > 0,
+      "a project's row carries the folder that cleaning checks: \(measured)")
+
 // MARK: Apps and installers you may not need
 
 let today = Date(timeIntervalSince1970: 1_800_000_000)

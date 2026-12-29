@@ -391,6 +391,8 @@ struct Measurement {
     var details: [String] = []
     /// The folders behind `details`, for items that look for them again when cleaning.
     var folders: Set<String> = []
+    /// The same folders one by one, for items whose folders can also go one at a time.
+    var files: [ReviewFile] = []
 }
 
 enum Safety {

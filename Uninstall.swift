@@ -266,6 +266,22 @@ func trashApp(_ path: String) -> String? {
     }
 }
 
+/// Whether any program inside the app is running.
+func isRunning(_ app: InstalledApp) -> Bool {
+    NSWorkspace.shared.runningApplications.contains { $0.bundleURL.map { $0.path == app.path || $0.path.hasPrefix(app.path + "/") } == true }
+}
+
+/// Uninstalls one of several apps, taking what the uninstaller ticks by itself: the app and the files
+/// carrying its identifier. Returns what went, or why the app stayed.
+func uninstall(_ app: InstalledApp, bytes: Int64, among all: [InstalledApp]) -> (bytes: Int64, problem: String?) {
+    if isRunning(app) { return (0, "it's open") }
+    let files = leftovers(of: app, among: all).filter { $0.match == .exact && !$0.needsAdmin }
+    // The app goes first: if it can't go, its files must stay.
+    if let problem = trashApp(app.path) { return (0, problem) }
+    let failed = trashLeftovers(files)
+    return (bytes + files.filter { !failed.contains($0) }.reduce(0) { $0 + $1.bytes }, nil)
+}
+
 /// Moves leftovers to the Trash and returns the ones that couldn't be moved.
 func trashLeftovers(_ files: [Leftover], places: LibraryPlaces = LibraryPlaces()) -> [Leftover] {
     files.filter { file in

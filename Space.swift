@@ -211,6 +211,7 @@ final class SpaceModel: ObservableObject {
     @Published var measuring = false
     @Published var segments: [Segment] = []
     @Published var bigFiles: [BigFile] = []
+    @Published var trashing = false
     @Published var findingFiles = false
     /// When measuring the numbers shown began (nil while measuring for the first time).
     @Published var measuredAt: Date?
@@ -533,6 +534,28 @@ final class SpaceModel: ObservableObject {
             changed()
         } catch {
             log("Couldn't move \(short(path)) to the Trash: \(error.localizedDescription)")
+        }
+    }
+
+    /// Moves every listed file that may go to the Trash, after asking.
+    func confirmTrashAll() {
+        let files = bigFiles.filter(\.canTrash)
+        guard !files.isEmpty, !trashing else { return }
+        guard confirmAll("Move all \(files.count) files to the Trash?", files.map { ($0.name, $0.bytes) },
+                         "\(formatBytes(files.reduce(0) { $0 + $1.bytes })) in all. These can be your own videos, documents or apps, so check the list first. " + trashNote,
+                         button: "Move All to Trash") else { return }
+        trashing = true
+        Task.detached {
+            let stayed = trashFiles(files.map(\.path))
+            await MainActor.run {
+                self.trashing = false
+                let left = Set(stayed.map(\.path))
+                for file in files where !left.contains(file.path) { self.log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))") }
+                stayed.forEach { self.log("Couldn't move \(short($0.path)) to the Trash: \($0.why)") }
+                withAnimation(.spring) { self.bigFiles.removeAll { f in files.contains { $0.path == f.path } && !left.contains(f.path) } }
+                if left.count < files.count { self.changed() }
+                tellStayed(stayed.map { (($0.path as NSString).lastPathComponent, $0.why) })
+            }
         }
     }
 
@@ -992,6 +1015,11 @@ struct SpaceView: View {
             }
             Text("Single files and app copies over 100 MB that are really on this Mac (online-only cloud files are left out).")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            let mine = space.bigFiles.filter(\.canTrash).count
+            if mine > 0 {
+                ListCount(text: mine == space.bigFiles.count ? "\(mine) files" : "\(space.bigFiles.count) files, \(mine) you can delete here",
+                          button: "Delete all…", disabled: space.trashing) { space.confirmTrashAll() }
+            }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 6) {
                 ForEach(space.bigFiles) { file in
                     BigFileRow(file: file) { space.confirmTrash(path: file.path, bytes: file.bytes) }

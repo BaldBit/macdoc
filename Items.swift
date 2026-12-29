@@ -22,9 +22,10 @@ let oldLogDays = 14
 // MARK: - Measuring helpers
 
 func pathMeasure(_ paths: [String]) -> Measurement {
-    let present = paths.filter(exists)
-    let bytes = sizeOf(present)
-    return Measurement(bytes: bytes, details: bytes > 0 ? present.map(short) : [])
+    let files = paths.filter(exists).map { ReviewFile(path: $0, bytes: sizeOf([$0]), note: short(($0 as NSString).deletingLastPathComponent)) }
+        .filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+    return Measurement(bytes: files.reduce(0) { $0 + $1.bytes }, details: files.map { short($0.path) },
+                       folders: Set(files.map(\.path)), files: files)
 }
 
 /// Size of each path, biggest first, from one `du` call.
@@ -41,15 +42,14 @@ func sizesOf(_ paths: [String]) -> [(path: String, bytes: Int64)] {
 }
 
 func projectMeasure(_ projects: [Project], folders: [String], markers: [String], verb: String) -> Measurement {
-    var total: Int64 = 0
-    var details: [String] = []
-    for p in projects {
-        let bytes = sizeOf(folders.map { "\(p.path)/\($0)" })
-        total += bytes
-        details.append("\(p.name): \(formatBytes(bytes)), \(verb) \(ago(p.idleDays(markers)))")
-    }
+    let files = projects.map { p in
+        ReviewFile(path: p.path, bytes: sizeOf(folders.map { "\(p.path)/\($0)" }),
+                   note: "\(verb.prefix(1).uppercased() + verb.dropFirst()) \(ago(p.idleDays(markers))) · \(short((p.path as NSString).deletingLastPathComponent))",
+                   parts: folders)
+    }.sorted { $0.bytes > $1.bytes }
+    let details = files.map { "\(short($0.path)): \(formatBytes($0.bytes))" }
     let note = projects.isEmpty ? nil : "\(projects.count) project\(projects.count == 1 ? "" : "s")"
-    return Measurement(bytes: total, note: note, details: details, folders: Set(projects.map(\.path)))
+    return Measurement(bytes: files.reduce(0) { $0 + $1.bytes }, note: note, details: details, folders: Set(projects.map(\.path)), files: files)
 }
 
 // MARK: - App caches
@@ -81,7 +81,7 @@ func appCachesMeasure() -> Measurement {
     let details = sized.prefix(8).map { "\(($0.path as NSString).lastPathComponent): \(formatBytes($0.bytes))" }
         + (sized.count > 8 ? ["and \(sized.count - 8) more"] : [])
     return Measurement(bytes: total, note: sized.isEmpty ? nil : "\(sized.count) apps · open apps are skipped", details: details,
-                       folders: Set(sized.map(\.path)))
+                       folders: Set(sized.map(\.path)), files: sized.map { ReviewFile(path: $0.path, bytes: $0.bytes) })
 }
 
 // MARK: - Old logs
@@ -144,7 +144,7 @@ let items: [Item] = [
          safety: .slower, auto: true,
          isHere: { exists("/Applications/Xcode.app") || xcodeData.contains(where: exists) },
          measure: { pathMeasure(xcodeData) },
-         clean: { _ in removeAll(xcodeData) }),
+         clean: { reviewed in removeAll(xcodeData.filter { wasReviewed($0, reviewed) }) }),
     Item(id: "pnpm", title: "Unused pnpm packages", symbol: "cube.box.fill", tint: .yellow,
          removes: "Packages in pnpm's shared store that no project on this Mac uses any more.",
          after: "Projects keep working. A package downloads again if a project needs it later.",
@@ -216,7 +216,7 @@ let items: [Item] = [
          safety: .manual, auto: false,
          isHere: { javaDownloads.contains(where: exists) },
          measure: { pathMeasure(javaDownloads) },
-         clean: { _ in removeAll(javaDownloads) }),
+         clean: { reviewed in removeAll(javaDownloads.filter { wasReviewed($0, reviewed) }) }),
     Item(id: "node", title: "node_modules in idle projects", symbol: "folder.fill.badge.minus", tint: .red,
          removes: "The node_modules folder of every project untouched for 30+ days. Your code is not touched.",
          after: "Run npm install or pnpm install before working on one of these projects again. Never cleaned automatically.",
@@ -251,6 +251,8 @@ struct ReviewFile: Identifiable, Equatable {
     let path: String
     let bytes: Int64
     var note: String? = nil
+    /// For a project: the folders in it that go. The rest of it stays.
+    var parts: [String] = []
     /// Set for an app, which goes through the uninstaller.
     var app: InstalledApp? = nil
     var id: String { path }
