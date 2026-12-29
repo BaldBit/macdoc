@@ -273,6 +273,152 @@ struct AccessSteps: View {
     }
 }
 
+/// How to turn on Full Disk Access, with a picture of the page to look for. Closes itself once it's on.
+struct AccessSheet: View {
+    @ObservedObject var model: Model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(inApplications ? "Turn on Full Disk Access" : "Move MacDoc to Applications first").font(.title3.bold())
+                Text("macOS guards some folders and asks about each one. This one permission covers them all.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if inApplications { SettingsPicture(review: accessNeedsReview) } else { MovePicture() }
+            AccessSteps(steps: accessSteps(review: accessNeedsReview, inApplications: inApplications))
+            HStack {
+                Button("Show setup steps") { dismiss(); UserDefaults.standard.set(false, forKey: "onboarded") }.buttonStyle(.borderless)
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                if inApplications {
+                    Button("Restart MacDoc") { relaunch() }
+                    Button("Open Settings") { openFullDiskAccessSettings() }.buttonStyle(PrimaryButtonStyle(colors: [.orange, .red]))
+                } else {
+                    Button("Quit MacDoc") { NSApp.terminate(nil) }.buttonStyle(PrimaryButtonStyle(colors: [.orange, .red]))
+                }
+            }
+        }
+        .padding(22)
+        .frame(width: 600)
+        .task {
+            while !Task.isCancelled, !model.hasFullDiskAccess {
+                try? await Task.sleep(for: .seconds(2))
+                if checkFullDiskAccess() != model.hasFullDiskAccess { model.refreshQuick() }
+            }
+            if model.hasFullDiskAccess { dismiss() }
+        }
+    }
+}
+
+/// A drawing of the Full Disk Access page. The numbers are those of the steps under it.
+struct SettingsPicture: View {
+    let review: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 5) {
+                    ForEach([Color.red, .yellow, .green], id: \.self) { Circle().fill($0).frame(width: 8, height: 8) }
+                }
+                .padding(.bottom, 4)
+                side("General", "gearshape.fill", .gray)
+                side("Appearance", "circle.lefthalf.filled", .black)
+                side("Lock Screen", "lock.fill", .black)
+                side("Privacy & Security", "hand.raised.fill", .blue, on: true).overlay(alignment: .trailing) { badge(review ? 1 : 2).offset(x: 9) }
+                side("Users & Groups", "person.2.fill", .blue)
+                Spacer(minLength: 0)
+            }
+            .padding(12).frame(width: 178).background(.white.opacity(0.05))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text("Full Disk Access").font(.callout.bold())
+                    badge(review ? 2 : 1)
+                }
+                VStack(spacing: 0) {
+                    row("Another app", on: false)
+                    Divider()
+                    if !review {
+                        row("MacDoc", on: true, icon: true).background(.orange.opacity(0.16)).overlay(alignment: .trailing) { badge(3).offset(x: 9) }
+                        Divider()
+                    }
+                    row("Another app", on: false)
+                    Divider()
+                    HStack(spacing: 10) {
+                        Image(systemName: "plus").font(.caption.bold()).foregroundStyle(.orange).frame(width: 20, height: 18)
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.orange, lineWidth: 1.5))
+                        Image(systemName: "minus").font(.caption.bold()).foregroundStyle(.secondary)
+                        badge(review ? 3 : 4)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                }
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+        }
+        .frame(height: 196)
+        .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.15)))
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement()
+        .accessibilityLabel(review ? "Drawing of System Settings: Privacy & Security in the left sidebar, Full Disk Access on the right, with a small plus button under the list of apps."
+                                   : "Drawing of System Settings: Privacy & Security in the left sidebar, and MacDoc with its switch on in the list of apps on the right.")
+    }
+
+    func side(_ name: String, _ symbol: String, _ color: Color, on: Bool = false) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol).font(.system(size: 9)).foregroundStyle(.white).frame(width: 17, height: 17)
+                .background(color, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            Text(name).font(.caption).foregroundStyle(on ? .white : .secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(on ? Color.blue : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    func row(_ name: String, on: Bool, icon: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if icon { Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 18, height: 18) }
+            else { RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.15)).frame(width: 18, height: 18) }
+            Text(name).font(.caption.weight(icon ? .bold : .regular)).foregroundStyle(icon ? .primary : .secondary)
+            Spacer()
+            Capsule().fill(on ? Color.blue : .white.opacity(0.18)).frame(width: 28, height: 15)
+                .overlay(alignment: on ? .trailing : .leading) { Circle().fill(.white).padding(2) }
+                .padding(.trailing, 12)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+    }
+
+    func badge(_ n: Int) -> some View {
+        Text("\(n)").font(.caption2.bold()).foregroundStyle(.black).frame(width: 18, height: 18).background(.orange, in: Circle())
+    }
+}
+
+/// MacDoc on its way into the Applications folder.
+struct MovePicture: View {
+    var body: some View {
+        HStack(spacing: 26) {
+            VStack(spacing: 6) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 60, height: 60)
+                Text("MacDoc").font(.caption.bold())
+            }
+            Image(systemName: "arrow.right").font(.title.bold()).foregroundStyle(.orange)
+            VStack(spacing: 6) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: "/Applications")).resizable().frame(width: 60, height: 60)
+                Text("Applications").font(.caption.bold())
+            }
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 18)
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement()
+        .accessibilityLabel("Drag MacDoc into the Applications folder")
+    }
+}
+
 /// The app itself, ready to be dragged into the Full Disk Access list.
 struct DragAppTile: View {
     @State private var hovering = false
