@@ -102,10 +102,11 @@ struct OnboardingView: View {
                 Label("Full Disk Access is on", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
             } else {
                 HStack(alignment: .center, spacing: 14) {
-                    if !accessNeedsReview { DragAppTile() }
+                    if !accessNeedsReview && inApplications { DragAppTile() }
                     VStack(alignment: .leading, spacing: 8) {
-                        AccessSteps(steps: accessSteps(review: accessNeedsReview, canDrag: true))
-                        HStack {
+                        AccessSteps(steps: accessSteps(review: accessNeedsReview, inApplications: inApplications, canDrag: true))
+                        if !inApplications { Button("Quit MacDoc") { NSApp.terminate(nil) }.buttonStyle(.borderedProminent).tint(.orange) }
+                        else { HStack {
                             Button { openFullDiskAccessSettings(); withAnimation { openedSettings = true } } label: {
                                 Label("Open Settings", systemImage: "gearshape.fill")
                             }
@@ -115,7 +116,7 @@ struct OnboardingView: View {
                                     .help("macOS sometimes only applies the switch after a restart")
                                     .transition(.opacity)
                             }
-                        }
+                        } }
                         if openedSettings {
                             Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart MacDoc.")
                                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -227,15 +228,25 @@ struct StepCard<Content: View>: View {
 /// instead of the list, and asks you to review what the permission allows.
 let accessNeedsReview = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
 
+/// macOS runs a downloaded app from a hidden temporary folder until it's moved, and doesn't list apps running
+/// from there under Full Disk Access.
+func isInApplications(_ path: String) -> Bool { path.contains("/Applications/") }
+let inApplications = isInApplications(Bundle.main.bundlePath)
+
 /// How to turn on Full Disk Access, as this version of macOS does it.
-func accessSteps(review: Bool, canDrag: Bool = false) -> [String] {
-    review ? ["Click **Open Settings**, scroll down and click **Full Disk Access**.",
+func accessSteps(review: Bool, inApplications: Bool, canDrag: Bool = false) -> [String] {
+    if !inApplications {
+        return ["MacDoc isn't in your Applications folder yet, so macOS may not list it. Click **Quit MacDoc**.",
+                "In Finder, drag **MacDoc** from Downloads into **Applications**.",
+                "Open it from Applications. The next steps appear here."]
+    }
+    return review ? ["Click **Open Settings**, scroll down and click **Full Disk Access**.",
               "Scroll to the end of the list, click the small **+** under it, pick **MacDoc** in Applications and click **Add**.",
               "macOS suggests choosing folders. Click **Bypass System Protections** instead.",
               "Click each red **OK**, then **Turn On Full Disk Access**, and enter your password.",
               "If macOS closes MacDoc, open it again."]
            : ["Click **Open Settings**.",
-              "Find **MacDoc** in the list and turn on its switch.",
+              "Scroll down to **MacDoc** and turn on its switch. The list is in A to Z order.",
               "Not in the list? " + (canDrag ? "Drag the MacDoc tile into it, or scroll" : "Scroll") + " to the very bottom, click the small **+** and pick **MacDoc** in Applications.",
               "Come back and click **Restart MacDoc** if this is still here. Was its switch already on? Select MacDoc in the list, click **−** at the bottom, then add it again."]
 }
@@ -252,7 +263,7 @@ struct AccessSteps: View {
                     Text(LocalizedStringKey(step)).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if accessNeedsReview {
+            if accessNeedsReview && inApplications {
                 Text("macOS lists everything an app with this permission could do. MacDoc uses it to measure sizes and to clean what you allow. It's optional.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
