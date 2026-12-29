@@ -11,7 +11,7 @@ MacDoc measures every part of the disk, cleans the caches that are safe to delet
   macOS 15 or later, Apple silicon or Intel
 </p>
 
-![MacDoc's Overview: live processor, memory, network, storage, VPN, batteries, top apps and a checkup](docs/images/overview.jpg)
+![MacDoc's Overview: live processor, memory, network, storage, VPN, batteries, top apps and a checkup](docs/images/overview.webp)
 
 ## Why MacDoc
 
@@ -36,7 +36,7 @@ Everything on one screen, updated every 1.5 seconds and animated smoothly, while
 
 ## Clean Up
 
-![The Clean Up tab: free space ring and a card for each cache with its size and a Safe badge](docs/images/cleanup.jpg)
+![The Clean Up tab: free space ring and a card for each cache with its size and a Safe badge](docs/images/cleanup.webp)
 
 You only see cards for things your Mac has: without Docker or Xcode, there's nothing about them.
 
@@ -52,7 +52,7 @@ One card per cache, with its size, a safety badge and **What gets deleted**: wha
 
 ## Disk Space
 
-![The Disk Space tab: a bar where used and free add up to the disk's capacity, and a ring chart of what takes space](docs/images/space.jpg)
+![The Disk Space tab: a bar where used and free add up to the disk's capacity, and a ring chart of what takes space](docs/images/space.webp)
 
 - **One bar for the whole disk**, with each part's share. Point at a part to light it up.
 - **Fills in as it measures.** Quick parts show within a second; a faded "Still measuring" part shrinks as the rest arrive.
@@ -64,7 +64,7 @@ One card per cache, with its size, a safety badge and **What gets deleted**: wha
 
 ## Apps & Memory
 
-![The Apps & Memory tab: memory, processor and swap, then one row per app with a Quit button](docs/images/apps.jpg)
+![The Apps & Memory tab: memory, processor and swap, then one row per app with a Quit button](docs/images/apps.webp)
 
 A plain version of Activity Monitor. Every app's helper processes are added together, so each app is one row. See what each app uses, whether memory is fine, tight or overloaded, and what swap is doing.
 
@@ -89,7 +89,7 @@ macOS doesn't let apps read some system processes, or programs that start and fi
 
 ## Menu bar
 
-<img src="docs/images/panel.png" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
+<img src="docs/images/panel.webp" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
 
 MacDoc lives in the menu bar: a small ring each for disk space and memory (and processor, if you choose), filled white for what's used, with the percentage beside it, and a green shield while a VPN is on. A ring turns red when that part needs attention. Settings chooses what shows, hides the percentages, or removes the item; with nothing chosen it shows MacDoc's icon. Point at it for the details; click it for:
 
@@ -99,17 +99,39 @@ MacDoc lives in the menu bar: a small ring each for disk space and memory (and p
 - **Keep awake**: stops the Mac and its screen from sleeping, until you turn it off or quit
 - One click to clean the safe items
 
-**Automatic cleaning:** every 30 minutes, if free space is under a limit that suits your disk (13 to 33 GB, shown in Settings), MacDoc cleans the items marked automatic (at most once a day). It never starts before you finish the welcome screen, where you can switch it off. Docker is skipped if it isn't running and keeps its stopped containers, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
+## Clipboard history
+
+<img src="docs/images/clip-1.webp" width="300" align="right" alt="The clipboard history: a pinned address on top, then recent text, an image and code, each with its shortcut">
+
+Press **⌘⇧V** in any app to see what you copied before, as Windows does with its own clipboard. It's off until you turn it on in Settings.
+
+- Text, images and files, latest copy first. **↑ ↓** to choose, **Return** to paste, **⇧Return** to paste without formatting, **Esc** to close. **⌘1** to **⌘9** paste one of the first nine. Type to search
+- An image file copied in Finder shows its picture. One in a folder macOS protects needs Full Disk Access for that
+- Also opens from the **Clipboard** button in the menu bar panel
+- Opens under the field you're typing in, or at the pointer when there isn't one or the app doesn't say where it is
+- **Space** (or the arrows button) shows an image bigger: pinch, **+** and **−** to zoom, drag to move around, **0** for the whole image
+- **Pin** (⌘P) keeps an item on top, above a line, until you delete it. Delete one item (⌘⌫), or **Clear all** except pinned ones
+- Settings lists the open apps that use ⌘⇧V in their menus and what it does there, and takes it over with one click. Turning the history off gives it back
+- Items are kept for 1 hour to 3 months, or until you delete them (1 day unless you change it), up to 500 items and 1 GB. Items over 50 MB aren't kept
+- While the screen is shared or recorded, items hide what they say. Settings can keep the clipboard closed instead, or show everything
+- Passwords that password managers mark as private are never kept
+
+Pasting for you, opening under the field and listing apps need **Accessibility**. Without it, choose an item and press ⌘V. macOS may also ask whether MacDoc can paste from other apps: choose Allow for it in System Settings.
+
+## Automatic cleaning
+
+Every 30 minutes, if free space is under a limit that suits your disk (13 to 33 GB, shown in Settings), MacDoc cleans the items marked automatic (at most once a day). It never starts before you finish the welcome screen, where you can switch it off. Docker is skipped if it isn't running and keeps its stopped containers, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
 
 Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 ## Settings, themes and updates
 
-<img src="docs/images/settings.jpg" width="300" align="right" alt="MacDoc's Settings card">
+<img src="docs/images/settings.webp" width="300" align="right" alt="MacDoc's Settings card">
 
 The gear beside the tabs (or **⌘,**) opens a small Settings card:
 
 - **Open at login**, **clean automatically** and **keep a 7-day history** (with a button to delete it)
+- **Clipboard:** the ⌘⇧V history, how long items are kept, and what happens while you share the screen
 - **Menu bar:** show or remove MacDoc's menu bar item, choose processor, memory, disk space and VPN, and show or hide percentages. Without the item, open MacDoc from Applications; it keeps cleaning in the background either way
 - **Updates:** MacDoc checks for a new version once a day and offers to install it; **Check now** looks straight away
 - **Theme:** MacDoc, Sunset, Ocean, Forest or Graphite recolours the window and menu bar panel
@@ -119,7 +141,7 @@ The gear beside the tabs (or **⌘,**) opens a small Settings card:
 
 ## Private by design
 
-- **No account, no analytics.** MacDoc reads your disk and system on your Mac and sends nothing anywhere. Its history, which includes the names of apps you used, stays in a folder only your account can read. The only thing it fetches is the list of releases from GitHub, once a day, to see if there's a new version; you can turn that off in Settings.
+- **No account, no analytics.** MacDoc reads your disk and system on your Mac and sends nothing anywhere. Its history, which includes the names of apps you used, stays in a folder only your account can read. So does the clipboard history, if you turn it on. The only thing it fetches is the list of releases from GitHub, once a day, to see if there's a new version; you can turn that off in Settings.
 - **You decide what goes.** You review a list before anything is cleaned. The exception is automatic cleaning, which clears caches, build leftovers and old logs when space is low; you can switch it off on the welcome screen or in Settings. Your own files are only removed when you ask, and go to the Trash, so you can put them back.
 - **Permissions asked once.** The welcome screen explains Full Disk Access and Bluetooth and why each helps. Both are optional.
 
@@ -168,6 +190,7 @@ To try an update before releasing it, build a copy that reads a local feed: `FEE
 | `MemoryTips.swift` | Steps for making big apps use less memory |
 | `Uninstall.swift`, `Startup.swift`, `AppsView.swift` | Finding an app's files, background helpers, and their screens |
 | `History.swift`, `HistoryView.swift` | The minute-by-minute recorder, the rules for what happened, and the History tab |
+| `Clipboard.swift`, `Shortcut.swift`, `ClipboardView.swift`, `ImageViewer.swift` | The clipboard history, taking over ⌘⇧V, the popup with its settings, and the image viewer |
 | `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |
 | `Views.swift`, `MenuBar.swift`, `Onboarding.swift` | The window, Clean Up, the menu bar panel and the welcome screen |
 | `Settings.swift`, `Theme.swift`, `Updates.swift` | The Settings popup, the colour themes and shared button and scroll bar styles, and updates (Sparkle) |
