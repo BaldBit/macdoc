@@ -60,8 +60,25 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUFeedURL</key><string>${FEED_URL:-https://github.com/BaldBit/macdoc/releases/latest/download/appcast.xml}</string>
   <key>SUPublicEDKey</key><string>rneA7BHF1rB89Salz7n/4Fyko4jsyyupBw99k++vWz4=</string>
   <key>SUEnableAutomaticChecks</key><true/>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
   <key>NSBluetoothAlwaysUsageDescription</key><string>MacDoc reads the battery level of your connected mouse, keyboard and headphones. Nothing else.</string>
   <key>NSAppleEventsUsageDescription</key><string>MacDoc asks Finder to move an app to the Trash when macOS wants an administrator for it.</string>
+</dict>
+</plist>
+PLIST
+
+# The hardened runtime keeps other software from loading its code into MacDoc and using its
+# Full Disk Access. Two exceptions: Sparkle has no Apple team to match (the certificate is
+# self-made), and MacDoc asks Finder to trash apps that need an administrator.
+ENTITLEMENTS="build/entitlements.plist"
+cat > "$ENTITLEMENTS" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <key>com.apple.security.automation.apple-events</key><true/>
 </dict>
 </plist>
 PLIST
@@ -84,7 +101,7 @@ sign_all() {
   codesign --force "$@" -o runtime "$F/Versions/B/Autoupdate"
   codesign --force "$@" -o runtime "$F/Versions/B/Updater.app"
   codesign --force "$@" "$F"
-  codesign --force "$@" "$APP"
+  codesign --force "$@" -o runtime --entitlements "$ENTITLEMENTS" "$APP"
 }
 if [[ -n "$P12" ]]; then
   KC="$PWD/build/signing.keychain-db"; KCPASS=$(openssl rand -hex 16)

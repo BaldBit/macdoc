@@ -250,12 +250,6 @@ struct HistoryStore {
 
 // MARK: - Recording
 
-private func swapUsed() -> Int64 {
-    var usage = xsw_usage()
-    var size = MemoryLayout<xsw_usage>.size
-    return sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 ? Int64(usage.xsu_used) : 0
-}
-
 /// Each app's share since the last reading, keeping only the busiest few in each respect.
 /// `coreSeconds` is processor time that went by on all cores together.
 func appShares(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], coreSeconds: Double) -> [AppShare] {
@@ -322,7 +316,7 @@ final class Recorder: ObservableObject {
                 let gap = now.timeIntervalSince(last.date)
                 reading = Reading(date: now, cpu: min((Double(ticks.busy - last.ticks.busy) / total * 1000).rounded() / 10, 100),
                                   memory: (Double(memory.used) / Double(max(memory.total, 1)) * 1000).rounded() / 1000,
-                                  pressure: memory.pressure, swap: swapUsed(), free: currentDiskSpace().free,
+                                  pressure: memory.pressure, swap: swapSpace().used, free: currentDiskSpace().free,
                                   battery: battery?.percent, onPower: battery?.onPower ?? true,
                                   slept: gap > EventRules.longGap ? gap : nil,
                                   // The kernel counts 100 ticks a second for each core, and none during sleep.

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 var failures = 0
 func check(_ ok: Bool, _ what: String, line: Int = #line) {
@@ -52,6 +52,30 @@ for bad in ["user/Caches", "user/Preferences/ByHost", "user", "user/Documents/x"
 }
 let refused = trashLeftovers([Leftover(path: "\(root)/user", bytes: 0, match: .exact, needsAdmin: false)], places: places)
 check(refused.count == 1 && FileManager.default.fileExists(atPath: "\(root)/user"), "refuses a path outside the rules")
+
+// MARK: Cleaning
+
+let suite = "macdoc-tests-\(getpid())", prefs = UserDefaults(suiteName: suite)!
+func due(free: Int64 = 5 * gb) -> Bool { autoCleanDue(prefs, free: free, total: 500 * gb, now: 1_800_000_000) }
+prefs.set(true, forKey: "autoClean")
+check(!due(), "nothing is cleaned before the welcome screen is finished")
+prefs.set(true, forKey: "onboarded")
+check(due() && !due(free: 50 * gb), "cleans only when space is low")
+prefs.set(1_800_000_000 - 3600, forKey: "lastAutoClean")
+check(!due(), "at most once a day")
+prefs.removeObject(forKey: "lastAutoClean"); prefs.set(false, forKey: "autoClean")
+check(!due(), "stays off when switched off")
+prefs.removePersistentDomain(forName: suite)
+
+let projects = "\(root)/projects"
+for p in ["projects/plain", "projects/two\nlines", "projects/plain/node_modules/dep"] {
+    make(p); try! Data().write(to: URL(fileURLWithPath: "\(root)/\(p)/package.json"))
+}
+check(Set(findProjects(marker: "package.json", in: projects).map(\.path)) == ["\(projects)/plain", "\(projects)/two\nlines"],
+      "a line break in a name stays part of it: \(findProjects(marker: "package.json", in: projects).map(\.path))")
+check(sizesOf(["\(projects)/plain", "\(projects)/two\nlines"]).map(\.path) == ["\(projects)/plain"], "sizes only for paths asked about")
+check(wasReviewed("/a", nil) && wasReviewed("/a", ["/a"]) && !wasReviewed("/b", ["/a"]) && !wasReviewed("/a", []), "only what was shown goes")
+check(sh("command -v rm du find").out.split(separator: "\n").allSatisfy { $0.hasPrefix("/bin/") || $0.hasPrefix("/usr/bin/") }, "macOS's own tools are used")
 
 // MARK: Startup items
 
@@ -121,6 +145,59 @@ let began = Date()
 _ = findEvents(week)
 check(Date().timeIntervalSince(began) < 5, "a week is read quickly")
 print(String(format: "A week of readings took %.2f s", Date().timeIntervalSince(began)))
+
+// MARK: Running things side by side
+
+let lock = NSLock(), ready = DispatchSemaphore(value: 0)
+var active = 0, most = 0, handed: [Int] = []
+Task.detached {
+    await inParallel(Array(0..<20), limit: 3, { n -> Int in
+        lock.withLock { active += 1; most = max(most, active) }
+        usleep(5_000)
+        lock.withLock { active -= 1 }
+        return n * 2
+    }) { n, result in handed.append(result == n * 2 ? n : -1) }
+    await inParallel([Int](), { $0 }) { _, _ in handed.append(-1) }
+    ready.signal()
+}
+ready.wait()
+check(handed.sorted() == Array(0..<20), "every item is handed over once, with its own result: \(handed)")
+check((2...3).contains(most), "runs side by side, never more than the limit: \(most)")
+
+// MARK: When the disk is measured again
+
+let present = Date()
+func stale(age: TimeInterval, changed: TimeInterval? = nil, room: Int64 = 0) -> Bool {
+    spaceIsStale(measured: present - age, changed: changed.map { present - $0 } ?? .distantPast, roomThen: 20 * gb, roomNow: 20 * gb + room, now: present)
+}
+check(!stale(age: 3600), "nothing changed: keep the numbers")
+check(stale(age: 60, changed: 10), "MacDoc removed something since: measure again, however recent")
+check(stale(age: 60, changed: 59), "removed while measuring: measure again")
+check(!stale(age: 60, changed: 90), "removed before measuring: already counted")
+check(stale(age: 3600, room: 3 * gb) && stale(age: 3600, room: -3 * gb), "space came or went outside MacDoc")
+check(!stale(age: 3600, room: gb), "small changes don't count")
+check(!stale(age: 300, room: 3 * gb), "outside changes: not more than every 10 minutes")
+check(stale(age: 90000), "over a day old")
+
+// MARK: Which app a process belongs to
+
+check(owner(of: "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/").key == dockerApp, "an app inside an app belongs to the outer one")
+
+func usage(_ id: String, _ memory: UInt64) -> AppUsage {
+    AppUsage(id: id, name: id, subtitle: "", icon: NSImage(), isApp: true, isSystem: false, pids: [], memory: memory, cpu: 0)
+}
+let tips = memoryTips([usage("edge", 2_000_000_000), usage("other", 9_000_000_000), usage("docker", 5_000_000_000), usage("chrome", 400_000_000)],
+                      bundleID: { ["edge": "com.microsoft.edgemac", "docker": "com.docker.docker", "chrome": "com.google.Chrome"][$0] })
+check(tips.map(\.id) == ["docker", "edge"], "memory tips: big apps we have steps for, biggest first: \(tips.map(\.id))")
+
+// MARK: System values
+
+let bootText = sh("sysctl -n kern.boottime").out   // "{ sec = 1766912345, usec = 0 } ..."
+let bootSeconds = bootText.components(separatedBy: "sec = ").dropFirst().first.flatMap { Double($0.prefix { $0.isNumber }) } ?? 0
+check(abs(daysSinceBoot() - (Date().timeIntervalSince1970 - bootSeconds) / 86400) < 0.001, "days since the Mac started")
+let swapText = sh("sysctl -n vm.swapusage").out     // "total = 2048.00M  used = ..."
+let swapTotal = swapText.components(separatedBy: "total = ").dropFirst().first.flatMap { Double($0.prefix { $0 != "M" }) } ?? -1
+check(abs(Double(swapSpace().total) / 1_048_576 - swapTotal) < 1, "swap: \(swapText)")
 
 try? FileManager.default.removeItem(atPath: root)
 print(failures == 0 ? "All checks passed" : "\(failures) failed")

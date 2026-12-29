@@ -19,6 +19,13 @@ private let timebase: mach_timebase_info_data_t = {
     return info
 }()
 
+/// The process macOS holds responsible for another one, as Activity Monitor shows it. Looked up by
+/// name because it isn't in Apple's headers; without it, virtual machines count as macOS.
+private let responsiblePid: (@convention(c) (pid_t) -> pid_t)? = {
+    guard let found = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid") else { return nil }
+    return unsafeBitCast(found, to: (@convention(c) (pid_t) -> pid_t).self)
+}()
+
 /// Every process of this user that macOS lets us read (system processes owned
 /// by root are not readable and are left out).
 func sampleProcesses() -> [pid_t: ProcSample] {
@@ -33,8 +40,14 @@ func sampleProcesses() -> [pid_t: ProcSample] {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
         }
         guard ok == 0, proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count)) > 0 else { continue }
+        var path = String(cString: pathBuffer)
+        // Docker's memory is nearly all in a virtual machine that macOS runs for it: count it as Docker's.
+        if path.hasSuffix("/com.apple.Virtualization.VirtualMachine"), let owner = responsiblePid?(pid), owner > 0, owner != pid,
+           proc_pidpath(owner, &pathBuffer, UInt32(pathBuffer.count)) > 0 {
+            path = String(cString: pathBuffer)
+        }
         let ticks = usage.ri_user_time + usage.ri_system_time
-        samples[pid] = ProcSample(pid: pid, path: String(cString: pathBuffer), footprint: usage.ri_phys_footprint,
+        samples[pid] = ProcSample(pid: pid, path: path, footprint: usage.ri_phys_footprint,
                                   cpuNanos: ticks * UInt64(timebase.numer) / UInt64(timebase.denom),
                                   written: usage.ri_diskio_byteswritten)
     }
@@ -65,6 +78,11 @@ func owner(of path: String) -> (key: String, name: String, isApp: Bool, isSystem
     let found = findOwner(of: path)
     ownerCache[path] = found
     return found
+}
+
+/// The app a running app belongs to: Docker's window is an app of its own inside Docker.app.
+func outerApp(_ app: NSRunningApplication) -> String? {
+    app.bundleURL.map { owner(of: $0.path + "/").key }
 }
 
 private func icon(for o: (key: String, name: String, isApp: Bool, isSystem: Bool)) -> NSImage {
@@ -175,12 +193,12 @@ final class AppUseTracker {
     func start() {
         guard !started else { return }
         started = true
-        if let front = NSWorkspace.shared.frontmostApplication?.bundleURL?.path { lastUsed[front] = Date() }
+        if let front = NSWorkspace.shared.frontmostApplication.flatMap(outerApp) { lastUsed[front] = Date() }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { note in
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                guard let path = app?.bundleURL?.path else { return }
+                guard let path = app.flatMap(outerApp) else { return }
                 MainActor.assumeIsolated { AppUseTracker.shared.lastUsed[path] = Date() }
             }
         }
@@ -192,7 +210,10 @@ struct BoostCandidate: Identifiable {
     let lastUsed: Date?     // nil: not used since MacDoc started
     let idle: Bool          // left alone for a while, so ticked to start with
     var id: String { app.id }
+    var isDocker: Bool { app.id == dockerApp }
 }
+
+let dockerApp = "/Applications/Docker.app"
 
 /// Apps you could quit to free memory, biggest first. Leaves out macOS, Finder, MacDoc,
 /// menu bar helpers (quitting those can switch features off) and the app in front.
@@ -201,16 +222,17 @@ func boostCandidates(_ apps: [AppUsage]) -> [BoostCandidate] {
     let tracker = AppUseTracker.shared
     let idleAfter: TimeInterval = 30 * 60
     let running = NSWorkspace.shared.runningApplications
-    let front = NSWorkspace.shared.frontmostApplication
+    let front = NSWorkspace.shared.frontmostApplication.flatMap(outerApp)
     return apps.compactMap { app in
         guard app.isApp, !app.isSystem, app.memory >= 200_000_000,
-              let process = running.first(where: { $0.bundleURL?.path == app.id }),
-              process.activationPolicy == .regular,
+              let process = running.first(where: { $0.activationPolicy == .regular && outerApp($0) == app.id })
+                ?? running.first(where: { app.id == dockerApp && $0.bundleURL?.path == app.id }),   // in the menu bar only
               process.bundleIdentifier != "com.apple.finder",
               process.processIdentifier != getpid(),
-              process != front else { return nil }
+              app.id != front else { return nil }
         let last = tracker.lastUsed[app.id]
-        let idle = Date().timeIntervalSince(last ?? tracker.since) >= idleAfter
+        // Docker works without being in front, so not having used it says nothing.
+        let idle = app.id != dockerApp && Date().timeIntervalSince(last ?? tracker.since) >= idleAfter
         return BoostCandidate(app: app, lastUsed: last, idle: idle)
     }
     .sorted { $0.app.memory > $1.app.memory }
@@ -238,6 +260,7 @@ final class ProcessMonitor: ObservableObject {
     private var previousTime = Date()
     private var timer: Timer?
     private var sampling = false
+    var isRunning: Bool { timer != nil }
 
     var sorted: [AppUsage] {
         apps.sorted { sort == .memory ? $0.memory > $1.memory : $0.cpu > $1.cpu }
@@ -295,7 +318,13 @@ final class ProcessMonitor: ObservableObject {
 
     /// Asks an app to quit normally (it can still ask to save documents), or ends a command-line program.
     func quit(_ app: AppUsage) {
-        if app.isApp, let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == app.id }) {
+        if app.id == dockerApp {
+            // Closing its window leaves Docker running, so use its own command, which also stops containers cleanly.
+            DispatchQueue.global().async {
+                guard sh("docker desktop stop").code != 0 else { return }
+                NSWorkspace.shared.runningApplications.filter { outerApp($0) == dockerApp }.forEach { $0.terminate() }
+            }
+        } else if app.isApp, let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleURL?.path == app.id }) {
             running.terminate()
         } else {
             app.pids.forEach { kill($0, SIGTERM) }

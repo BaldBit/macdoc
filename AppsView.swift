@@ -30,13 +30,8 @@ final class AppsModel: ObservableObject {
             await MainActor.run { self.gone = gone }
             // Sizes arrive a few at a time; one slow app (Xcode) doesn't hold up the rest.
             let paths = all.map(\.path).filter { old[$0] == nil }
-            await withTaskGroup(of: (String, Int64).self) { group in
-                var next = paths.makeIterator()
-                for _ in 0..<3 { if let p = next.next() { group.addTask { (p, sizeOf([p])) } } }
-                for await (path, bytes) in group {
-                    await MainActor.run { if let i = self.apps.firstIndex(where: { $0.path == path }) { self.apps[i].bytes = bytes } }
-                    if let p = next.next() { group.addTask { (p, sizeOf([p])) } }
-                }
+            await inParallel(paths, limit: 3, { sizeOf([$0]) }) { path, bytes in
+                await MainActor.run { if let i = self.apps.firstIndex(where: { $0.path == path }) { self.apps[i].bytes = bytes } }
             }
             await MainActor.run { self.loading = false }
         }
@@ -369,6 +364,8 @@ struct RemovalSheet: View {
                 }
                 bytes += appBytes
             }
+            // Also when some files stay behind: the app itself has moved.
+            defer { model.diskChangedAt = Date() }
             phase = .working("Moving its files to the Trash…")
             let failed = await Task.detached { trashLeftovers(list) }.value
             bytes += list.filter { !failed.contains($0) }.reduce(0) { $0 + $1.bytes }

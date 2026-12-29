@@ -61,6 +61,7 @@ final class Model: ObservableObject {
         do {
             try FileManager.default.trashItem(at: URL(fileURLWithPath: file.path), resultingItemURL: nil)
             log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))")
+            diskChangedAt = Date()
             withAnimation(.spring(duration: 0.5)) {
                 for i in review.indices where review[i].files.contains(file) {
                     review[i].files.removeAll { $0 == file }
@@ -78,6 +79,11 @@ final class Model: ObservableObject {
     @Published var run: CleanRun?
     @Published var recent: [String] = []
     private var lastScan = Date.distantPast
+    /// When MacDoc last removed something, so anything measured before that is measured again.
+    /// Saved, because the Disk Space tab keeps its numbers between launches.
+    @Published var diskChangedAt = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "diskChangedAt")) {
+        didSet { defaults.set(diskChangedAt.timeIntervalSince1970, forKey: "diskChangedAt") }
+    }
     private var selectionSet = false
     private var timer: Timer?
     private var poller: Timer?
@@ -120,6 +126,9 @@ final class Model: ObservableObject {
     /// Keeps the menu bar ring and the window true whatever frees or fills the disk, such as
     /// emptying the Trash in Finder. Small changes are skipped, since each one redraws the window.
     private func refreshFree() {
+        // Swap shrinks over a few minutes after big apps quit.
+        let swap = Double(swapSpace().used) / 1_073_741_824
+        if abs(swap - swapGB) >= 0.25 { swapGB = swap }
         let now = currentDiskSpace()
         guard now.total > 0, !isCleaning, abs(now.free - free) >= 50_000_000 else { return }
         free = now.free
@@ -161,9 +170,14 @@ final class Model: ObservableObject {
     var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
     var isCleaning: Bool { run.map { !$0.finished } ?? false }
 
-    var restartAdvice: String? {
-        if swapGB >= swapWarnGB { return String(format: "%.0f GB of memory is swapped to disk. Restart to get it back.", swapGB) }
-        if uptimeDays >= uptimeWarnDays { return String(format: "Running for %.0f days. A restart clears swap before it grows.", uptimeDays) }
+    var advice: (title: String, text: String, quitApps: Bool)? {
+        if swapGB >= swapWarnGB {
+            return ("Your apps need more memory than your Mac has",
+                    String(format: "%.0f GB of memory is swapped to disk. Quit big apps to get it back; restarting also works.", swapGB), true)
+        }
+        if uptimeDays >= uptimeWarnDays {
+            return ("Restart recommended", String(format: "Running for %.0f days. A restart clears swap before it grows.", uptimeDays), false)
+        }
         return nil
     }
 
@@ -172,50 +186,52 @@ final class Model: ObservableObject {
         if access != fullDiskAccess {
             fullDiskAccess = access
             hasFullDiskAccess = access
+            diskChangedAt = Date()   // more (or less) can be measured now
             scan()
         }
         let space = currentDiskSpace()
         free = space.free
         total = space.total
-        // "total = 41984.00M  used = 40911.25M  free = ..."
-        let swap = sh("sysctl -n vm.swapusage").out
-        if let r = swap.range(of: #"used = ([\d.]+)M"#, options: .regularExpression) {
-            swapGB = (Double(swap[r].dropFirst(7).dropLast()) ?? 0) / 1024
-        }
-        let boot = sh("sysctl -n kern.boottime").out // "{ sec = 1766912345, usec = 0 } ..."
-        if let r = boot.range(of: #"sec = (\d+)"#, options: .regularExpression),
-           let sec = Double(boot[r].dropFirst(6)) {
-            uptimeDays = (Date().timeIntervalSince1970 - sec) / 86400
-        }
+        swapGB = Double(swapSpace().used) / 1_073_741_824
+        uptimeDays = daysSinceBoot()
     }
 
     /// Measures every item in the background.
     func scan() {
         guard !scanning else { return }
         scanning = true
+        let began = Date()
         Task.detached {
             var results: [String: Measurement] = [:]
-            for item in items { results[item.id] = item.measure() }
-            let spots = measureReviewSpots()
+            var spots: [ReviewSpot] = []
+            // Last to first, so node_modules and pnpm, the slowest, start early instead of finishing alone.
+            let jobs: [Item?] = items.reversed() + [nil]   // nil: the places to review yourself
+            await inParallel(jobs, { job in (job?.measure(), job == nil ? measureReviewSpots() : []) }) { job, result in
+                if let job { results[job.id] = result.0 } else { spots = result.1 }
+            }
+            let found = spots
             let measured = results
             await MainActor.run {
                 withAnimation(.spring(duration: 0.8)) {
                     self.sizes = measured
-                    self.review = spots
+                    self.review = found
                 }
                 if !self.selectionSet {
                     self.selected = Set(items.filter { $0.auto && (measured[$0.id]?.bytes ?? 0) > 0 }.map(\.id))
                     self.selectionSet = true
                 }
                 self.scanning = false
-                self.lastScan = Date()
+                self.lastScan = began
             }
         }
     }
 
+    /// Measures again if the figures are old, but never under an open confirmation or a running
+    /// clean, which work from the figures on screen.
     func scanIfStale() {
+        guard !showConfirm, !isCleaning else { return }
         refreshQuick()
-        if Date().timeIntervalSince(lastScan) > 600 { scan() }
+        if Date().timeIntervalSince(lastScan) > 600 || diskChangedAt > lastScan { scan() }
     }
 
     func toggle(_ id: String) {
@@ -246,6 +262,8 @@ final class Model: ObservableObject {
     func clean(_ list: [Item], automatic: Bool) {
         guard !isCleaning, !list.isEmpty else { return }
         showConfirm = false
+        // What the confirmation listed: anything found since then stays.
+        let reviewed = automatic ? nil : sizes.mapValues(\.folders)
         run = CleanRun(steps: list.map { Step(item: $0) }, startFree: currentDiskSpace().free, automatic: automatic)
         if automatic { log("Auto-clean started: \(formatBytes(free)) free") }
         // Watch free space grow while cleaning.
@@ -259,7 +277,7 @@ final class Model: ObservableObject {
             for (index, item) in list.enumerated() {
                 await MainActor.run { withAnimation(.spring) { self.run?.steps[index].status = .running } }
                 let before = currentDiskSpace().free
-                let outcome = item.clean(automatic)
+                let outcome = item.clean(reviewed.map { $0[item.id] ?? [] })
                 let freed = max(currentDiskSpace().free - before, 0)
                 await MainActor.run {
                     withAnimation(.spring(duration: 0.5, bounce: 0.4)) {
@@ -277,6 +295,7 @@ final class Model: ObservableObject {
         poller?.invalidate()
         poller = nil
         refreshQuick()
+        diskChangedAt = Date()
         guard var finished = run else { return }
         finished.finished = true
         withAnimation(.spring) { run = finished }
@@ -306,6 +325,8 @@ final class Model: ObservableObject {
             let outcome = emptyTrash()
             await MainActor.run {
                 self.refreshQuick()
+                self.diskChangedAt = Date()
+                self.scanIfStale()
                 self.log("Trash: \(outcome.text), freed about \(formatBytes(max(self.free - before, 0)))")
             }
         }
@@ -320,22 +341,29 @@ final class Model: ObservableObject {
     func tick() {
         refreshQuick()
         let now = Date().timeIntervalSince1970
-        if defaults.bool(forKey: "autoClean"), total > 0, free < autoCleanBelow, !isCleaning,
-           now - defaults.double(forKey: "lastAutoClean") > 86400 {
+        if autoCleanDue(defaults, free: free, total: total, now: now), !isCleaning {
             defaults.set(now, forKey: "lastAutoClean")
             clean(items.filter(\.auto), automatic: true)
         } else if lowSpace, now - defaults.double(forKey: "lastLowWarning") > 86400 {
             defaults.set(now, forKey: "lastLowWarning")
             notify("Low on space", "\(formatBytes(free)) free. Open MacDoc in the menu bar.")
         }
-        if let advice = restartAdvice, now - defaults.double(forKey: "lastRestartWarning") > 86400 {
+        if let advice, now - defaults.double(forKey: "lastRestartWarning") > 86400 {
             defaults.set(now, forKey: "lastRestartWarning")
-            notify("Time to restart", advice)
+            notify(advice.title, advice.text)
         }
     }
 }
 
+/// Whether the schedule may clean now. Not before the welcome screen is finished: until then nobody
+/// has seen the choice, which starts switched on.
+func autoCleanDue(_ defaults: UserDefaults, free: Int64, total: Int64, now: TimeInterval) -> Bool {
+    defaults.bool(forKey: "onboarded") && defaults.bool(forKey: "autoClean") && total > 0 && free < autoCleanBelow
+        && now - defaults.double(forKey: "lastAutoClean") > 86400
+}
+
 func notify(_ title: String, _ body: String) {
     let script = "display notification \"\(body.replacingOccurrences(of: "\"", with: "'"))\" with title \"MacDoc\" subtitle \"\(title)\""
-    sh("osascript -e \(q(script))")
+    // Not on the main thread: starting a command there freezes the window for a moment.
+    DispatchQueue.global().async { sh("osascript -e \(q(script))") }
 }

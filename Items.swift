@@ -30,10 +30,11 @@ func pathMeasure(_ paths: [String]) -> Measurement {
 /// Size of each path, biggest first, from one `du` call.
 func sizesOf(_ paths: [String]) -> [(path: String, bytes: Int64)] {
     guard !paths.isEmpty else { return [] }
+    let asked = Set(paths)   // a line break in a name can make a line that isn't one of them
     return sh("du -sk " + paths.map(q).joined(separator: " ") + " 2>/dev/null").out
         .split(separator: "\n").compactMap { line in
             let parts = line.split(separator: "\t", maxSplits: 1)
-            guard parts.count == 2, let kb = Int64(parts[0]) else { return nil }
+            guard parts.count == 2, let kb = Int64(parts[0]), asked.contains(String(parts[1])) else { return nil }
             return (String(parts[1]), kb * 1024)
         }
         .sorted { $0.bytes > $1.bytes }
@@ -48,7 +49,7 @@ func projectMeasure(_ projects: [Project], folders: [String], markers: [String],
         details.append("\(p.name): \(formatBytes(bytes)), \(verb) \(ago(p.idleDays(markers)))")
     }
     let note = projects.isEmpty ? nil : "\(projects.count) project\(projects.count == 1 ? "" : "s")"
-    return Measurement(bytes: total, note: note, details: details)
+    return Measurement(bytes: total, note: note, details: details, folders: Set(projects.map(\.path)))
 }
 
 // MARK: - App caches
@@ -79,7 +80,8 @@ func appCachesMeasure() -> Measurement {
     let total = sized.reduce(Int64(0)) { $0 + $1.bytes }
     let details = sized.prefix(8).map { "\(($0.path as NSString).lastPathComponent): \(formatBytes($0.bytes))" }
         + (sized.count > 8 ? ["and \(sized.count - 8) more"] : [])
-    return Measurement(bytes: total, note: sized.isEmpty ? nil : "\(sized.count) apps · open apps are skipped", details: details)
+    return Measurement(bytes: total, note: sized.isEmpty ? nil : "\(sized.count) apps · open apps are skipped", details: details,
+                       folders: Set(sized.map(\.path)))
 }
 
 // MARK: - Old logs
@@ -111,24 +113,25 @@ func homebrewMeasure() -> Measurement {
 
 let items: [Item] = [
     Item(id: "docker", title: "Docker images & build cache", symbol: "shippingbox.fill", tint: .blue,
-         removes: "Stopped containers, images that no container uses, unused networks and the build cache. Volumes (your databases) are kept.",
+         removes: "Stopped containers, images that no container uses, unused networks and the build cache. Volumes (your databases) are kept, and automatic cleaning keeps stopped containers too.",
          after: "Images download again the next time a project needs them. If Docker is off, it is started for the clean and quit again.",
          safety: .safe, auto: true,
          measure: dockerMeasure,
-         clean: { dockerPrune(startIfNeeded: !$0) }),
+         clean: { dockerPrune(automatic: $0 == nil) }),
     Item(id: "appCaches", title: "App caches", symbol: "square.stack.3d.up.fill", tint: .orange,
          removes: "Files apps keep in ~/Library/Caches to start faster, such as browser caches and leftover update downloads. Caches of apps that are open now, and macOS's own, are left alone.",
          after: "Each app rebuilds what it needs, so it may open a little slower the first time.",
          safety: .safe, auto: true,
          measure: appCachesMeasure,
-         clean: { _ in removeAll(appCacheFolders()) }),
+         clean: { reviewed in removeAll(appCacheFolders().filter { wasReviewed($0, reviewed) }) }),
     Item(id: "flutter", title: "Flutter build caches", symbol: "hammer.fill", tint: .teal,
          removes: "The build and .dart_tool folders of each Flutter project (the same as running flutter clean). Your code is not touched.",
          after: "The next build of that project takes a few minutes longer. Automatic cleaning only clears projects not built for 14 days.",
          safety: .slower, auto: true,
          measure: { projectMeasure(flutterTargets(minIdleDays: 0), folders: flutterCaches, markers: flutterMarkers, verb: "last built") },
-         clean: { automatic in
-             let targets = flutterTargets(minIdleDays: automatic ? flutterAutoIdleDays : 0)
+         clean: { reviewed in
+             let found = flutterTargets(minIdleDays: reviewed == nil ? flutterAutoIdleDays : 0)
+             let targets = found.filter { wasReviewed($0.path, reviewed) }
              guard !targets.isEmpty else { return .skipped("No idle projects") }
              if case .failed(let e) = removeAll(targets.flatMap { p in flutterCaches.map { "\(p.path)/\($0)" } }) { return .failed(e) }
              return .done("Cleaned " + targets.map(\.name).joined(separator: ", "))
@@ -208,8 +211,8 @@ let items: [Item] = [
          after: "Run npm install or pnpm install before working on one of these projects again. Never cleaned automatically.",
          safety: .manual, auto: false,
          measure: { projectMeasure(nodeTargets(minIdleDays: nodeIdleDays), folders: ["node_modules"], markers: ["package.json", "node_modules"], verb: "last touched") },
-         clean: { _ in
-             let targets = nodeTargets(minIdleDays: nodeIdleDays)
+         clean: { reviewed in
+             let targets = nodeTargets(minIdleDays: nodeIdleDays).filter { wasReviewed($0.path, reviewed) }
              guard !targets.isEmpty else { return .skipped("No idle projects") }
              if case .failed(let e) = removeAll(targets.map { "\($0.path)/node_modules" }) { return .failed(e) }
              return .done("Cleaned " + targets.map(\.name).joined(separator: ", "))
