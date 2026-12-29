@@ -53,14 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MacDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = Model()
-    @StateObject private var stats = SystemStats.shared
-    // What the menu bar shows, set in Settings (defaults registered in Model).
     @AppStorage("menuBar") private var menuBar = true
-    @AppStorage("menuBarCPU") private var showCPU = false
-    @AppStorage("menuBarMemory") private var showMemory = true
-    @AppStorage("menuBarDisk") private var showDisk = true
-    @AppStorage("menuBarVPN") private var showVPN = true
-    @AppStorage("menuBarValues") private var showValues = true
 
     var body: some Scene {
         Window("MacDoc", id: "main") {
@@ -72,9 +65,26 @@ struct MacDocApp: App {
         MenuBarExtra(isInserted: $menuBar) {
             MenuPanel(model: model).themed()
         } label: {
-            Image(nsImage: menuBarImage(model: model, stats: stats, choice: MenuBarChoice(
-                cpu: showCPU, memory: showMemory, disk: showDisk, vpn: showVPN, values: showValues)))
+            MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+// Follows the live readings on its own, so a new reading redraws only the menu
+// bar icon. Watched from MacDocApp, each one laid out the main window again, even closed.
+struct MenuBarLabel: View {
+    @ObservedObject var model: Model
+    @ObservedObject private var stats = SystemStats.shared
+    // What the menu bar shows, set in Settings (defaults registered in Model).
+    @AppStorage("menuBarCPU") private var showCPU = false
+    @AppStorage("menuBarMemory") private var showMemory = true
+    @AppStorage("menuBarDisk") private var showDisk = true
+    @AppStorage("menuBarVPN") private var showVPN = true
+    @AppStorage("menuBarValues") private var showValues = true
+
+    var body: some View {
+        Image(nsImage: menuBarImage(model: model, stats: stats, choice: MenuBarChoice(
+            cpu: showCPU, memory: showMemory, disk: showDisk, vpn: showVPN, values: showValues)))
     }
 }
