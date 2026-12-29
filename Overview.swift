@@ -494,8 +494,8 @@ struct OverviewView: View {
     var checkupCard: some View {
         let mem = sys.memory
         let checks: [(String, String, Color)] = [
-            ("Disk space", model.free < warnBelow ? "Low: \(gbText(model.free)) GB free" : model.free < 30 * gb ? "Getting tight" : "Plenty free",
-             model.free < warnBelow ? .red : model.free < 30 * gb ? .orange : .green),
+            ("Disk space", model.free < warnBelow ? "Low: \(gbText(model.free)) GB free" : model.free < tightBelow ? "Getting tight" : "Plenty free",
+             model.free < warnBelow ? .red : model.free < tightBelow ? .orange : .green),
             ("Memory", mem.pressure >= 4 ? "Overloaded" : mem.pressure >= 2 ? "Tight. Quit apps you don't use" : "Fine",
              mem.pressure >= 4 ? .red : mem.pressure >= 2 ? .orange : .green),
             ("Swap", model.swapGB < 0.05 ? "None" : String(format: "%.1f GB on disk", model.swapGB), model.swapGB >= swapWarnGB ? .orange : .green),

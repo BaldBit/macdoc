@@ -5,9 +5,19 @@ import AppKit
 import SwiftUI
 
 let gb: Int64 = 1_000_000_000
-let autoCleanBelow = 20 * gb
-let warnBelow = 15 * gb
-let swapWarnGB = 8.0
+
+/// Free space that counts as low: 6% of the disk, but at least 10 GB (macOS needs room to work)
+/// and at most 25 GB (a big disk isn't in trouble with that much left).
+func lowSpaceLimit(disk: Int64) -> Int64 {
+    min(max(Int64((Double(disk) * 0.06 / Double(gb)).rounded()), 10), 25) * gb
+}
+let warnBelow = lowSpaceLimit(disk: currentDiskSpace().total)
+let autoCleanBelow = warnBelow * 4 / 3 / gb * gb
+let tightBelow = warnBelow * 2
+
+/// Swap worth warning about: half the Mac's memory, between 4 and 16 GB.
+func swapLimit(memory: UInt64) -> Double { min(max(Double(memory) / 1_073_741_824 / 2, 4), 16) }
+let swapWarnGB = swapLimit(memory: ProcessInfo.processInfo.physicalMemory)
 let uptimeWarnDays = 5.0
 
 enum StepStatus {
@@ -47,6 +57,8 @@ final class Model: ObservableObject {
     @Published var uptimeDays = 0.0
     @Published var sizes: [String: Measurement] = [:]
     @Published var review: [ReviewSpot] = []
+    /// The items for things this Mac has; most people never see the developer ones.
+    @Published var shownItems = items.filter { $0.isHere() }
 
     /// Moves one listed file to the Trash after asking. It can be put back from the Trash.
     func confirmTrash(_ file: ReviewFile) {
@@ -164,7 +176,7 @@ final class Model: ObservableObject {
 
     var used: Double { total > 0 ? Double(total - free) / Double(total) : 0 }
     var lowSpace: Bool { total > 0 && free < warnBelow }
-    var healthColor: Color { free < warnBelow ? .red : free < 30 * gb ? .orange : .green }
+    var healthColor: Color { free < warnBelow ? .red : free < tightBelow ? .orange : .green }
     var cleanable: Int64 { items.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
     var selectedItems: [Item] { items.filter { selected.contains($0.id) && (sizes[$0.id]?.bytes ?? 0) > 0 } }
     var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
@@ -205,7 +217,8 @@ final class Model: ObservableObject {
             var results: [String: Measurement] = [:]
             var spots: [ReviewSpot] = []
             // Last to first, so node_modules and pnpm, the slowest, start early instead of finishing alone.
-            let jobs: [Item?] = items.reversed() + [nil]   // nil: the places to review yourself
+            let here = items.filter { $0.isHere() }
+            let jobs: [Item?] = here.reversed() + [nil]   // nil: the places to review yourself
             await inParallel(jobs, { job in (job?.measure(), job == nil ? measureReviewSpots() : []) }) { job, result in
                 if let job { results[job.id] = result.0 } else { spots = result.1 }
             }
@@ -214,6 +227,7 @@ final class Model: ObservableObject {
             await MainActor.run {
                 withAnimation(.spring(duration: 0.8)) {
                     self.sizes = measured
+                    self.shownItems = here
                     self.review = found
                 }
                 if !self.selectionSet {
@@ -343,7 +357,7 @@ final class Model: ObservableObject {
         let now = Date().timeIntervalSince1970
         if autoCleanDue(defaults, free: free, total: total, now: now), !isCleaning {
             defaults.set(now, forKey: "lastAutoClean")
-            clean(items.filter(\.auto), automatic: true)
+            clean(items.filter { $0.auto && $0.isHere() }, automatic: true)
         } else if lowSpace, now - defaults.double(forKey: "lastLowWarning") > 86400 {
             defaults.set(now, forKey: "lastLowWarning")
             notify("Low on space", "\(formatBytes(free)) free. Open MacDoc in the menu bar.")
