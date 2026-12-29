@@ -58,7 +58,7 @@
     transition: transform .25s var(--ease), box-shadow .25s, background .25s;
   }
   .button svg { width: 18px; height: 18px; }
-  .button.primary { color: #fff; background: linear-gradient(90deg, var(--magenta), #8B5CF6, var(--blue)); background-size: 200% 100%; box-shadow: 0 10px 30px rgb(170 70 255 / .4), inset 0 1px 0 rgb(255 255 255 / .25); animation: sheen 6s linear infinite; }
+  .button.primary { color: #fff; background: linear-gradient(90deg, var(--magenta), #8B5CF6, var(--blue), #8B5CF6, var(--magenta)); background-size: 200% 100%; box-shadow: 0 10px 30px rgb(170 70 255 / .4), inset 0 1px 0 rgb(255 255 255 / .25); animation: sheen 6s linear infinite; }
   .button.primary:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgb(170 70 255 / .55), inset 0 1px 0 rgb(255 255 255 / .25); }
   @keyframes sheen { to { background-position: -200% 0; } }
   .button.ghost { background: rgb(255 255 255 / .06); border: 1px solid var(--line); }
@@ -279,6 +279,33 @@
   footer .links a { text-decoration: none; color: var(--muted); transition: color .2s; }
   footer .links a:hover { color: var(--ink); }
 
+  /* Download guide: how to get past macOS's warning */
+  .guide { width: min(720px, 100% - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; color-scheme: dark; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .22) transparent; color: var(--ink); background: var(--bg2); border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 40px 120px rgb(0 0 0 / .6); }
+  .guide::backdrop { background: rgb(6 4 16 / .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .guide[open] { animation: guide-in .35s var(--ease); }
+  @keyframes guide-in { from { opacity: 0; transform: translateY(16px); } }
+  html:has(.guide[open]) { overflow: hidden; }
+  .guide .in { padding: 30px 32px 28px; }
+  .guide h2 { font-size: clamp(25px, 4vw, 32px); padding-right: 48px; text-wrap: balance; }
+  .guide .in > p { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
+  .guide .close { position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: rgb(255 255 255 / .06); color: var(--ink); cursor: pointer; }
+  .guide .close svg { width: 16px; height: 16px; }
+  .guide ol { list-style: none; margin: 24px 0 0; padding: 0; counter-reset: g; }
+  .guide li { counter-increment: g; display: grid; grid-template-columns: 1fr 260px; gap: 8px 28px; align-items: center; padding: 22px 0; border-top: 1px solid var(--line); }
+  .guide li.wide { grid-template-columns: 1fr; gap: 16px; }
+  .guide li b { font: 700 18px/1.3 var(--rounded); }
+  .guide li b::before { content: counter(g) ". "; color: var(--magenta); }
+  .guide li p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+  .guide li strong { color: var(--ink); }
+  .guide figure { margin: 0; position: relative; }
+  .guide li.wide figure { max-width: 490px; }
+  .guide figure img { width: 100%; border-radius: 10px; }
+  .guide .mark { position: absolute; border-radius: 999px; box-shadow: 0 0 0 3px var(--mark); }
+  .guide .mark i { position: absolute; right: -10px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--mark); color: #0C0A1A; }
+  .guide .mark svg { width: 15px; height: 15px; }
+  .guide .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; position: sticky; bottom: 0; margin: 8px -32px 0; padding: 16px 32px; background: var(--bg2); border-top: 1px solid var(--line); }
+  .guide .actions .note { flex: 1 1 200px; }
+
   @media (max-width: 900px) {
     .live, .menubar-scene, .promises, .yours { grid-template-columns: 1fr; }
     .story { grid-template-columns: 1fr; gap: 0; }
@@ -297,6 +324,12 @@
     .dbar > span { border-radius: 8px; }
     .freed { text-align: left; }
     .install-steps { grid-template-columns: 1fr; }
+    .guide .in { padding: 24px 20px; }
+    .guide li { grid-template-columns: 1fr; gap: 16px; }
+    .guide li:not(.wide) figure { width: 240px; margin-inline: auto; }
+    .guide .actions { margin-inline: -20px; padding-inline: 20px; }
+    .guide .actions .button { width: 100%; justify-content: center; }
+    .guide .actions .note { display: none; }
     .desk { min-height: 700px; }
     .mbar .left span, .mbar .hide-s { display: none; }
     .swatches { gap: 7px; }
@@ -343,7 +376,7 @@
       <h1 id="headline">Find out what filled your Mac's disk, and get the space back.</h1>
       <p class="sub fade" style="--d:.55s">MacDoc measures every part of the disk, cleans the caches that are safe to delete, and shows what your Mac is doing right now.</p>
       <div class="actions fade" style="--d:.7s">
-        <a class="button primary" href="https://github.com/BaldBit/macdoc/releases/latest">
+        <a class="button primary" data-guide href="https://github.com/BaldBit/macdoc/releases/latest">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
           Download for Mac
         </a>
@@ -595,7 +628,7 @@
     <ol class="install-steps" id="installSteps">
       <li style="--i:0"><b>Download</b><p>Get the zip from the latest release on GitHub and double-click it.</p></li>
       <li style="--i:1"><b>Move it</b><p>Drag MacDoc into your Applications folder.</p></li>
-      <li style="--i:2"><b>Open it once</b><p>MacDoc isn't notarised by Apple yet, so macOS asks first. In System Settings, Privacy &amp; Security, click Open Anyway.</p></li>
+      <li style="--i:2"><b>Open it once</b><p>Apple hasn't checked MacDoc yet, so macOS warns you. Click Done, not Move to Trash. Then, in System Settings, Privacy &amp; Security, click Open Anyway. <a data-guide href="https://github.com/BaldBit/macdoc#install">See it in pictures</a></p></li>
       <li style="--i:3"><b>Follow the welcome</b><p>It walks you through Full Disk Access, opening at login and automatic cleaning. From then on, MacDoc updates itself.</p></li>
     </ol>
     <p class="note reveal" style="margin-top:34px">Prefer the Terminal? After moving it, run <code>xattr -dr com.apple.quarantine /Applications/MacDoc.app</code></p>
@@ -608,7 +641,7 @@
       <h2 class="reveal">Get your space back today.</h2>
       <p class="sub reveal" style="margin-inline:auto">Free and open source. macOS 15 or later, Apple silicon or Intel.</p>
       <div class="actions reveal">
-        <a class="button primary" href="https://github.com/BaldBit/macdoc/releases/latest">
+        <a class="button primary" data-guide href="https://github.com/BaldBit/macdoc/releases/latest">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
           Download for Mac
         </a>
@@ -632,6 +665,37 @@
   </div>
 </footer>
 
+<dialog class="guide" id="guide" aria-labelledby="guideTitle">
+  <div class="in">
+    <button class="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <h2 id="guideTitle">macOS will warn you. Don't click Move to Trash.</h2>
+    <p>You'll see this the first time you open MacDoc. It doesn't mean anything harmful was found: Apple hasn't checked MacDoc, because it isn't notarised yet. You only need to do this once.</p>
+    <ol>
+      <li>
+        <div><b>Click Done</b><p>Unzip MacDoc, drag it into Applications and open it. When this message appears, click <strong>Done</strong>. <strong>Move to Trash</strong> would delete MacDoc.</p></div>
+        <figure><img src="images/warning.png" width="260" height="293" loading="lazy" alt="The macOS warning: MacDoc.app Not Opened. Move to Trash is the blue button; Done is the grey one below it.">
+          <span class="mark" aria-hidden="true" style="--mark:#FF6B6B; left:6.2%; right:6.2%; top:73.7%; height:9.2%"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></i></span>
+          <span class="mark" aria-hidden="true" style="--mark:var(--green); left:6.2%; right:6.2%; top:85.4%; height:9.2%"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"><use href="#i-check"/></svg></i></span>
+        </figure>
+      </li>
+      <li class="wide">
+        <div><b>Click Open Anyway</b><p>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, and scroll down to <strong>Security</strong>. Click <strong>Open Anyway</strong> next to MacDoc.</p></div>
+        <figure><img src="images/open-anyway.png" width="478" height="182" loading="lazy" alt="The Security section of System Settings: MacDoc.app was blocked to protect your Mac, with an Open Anyway button beside it.">
+          <span class="mark" aria-hidden="true" style="--mark:var(--green); left:75.1%; right:2.5%; top:50%; height:13.7%"></span>
+        </figure>
+      </li>
+      <li class="wide">
+        <div><b>Confirm once more</b><p>macOS asks again. Click <strong>Open Anyway</strong> and enter your password or use Touch ID. MacDoc opens, and won't ask again.</p></div>
+      </li>
+    </ol>
+    <div class="actions">
+      <a class="button primary" id="guideDownload" href="https://github.com/BaldBit/macdoc/releases/latest" target="_blank" rel="noopener">Download MacDoc</a>
+      <span class="note">Keep this page open while you install.</span>
+    </div>
+    <p class="note" style="font-size:14px">Only do this for a copy you downloaded from here or our GitHub page. If macOS says MacDoc <em>will damage your computer</em>, stop and <a href="https://github.com/BaldBit/macdoc/issues">tell us</a>.</p>
+  </div>
+</dialog>
+
 <script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -641,6 +705,22 @@
   // Headline: each word rises in turn.
   const h1 = $('#headline');
   h1.innerHTML = h1.textContent.split(' ').map((w, i) => `<span class="w" style="--i:${i}">${w}</span>`).join(' ');
+
+  // Download: show how to get past macOS's warning first, and keep it open while the zip downloads.
+  // Without this script the buttons are plain links to the release.
+  const guide = $('#guide'), get = $('#guideDownload');
+  let asked = false;
+  document.querySelectorAll('[data-guide]').forEach((a) => a.addEventListener('click', async (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault(); guide.showModal(); guide.scrollTop = 0;
+    if (asked) return; asked = true;
+    try {   // straight to the zip; if GitHub doesn't answer, the button opens the release page
+      const release = await (await fetch('https://api.github.com/repos/BaldBit/macdoc/releases/latest')).json();
+      const zip = release.assets.find((f) => f.name.endsWith('.zip'));
+      get.href = zip.browser_download_url; get.removeAttribute('target');
+    } catch { asked = false; }
+  }));
+  guide.addEventListener('click', (e) => { if (e.target === guide || e.target.closest('.close')) guide.close(); });
 
   // Frosted navigation once the page scrolls; the hero window flattens as it comes up.
   const nav = $('#nav'), hero = $('#heroWindow');
