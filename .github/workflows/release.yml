@@ -88,7 +88,14 @@ jobs:
 
           1. Download **$ZIP** below and double-click it.
           2. Drag **MacDoc** into your Applications folder and open it.
-          3. MacDoc isn't notarised by Apple, so macOS first says it can't check it. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+          3. macOS says it "could not verify" MacDoc. **Click Done, not Move to Trash**, which would delete MacDoc. The message doesn't mean anything harmful was found: Apple hasn't checked MacDoc, because it isn't notarised yet.
+
+             <img src="https://baldbit.github.io/macdoc/images/warning.png" width="260" alt="The macOS warning: click Done, the grey button, not Move to Trash, the blue one.">
+
+             Then go to **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway** next to MacDoc, and confirm. You only do this once.
+
+             <img src="https://baldbit.github.io/macdoc/images/open-anyway.png" width="478" alt="The Security section of System Settings, with an Open Anyway button next to MacDoc.">
+
           4. Follow the steps on the welcome screen.
 
           Already have MacDoc 1.0.2 or later? It updates itself: **Settings → Check now**.
