@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BluetoothMonitor.shared.start()
         SystemStats.shared.start()
         Recorder.shared.update()
+        ClipboardPopup.shared.update()
         if launchedAtLogin {
             // Starting at login shouldn't pop a window; the menu bar icon opens it.
             DispatchQueue.main.async {

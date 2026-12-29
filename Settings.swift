@@ -155,6 +155,8 @@ struct SettingsView: View {
                 }
             }
 
+            section("Clipboard", symbol: "doc.on.clipboard") { ClipboardSettings() }
+
             section("Updates", symbol: "arrow.triangle.2.circlepath") {
                 switchRow("Check for updates once a day", isOn: $updates.automatic)
                 HStack {

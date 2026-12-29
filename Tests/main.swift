@@ -280,6 +280,111 @@ for review in [true, false] {
     check(steps.contains("Privacy & Security** ") && steps.contains("left sidebar") && steps.contains("Full Disk Access**") && steps.contains("right side"), "the steps name the page and where to look")
 }
 
+// MARK: Clipboard
+
+func clip(_ name: String, age: Double = 0, pinned: Bool = false, bytes: Int = 1) -> Clip {
+    Clip(id: UUID(), kind: .text, date: Date(timeIntervalSince1970: 1_800_000_000 - age), pinned: pinned, fingerprint: name, preview: name, bytes: bytes, app: "Notes")
+}
+let copiedAt = Date(timeIntervalSince1970: 1_800_000_000)
+func names(_ clips: [Clip]) -> [String] { clips.map(\.fingerprint) }
+let aged = [clip("pin", age: 1e7, pinned: true), clip("new", age: 10), clip("old", age: 3600)]
+check(names(ClipRules.kept(aged, now: copiedAt, seconds: 3600)) == ["pin", "new"], "old items go, pinned ones stay")
+check(names(ClipRules.kept(aged, now: copiedAt, seconds: 0)) == ["pin", "new", "old"], "0 keeps everything")
+check(ClipRules.kept((0..<600).map { clip("\($0)") } + [clip("pin", pinned: true)], now: copiedAt, seconds: 0).count == ClipRules.mostItems + 1, "a limit on how many")
+check(names(ClipRules.kept([clip("a", bytes: ClipRules.mostBytes), clip("b")], now: copiedAt, seconds: 0)) == ["a"], "a limit on their size")
+let some = [clip("pin1", age: 50, pinned: true), clip("pin2", age: 60, pinned: true), clip("a", age: 10), clip("b", age: 20)]
+func afterCopying(_ name: String) -> [Clip] { ClipRules.kept(ClipRules.adding(clip(name), to: some), now: copiedAt, seconds: 0) }
+check(names(ClipRules.kept(some.reversed(), now: copiedAt, seconds: 0)) == names(some), "pinned first, then by latest copy")
+check(names(afterCopying("c")) == ["pin1", "pin2", "c", "a", "b"], "new copies go under pinned ones")
+check(names(afterCopying("b")) == ["pin1", "pin2", "b", "a"], "copied again, moves up")
+check(names(afterCopying("pin2")) == ["pin2", "pin1", "a", "b"] && afterCopying("pin2")[0].pinned, "copied again, a pinned item stays pinned")
+check(clip("Hello").matches("ell") && clip("x").matches("notes") && !clip("x").matches("y"), "search looks at text and app")
+
+let display = CGRect(x: 0, y: 0, width: 1000, height: 800), popup = CGSize(width: 300, height: 400)
+check(popupOrigin(size: popup, anchor: CGRect(x: 100, y: 600, width: 200, height: 20), screen: display) == CGPoint(x: 100, y: 194), "opens under the field")
+check(popupOrigin(size: popup, anchor: CGRect(x: 900, y: 100, width: 50, height: 20), screen: display) == CGPoint(x: 700, y: 126), "above it at the bottom, and never off the side")
+check(popupOrigin(size: popup, anchor: CGRect(x: 0, y: 390, width: 50, height: 300), screen: display).y == 400, "on screen when neither side has room")
+
+let wide = CGRect(x: 0, y: 0, width: 1600, height: 900), viewer = CGSize(width: 640, height: 480)
+check(viewerOrigin(size: viewer, popup: CGRect(x: 100, y: 300, width: 360, height: 440), screen: wide) == CGPoint(x: 468, y: 260), "the viewer opens to the right of the popup")
+check(viewerOrigin(size: viewer, popup: CGRect(x: 1200, y: 0, width: 360, height: 440), screen: wide) == CGPoint(x: 552, y: 0), "to its left without room, and on screen")
+
+MainActor.assumeIsolated {
+    let board = NSPasteboard.withUniqueName(), store = ClipStore(folder: "\(root)/clipboard")
+    let clipPrefs = UserDefaults(suiteName: suite)!
+    clipPrefs.set(true, forKey: Clipboard.setting)
+    let clipboard = Clipboard(store: store, board: board, defaults: clipPrefs)
+    @MainActor func wait() { clipboard.finishSaving(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: store.folder)) ?? []).sorted() }
+    @MainActor func put(_ write: () -> Void) { board.clearContents(); write(); clipboard.capture(); wait() }
+
+    clipboard.update()
+    put { board.setString("first", forType: .string); board.setData(Data("<b>first</b>".utf8), forType: .html) }
+    put { board.setString("secret", forType: .string); board.setString("", forType: .init("org.nspasteboard.ConcealedType")) }
+    put { board.setString("  \n", forType: .string) }
+    check(clipboard.clips.map(\.preview) == ["first"], "keeps text, not passwords or blanks: \(clipboard.clips.map(\.preview))")
+
+    let picture = NSImage(size: NSSize(width: 40, height: 20), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+    put { board.setData(picture.tiffRepresentation!, forType: .tiff) }
+    let imageClip = clipboard.clips.first
+    check(imageClip?.kind == .image && imageClip.map { $0.width >= 40 && store.data($0.id, "png") != nil } == true, "images are kept as PNG")
+
+    make("copied"); make("copied folder")
+    let copiedFiles = ["\(root)/copied/file", "\(root)/copied folder"]
+    put { board.writeObjects(copiedFiles.map { NSURL(fileURLWithPath: $0) }) }
+    check(clipboard.clips.first?.kind == .files && clipboard.clips.first?.files.count == 2 && clipboard.clips.count == 3, "files are kept as files")
+
+    let text = clipboard.clips.last!
+    check(clipboard.copy(text) && board.string(forType: .string) == "first" && board.data(forType: .html) != nil, "pastes with formatting")
+    check(clipboard.clips.last?.id == text.id, "pasting an item doesn't move it")
+    clipboard.capture(); wait()
+    check(clipboard.clips.count == 3, "its own paste isn't a new copy")
+    check(clipboard.copy(text, plain: true) && board.string(forType: .string) == "first" && board.data(forType: .html) == nil, "pastes plain")
+    let fileClip = clipboard.clips.first { $0.kind == .files }!
+    check(clipboard.copy(fileClip) && (board.readObjects(forClasses: [NSURL.self]) as? [URL])?.count == 2, "pastes files")
+    try? FileManager.default.removeItem(atPath: copiedFiles[0])
+    check(!clipboard.copy(fileClip), "says when a file is gone")
+
+    func savePhoto(_ name: String, turned: Bool = false) -> String {
+        let path = "\(root)/\(name)", image = NSBitmapImageRep(data: picture.tiffRepresentation!)!.cgImage!
+        let file = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(file, image, [kCGImagePropertyOrientation: turned ? 6 : 1] as CFDictionary)
+        CGImageDestinationFinalize(file)
+        return path
+    }
+    let photo = savePhoto("photo.jpg"), turned = savePhoto("turned.jpg", turned: true)
+    put { board.writeObjects([NSURL(fileURLWithPath: photo)]) }
+    let wideClip = clipboard.clips[0]
+    check(wideClip.kind == .files && wideClip.width == 2 * wideClip.height && store.picture(wideClip)?.path == photo, "a copied image file has a picture")
+    put { board.writeObjects([NSURL(fileURLWithPath: turned)]) }
+    check(clipboard.clips[0].height == 2 * clipboard.clips[0].width, "a photo stored on its side is the right way up")
+    put { board.writeObjects([NSURL(fileURLWithPath: photo), NSURL(fileURLWithPath: turned)]) }
+    check(store.picture(clipboard.clips[0]) == nil, "several files are a list")
+    let access = fullDiskAccess
+    fullDiskAccess = false
+    var desktop = wideClip
+    desktop.files = ["\(home)/Desktop/photo.jpg"]
+    check(store.picture(desktop) == nil && store.picture(wideClip) != nil, "never looks where macOS would ask")
+    fullDiskAccess = access
+
+    clipboard.togglePin(text.id)
+    check(clipboard.clips.first?.id == text.id && clipboard.clips.first?.pinned == true, "pinned goes on top")
+    clipboard.finishSaving()
+    check(store.load() == clipboard.clips, "the list survives a restart")
+    let mode = (try? FileManager.default.attributesOfItem(atPath: store.url(text.id, "txt").path))?[.posixPermissions] as? Int
+    check(mode == 0o600, "only this account can read it")
+    clipboard.clear(); clipboard.finishSaving()
+    check(clipboard.clips.map(\.id) == [text.id] && files() == ["\(text.id.uuidString).html", "\(text.id.uuidString).txt", "list.json"], "clear leaves the pinned item, and no contents behind: \(files())")
+    clipboard.delete(text.id); clipboard.finishSaving()
+    check(clipboard.clips.isEmpty && files() == ["list.json"], "deleting removes its contents")
+    try? Data("damaged".utf8).write(to: URL(fileURLWithPath: "\(store.folder)/list.json"))
+    check(store.load().isEmpty && files().contains { $0.contains("unreadable") }, "a damaged list is set aside, not overwritten")
+    clipPrefs.set(false, forKey: Clipboard.setting); clipboard.update()
+    board.releaseGlobally()
+}
+check(MainActor.assumeIsolated { keyCode(for: "v") } != nil, "finds V on this keyboard")
+check(ScreenSharing.known, "this macOS says when the screen is shared")
+
 // MARK: System values
 
 let bootText = sh("sysctl -n kern.boottime").out   // "{ sec = 1766912345, usec = 0 } ..."

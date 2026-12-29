@@ -944,11 +944,24 @@ struct MenuPanel: View {
     @Environment(\.palette) private var palette
     @ObservedObject var model: Model
     @ObservedObject private var stats = SystemStats.shared
+    @AppStorage(Clipboard.setting) private var clipboard = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AppBadge(size: 22)
+            HStack {
+                AppBadge(size: 22)
+                Spacer()
+                if clipboard {
+                    Button {
+                        dismiss()
+                        // Once this panel has let go of the keyboard.
+                        DispatchQueue.main.async { ClipboardPopup.shared.open() }
+                    } label: { Label("Clipboard", systemImage: "doc.on.clipboard") }
+                        .help("Open the clipboard history (⌘⇧V)")
+                }
+            }
             HStack(spacing: 16) {
                 ZStack {
                     Ring(value: model.used, tint: model.healthColor, lineWidth: 9)
