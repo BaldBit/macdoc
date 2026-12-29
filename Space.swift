@@ -19,10 +19,26 @@ struct Node: Identifiable, Codable {
     var id: String { path }
 }
 
+/// Whether `path` is a library or bundle (a folder shown as one file, such as a Photos library),
+/// or sits inside one. Its app looks after it: losing it, or a piece of it, loses everything in it.
+func inPackage(_ path: String) -> Bool {
+    var part = path
+    while part.count > home.count, part != "/" {
+        let ending = (part as NSString).pathExtension.lowercased()
+        // The endings are for ones whose app isn't installed, which macOS shows as plain folders.
+        if ending.hasSuffix("library") || ending.hasSuffix("bundle") || ["utm", "pvm", "vmwarevm"].contains(ending)
+            || NSWorkspace.shared.isFilePackage(atPath: part) { return true }
+        part = (part as NSString).deletingLastPathComponent
+    }
+    return false
+}
+
 struct BigFile: Identifiable, Codable {
     let path: String
     let bytes: Int64
     let modified: Date?
+    /// A library or bundle, or a file inside one.
+    let packaged: Bool
     var id: String { path }
     var name: String { (path as NSString).lastPathComponent }
     var folder: String { short((path as NSString).deletingLastPathComponent) }
@@ -35,11 +51,12 @@ struct BigFile: Identifiable, Codable {
         if path.contains("/EdgeUpdater/") || path.contains("/GoogleUpdater/") { return "An app updater's copy. It is replaced on the next update." }
         if path.contains("/claude-code") { return "A Claude Code version. Old versions are cleaned up by Claude itself." }
         if inLibrary { return "Inside an app's own data. Remove it from the app, not here." }
+        if packaged && !path.hasSuffix(".app") { return "Part of a library. Manage it in the app that made it." }
         return nil
     }
 
-    /// Only plain files outside app data can go to the Trash from here.
-    var canTrash: Bool { !inLibrary && !path.hasSuffix(".app") }
+    /// Only plain files outside app data and libraries can go to the Trash from here.
+    var canTrash: Bool { !inLibrary && !packaged }
 }
 
 struct Segment: Identifiable, Codable {
@@ -71,7 +88,7 @@ struct Segment: Identifiable, Codable {
 /// measure everything again each time the app starts.
 struct SpaceSnapshot: Codable {
     /// Bumped when what's measured changes, so older saved results are measured again.
-    static let currentVersion = 4
+    static let currentVersion = 5
     var version = SpaceSnapshot.currentVersion
     var date: Date
     var fullDiskAccess: Bool
@@ -507,7 +524,7 @@ final class SpaceModel: ObservableObject {
                 let bytes = isDir.boolValue ? sizeOf([path]) : allocatedSize(path)
                 guard bytes > 100_000_000 else { continue } // online-only cloud files take no space here
                 let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-                files.append(BigFile(path: path, bytes: bytes, modified: modified))
+                files.append(BigFile(path: path, bytes: bytes, modified: modified, packaged: inPackage(path)))
             }
             let top = Array(files.sorted { $0.bytes > $1.bytes }.prefix(20))
             await MainActor.run {

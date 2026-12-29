@@ -192,6 +192,10 @@ let measured = projectMeasure([Project(path: "\(projects)/plain")], folders: ["n
 check(measured.files.map(\.path) == Array(measured.folders) && measured.bytes == measured.files[0].bytes && measured.bytes > 0,
       "a project's row carries the folder that cleaning checks: \(measured)")
 
+for folder in ["Photos Library.photoslibrary/originals", "Edit.fcpbundle", "Win.utm", "library"] { make("big/\(folder)") }
+check(["Photos Library.photoslibrary", "Photos Library.photoslibrary/originals/file", "Edit.fcpbundle/file", "Win.utm/file"].allSatisfy { inPackage("\(root)/big/\($0)") }
+      && !inPackage("\(root)/big/library/file"), "libraries and what's inside them can't be deleted as big files")
+
 // MARK: Apps and installers you may not need
 
 let today = Date(timeIntervalSince1970: 1_800_000_000)

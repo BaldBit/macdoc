@@ -71,7 +71,7 @@ func confirmAll(_ title: String, _ files: [(name: String, bytes: Int64)], _ info
 func tellStayed(_ stayed: [(name: String, why: String)]) {
     guard !stayed.isEmpty else { return }
     let alert = NSAlert()
-    alert.messageText = stayed.count == 1 ? "“\(stayed[0].name)” is still there" : "\(stayed.count) are still there"
+    alert.messageText = stayed.count == 1 ? "“\(stayed[0].name)” couldn't go completely" : "\(stayed.count) couldn't go completely"
     alert.informativeText = stayed.prefix(10).map { "\($0.name): \($0.why)" }.joined(separator: "\n")
     alert.runModal()
 }
@@ -134,14 +134,15 @@ final class Model: ObservableObject {
             let all = apps ? installedApps() : []
             var stayed: [(name: String, why: String)] = []
             for file in files {
-                var bytes = file.bytes, problem: String?
-                if let app = file.app { (bytes, problem) = uninstall(app, bytes: file.bytes, among: all) }
-                else { problem = trashFiles([file.path]).first?.why }
+                var bytes = file.bytes, problem: String?, went = true
+                if let app = file.app { (went, bytes, problem) = uninstall(app, bytes: file.bytes, among: all) }
+                else { problem = trashFiles([file.path]).first?.why; went = problem == nil }
                 if let problem { stayed.append((file.name, problem)) }
-                let moved = bytes, why = problem
+                let moved = bytes, why = problem, gone = went
                 await MainActor.run {
                     self.removing.remove(file.path)
-                    if let why { self.log("Couldn't move \(short(file.path)) to the Trash: \(why)"); return }
+                    if let why { self.log("Couldn't move all of \(short(file.path)) to the Trash: \(why)") }
+                    guard gone else { return }
                     self.log("\(file.app == nil ? "Moved to Trash" : "Uninstalled"): \(short(file.path)) (\(formatBytes(moved)))")
                     self.diskChangedAt = Date()
                     self.dropFromReview(file)
