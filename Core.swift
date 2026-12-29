@@ -23,6 +23,15 @@ let toolPATH: String = {
     return dirs.joined(separator: ":")
 }()
 
+/// Whether a command-line tool is installed.
+func hasTool(_ name: String) -> Bool {
+    toolPATH.split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }
+}
+
+/// Whether Apple's developer tools are installed. Without them, just running `xcrun` makes macOS
+/// ask to install them; `xcode-select -p` only answers.
+func hasDeveloperTools() -> Bool { sh("xcode-select -p >/dev/null 2>&1").code == 0 }
+
 @discardableResult
 func sh(_ command: String) -> (code: Int32, out: String) {
     let process = Process()
@@ -210,11 +219,9 @@ func command(_ cmd: String) -> Outcome {
 
 // MARK: - Projects (Flutter and Node build folders)
 
-let projectsRoot = "\(home)/Projects"
-
 struct Project {
     let path: String
-    var name: String { path.replacingOccurrences(of: projectsRoot + "/", with: "") }
+    var name: String { path.replacingOccurrences(of: home + "/", with: "") }
 
     /// Days since the project was last touched: the newest of a commit or
     /// checkout (.git/index), an install, or a build.
@@ -223,12 +230,34 @@ struct Project {
     }
 }
 
-/// Folders under ~/Projects holding `marker`, skipping dependency and build folders.
+/// Everywhere in the home folder someone may keep a project: all of it except apps' own data
+/// (Library and hidden folders), apps, and places MacDoc may not read yet.
+func projectPlaces(in folder: String = home) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()
+        .filter { !$0.hasPrefix(".") && $0 != "Library" && $0 != "Applications" }
+        .map { "\(folder)/\($0)" }.filter(exists)
+}
+
+/// Whether a folder belongs to the Flutter SDK itself, which needs its own .dart_tool folders.
+func inFlutterSDK(_ path: String) -> Bool {
+    var folder = path
+    while folder.count > 1 {
+        if FileManager.default.fileExists(atPath: "\(folder)/bin/flutter") { return true }
+        folder = (folder as NSString).deletingLastPathComponent
+    }
+    return false
+}
+
+/// Folders holding `marker`, wherever they are; a project is known by what's in it, not by where
+/// it is. Skips hidden, dependency and build folders, apps and photo libraries.
 /// Paths are split at NUL, the one character a name can't hold: a line break in a folder's
 /// name would otherwise read as a path to somewhere else.
-func findProjects(marker: String, in root: String = projectsRoot) -> [Project] {
-    let cmd = "find \(q(root)) -maxdepth 5 \\( -name node_modules -o -name .git -o -name build -o -name .dart_tool -o -name .next \\) -prune -o -name \(q(marker)) -print0 2>/dev/null"
-    return sh(cmd).out.split(separator: "\0").filter { $0.hasPrefix(root + "/") }
+func findProjects(marker: String, in places: [String] = projectPlaces()) -> [Project] {
+    guard !places.isEmpty else { return [] }
+    let skip = (["-name '.?*'", "-name node_modules", "-name build", "-name '*.app'", "-name '*.photoslibrary'"]
+        + (fullDiskAccess ? [] : protectedPaths.map { "-path \(q($0))" })).joined(separator: " -o ")
+    let cmd = "find \(places.map(q).joined(separator: " ")) -maxdepth 9 \\( \(skip) \\) -prune -o -name \(q(marker)) -print0 2>/dev/null"
+    return sh(cmd).out.split(separator: "\0").filter { path in places.contains { path.hasPrefix($0 + "/") } }
         .map { Project(path: (String($0) as NSString).deletingLastPathComponent) }
 }
 
@@ -237,9 +266,12 @@ let flutterMarkers = ["pubspec.yaml"] + flutterCaches
 let flutterAutoIdleDays = 14.0
 let nodeIdleDays = 30.0
 
-func flutterTargets(minIdleDays: Double) -> [Project] {
-    findProjects(marker: "pubspec.yaml").filter { p in
-        flutterCaches.contains { exists("\(p.path)/\($0)") } && p.idleDays(flutterMarkers) >= minIdleDays
+/// Automatic cleaning, which shows no list first, also wants the .dart_tool folder Flutter leaves
+/// behind: proof that Flutter made the build folder next to it, not you.
+func flutterTargets(minIdleDays: Double, automatic: Bool = false, in places: [String] = projectPlaces()) -> [Project] {
+    findProjects(marker: "pubspec.yaml", in: places).filter { p in
+        !inFlutterSDK(p.path) && (automatic ? [".dart_tool"] : flutterCaches).contains { exists("\(p.path)/\($0)") }
+            && p.idleDays(flutterMarkers) >= minIdleDays
     }
 }
 
@@ -319,8 +351,11 @@ func dockerMeasure() -> Measurement {
                        details: ["Docker is off, so this is the figure from \(when).", totalNote])
 }
 
+let simulatorFolder = "\(home)/Library/Developer/CoreSimulator"
+
 /// Simulated devices that no installed iOS version can run.
 func unavailableSimulatorDevices() -> [(path: String, label: String)] {
+    guard exists(simulatorFolder), hasDeveloperTools() else { return [] }
     let json = sh("xcrun simctl list -j devices unavailable 2>/dev/null").out
     guard let data = json.data(using: .utf8),
           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -330,7 +365,7 @@ func unavailableSimulatorDevices() -> [(path: String, label: String)] {
             .replacingOccurrences(of: "-", with: " ")
         return devices.compactMap { d -> (String, String)? in
             guard let udid = d["udid"] as? String else { return nil }
-            return ("\(home)/Library/Developer/CoreSimulator/Devices/\(udid)", "\(d["name"] as? String ?? "Device") (\(os))")
+            return ("\(simulatorFolder)/Devices/\(udid)", "\(d["name"] as? String ?? "Device") (\(os))")
         }
     }
 }
@@ -378,6 +413,8 @@ struct Item: Identifiable {
     let safety: Safety
     /// Included in automatic runs.
     let auto: Bool
+    /// Whether this Mac has what the item is for. Without it, the item isn't shown or run.
+    var isHere: () -> Bool = { true }
     let measure: () -> Measurement
     /// `reviewed` holds the folders you were shown before agreeing; nil when run by the schedule.
     let clean: (_ reviewed: Set<String>?) -> Outcome

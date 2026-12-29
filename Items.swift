@@ -116,6 +116,7 @@ let items: [Item] = [
          removes: "Stopped containers, images that no container uses, unused networks and the build cache. Volumes (your databases) are kept, and automatic cleaning keeps stopped containers too.",
          after: "Images download again the next time a project needs them. If Docker is off, it is started for the clean and quit again.",
          safety: .safe, auto: true,
+         isHere: { exists(dockerApp) || hasTool("docker") },
          measure: dockerMeasure,
          clean: { dockerPrune(automatic: $0 == nil) }),
     Item(id: "appCaches", title: "App caches", symbol: "square.stack.3d.up.fill", tint: .orange,
@@ -128,9 +129,10 @@ let items: [Item] = [
          removes: "The build and .dart_tool folders of each Flutter project (the same as running flutter clean). Your code is not touched.",
          after: "The next build of that project takes a few minutes longer. Automatic cleaning only clears projects not built for 14 days.",
          safety: .slower, auto: true,
+         isHere: { exists(pubCache) || hasTool("flutter") },
          measure: { projectMeasure(flutterTargets(minIdleDays: 0), folders: flutterCaches, markers: flutterMarkers, verb: "last built") },
          clean: { reviewed in
-             let found = flutterTargets(minIdleDays: reviewed == nil ? flutterAutoIdleDays : 0)
+             let found = flutterTargets(minIdleDays: reviewed == nil ? flutterAutoIdleDays : 0, automatic: reviewed == nil)
              let targets = found.filter { wasReviewed($0.path, reviewed) }
              guard !targets.isEmpty else { return .skipped("No idle projects") }
              if case .failed(let e) = removeAll(targets.flatMap { p in flutterCaches.map { "\(p.path)/\($0)" } }) { return .failed(e) }
@@ -140,12 +142,14 @@ let items: [Item] = [
          removes: "DerivedData (Xcode's build files and indexes), Simulator caches, and the device support files Xcode copies from each iPhone you connect.",
          after: "Xcode rebuilds them: the next build is slower, and connecting a device for the first time again takes a few minutes.",
          safety: .slower, auto: true,
+         isHere: { exists("/Applications/Xcode.app") || xcodeData.contains(where: exists) },
          measure: { pathMeasure(xcodeData) },
          clean: { _ in removeAll(xcodeData) }),
     Item(id: "pnpm", title: "Unused pnpm packages", symbol: "cube.box.fill", tint: .yellow,
          removes: "Packages in pnpm's shared store that no project on this Mac uses any more.",
          after: "Projects keep working. A package downloads again if a project needs it later.",
          safety: .safe, auto: true,
+         isHere: { hasTool("pnpm") },
          measure: {
              let store = sh("pnpm store path 2>/dev/null").out
              guard !store.isEmpty else { return Measurement() }
@@ -156,24 +160,28 @@ let items: [Item] = [
          removes: "Old versions of tools Homebrew has replaced with newer ones, and its download cache.",
          after: "Your installed tools keep working; only the versions you no longer use go.",
          safety: .safe, auto: true,
+         isHere: { hasTool("brew") },
          measure: homebrewMeasure,
          clean: { _ in command("brew cleanup --prune=all") }),
     Item(id: "uv", title: "uv Python cache", symbol: "shippingbox.and.arrow.backward.fill", tint: .purple,
          removes: "Python packages that uv downloaded and keeps for reuse.",
          after: "They download again when a Python project needs them.",
          safety: .safe, auto: true,
+         isHere: { hasTool("uv") },
          measure: { pathMeasure([uvCache]) },
          clean: { _ in command("uv cache clean") }),
     Item(id: "npm", title: "npm cache", symbol: "n.square.fill", tint: .red,
          removes: "Packages npm downloaded and keeps for reuse.",
          after: "They download again the next time a project installs them.",
          safety: .safe, auto: true,
+         isHere: { hasTool("npm") },
          measure: { pathMeasure([npmCache]) },
          clean: { _ in command("npm cache clean --force") }),
     Item(id: "dockerInstaller", title: "Docker installer leftovers", symbol: "archivebox.fill", tint: .cyan,
          removes: "Files Docker Desktop leaves behind after it updates itself.",
          after: "Nothing changes. Docker keeps working as before.",
          safety: .safe, auto: true,
+         isHere: { exists(dockerInstaller) },
          measure: { pathMeasure([dockerInstaller]) },
          clean: { _ in removeAll([dockerInstaller]) }),
     Item(id: "logs", title: "Old app logs", symbol: "doc.text.fill", tint: .gray,
@@ -189,6 +197,7 @@ let items: [Item] = [
          removes: "Simulated iPhones and iPads that no installed iOS version can run any more.",
          after: "Nothing you can use is lost: these devices can't start anyway.",
          safety: .safe, auto: true,
+         isHere: { exists(simulatorFolder) },
          measure: {
              let devices = unavailableSimulatorDevices()
              return Measurement(bytes: sizeOf(devices.map(\.path)), details: devices.map(\.label))
@@ -198,18 +207,21 @@ let items: [Item] = [
          removes: "Every package in ~/.pub-cache that Flutter and Dart projects downloaded.",
          after: "Run flutter pub get in a project before building it; packages download again. Never cleaned automatically.",
          safety: .manual, auto: false,
+         isHere: { exists(pubCache) },
          measure: { pathMeasure([pubCache]) },
          clean: { _ in removeAll([pubCache]) }),
     Item(id: "java", title: "Maven & Gradle downloads", symbol: "cup.and.saucer.fill", tint: .orange,
          removes: "Libraries Maven (~/.m2) and Gradle downloaded for Java and Android projects.",
          after: "The next build of a Java or Android project downloads them again, which can take a while. Never cleaned automatically.",
          safety: .manual, auto: false,
+         isHere: { javaDownloads.contains(where: exists) },
          measure: { pathMeasure(javaDownloads) },
          clean: { _ in removeAll(javaDownloads) }),
     Item(id: "node", title: "node_modules in idle projects", symbol: "folder.fill.badge.minus", tint: .red,
          removes: "The node_modules folder of every project untouched for 30+ days. Your code is not touched.",
          after: "Run npm install or pnpm install before working on one of these projects again. Never cleaned automatically.",
          safety: .manual, auto: false,
+         isHere: { exists(npmCache) || hasTool("node") },
          measure: { projectMeasure(nodeTargets(minIdleDays: nodeIdleDays), folders: ["node_modules"], markers: ["package.json", "node_modules"], verb: "last touched") },
          clean: { reviewed in
              let targets = nodeTargets(minIdleDays: nodeIdleDays).filter { wasReviewed($0.path, reviewed) }

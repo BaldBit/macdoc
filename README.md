@@ -38,6 +38,8 @@ Everything on one screen, updated every 1.5 seconds and animated smoothly, while
 
 ![The Clean Up tab: free space ring and a card for each cache with its size and a Safe badge](docs/images/cleanup.jpg)
 
+You only see cards for things your Mac has: without Docker or Xcode, there's nothing about them.
+
 One card per cache, with its size, a safety badge and **What gets deleted**: what is removed, what happens afterwards, and the exact folders, projects or devices. Pick what to clean, review the list with its total, and watch each step tick off with a live count of space freed, read from the disk itself.
 
 **Cleaned when you choose (or automatically):** Docker unused images and build cache, app caches (skipping macOS's own and any app that's open), Flutter build caches, Xcode build data and device files, unused pnpm packages, old Homebrew versions, uv and npm caches, Docker installer leftovers, old logs and broken Simulator devices.
@@ -94,7 +96,7 @@ MacDoc lives in the menu bar: a small ring each for disk space and memory (and p
 - **Keep awake**: stops the Mac and its screen from sleeping, until you turn it off or quit
 - One click to clean the safe items
 
-**Automatic cleaning:** every 30 minutes, if free space is under 20 GB, MacDoc cleans the items marked automatic (at most once a day). It never starts before you finish the welcome screen, where you can switch it off. Docker is skipped if it isn't running and keeps its stopped containers, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
+**Automatic cleaning:** every 30 minutes, if free space is under a limit that suits your disk (13 to 33 GB, shown in Settings), MacDoc cleans the items marked automatic (at most once a day). It never starts before you finish the welcome screen, where you can switch it off. Docker is skipped if it isn't running and keeps its stopped containers, Flutter caches are cleared only in projects not built for 14 days, and `node_modules` is never cleaned automatically. You get a notification if space stays low or a restart is due.
 
 Everything it does is written to `~/Library/Logs/MacDoc.log`.
 

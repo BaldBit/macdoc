@@ -96,7 +96,7 @@ struct ProcessesView: View {
                 Label("Swap", systemImage: "arrow.left.arrow.right.circle.fill").font(.headline)
                     .foregroundStyle(swapGB >= swapWarnGB ? .orange : .blue)
                 Text(swapGB < 0.05 ? "None right now" : String(format: "%.1f GB", swapGB)).font(.system(size: 30, weight: .bold, design: .rounded))
-                Text("Memory moved onto your disk when apps need more than your Mac has. It's what filled your disk before. Quitting big apps clears it, and so does restarting.")
+                Text("Memory moved onto your disk when apps need more than your Mac has. Quitting big apps clears it, and so does restarting.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("Compressed: \(formatBytes(Int64(monitor.memory.compressed)))")
                     .font(.caption2).foregroundStyle(.tertiary)

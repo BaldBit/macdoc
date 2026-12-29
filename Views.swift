@@ -312,7 +312,7 @@ struct MainWindow: View {
     }
 
     var headline: String {
-        model.free < warnBelow ? "You're running low on space" : model.free < 30 * gb ? "Space is getting tight" : "Your disk looks healthy"
+        model.free < warnBelow ? "You're running low on space" : model.free < tightBelow ? "Space is getting tight" : "Your disk looks healthy"
     }
 
     var subline: String {
@@ -357,9 +357,9 @@ struct MainWindow: View {
             }
             .buttonStyle(.borderless)
 
-            let biggest = max(items.map { model.sizes[$0.id]?.bytes ?? 0 }.max() ?? 1, 1)
+            let biggest = max(model.shownItems.map { model.sizes[$0.id]?.bytes ?? 0 }.max() ?? 1, 1)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                ForEach(Array(model.shownItems.enumerated()), id: \.element.id) { index, item in
                     ItemCard(model: model, item: item, fraction: Double(model.sizes[item.id]?.bytes ?? 0) / Double(biggest),
                              expanded: expanded == item.id) {
                         withAnimation(.spring(duration: 0.4)) { expanded = expanded == item.id ? nil : item.id }

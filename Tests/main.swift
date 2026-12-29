@@ -71,8 +71,8 @@ let projects = "\(root)/projects"
 for p in ["projects/plain", "projects/two\nlines", "projects/plain/node_modules/dep"] {
     make(p); try! Data().write(to: URL(fileURLWithPath: "\(root)/\(p)/package.json"))
 }
-check(Set(findProjects(marker: "package.json", in: projects).map(\.path)) == ["\(projects)/plain", "\(projects)/two\nlines"],
-      "a line break in a name stays part of it: \(findProjects(marker: "package.json", in: projects).map(\.path))")
+check(Set(findProjects(marker: "package.json", in: [projects]).map(\.path)) == ["\(projects)/plain", "\(projects)/two\nlines"],
+      "a line break in a name stays part of it: \(findProjects(marker: "package.json", in: [projects]).map(\.path))")
 check(sizesOf(["\(projects)/plain", "\(projects)/two\nlines"]).map(\.path) == ["\(projects)/plain"], "sizes only for paths asked about")
 check(wasReviewed("/a", nil) && wasReviewed("/a", ["/a"]) && !wasReviewed("/b", ["/a"]) && !wasReviewed("/a", []), "only what was shown goes")
 check(sh("command -v rm du find").out.split(separator: "\n").allSatisfy { $0.hasPrefix("/bin/") || $0.hasPrefix("/usr/bin/") }, "macOS's own tools are used")
@@ -163,6 +163,31 @@ Task.detached {
 ready.wait()
 check(handed.sorted() == Array(0..<20), "every item is handed over once, with its own result: \(handed)")
 check((2...3).contains(most), "runs side by side, never more than the limit: \(most)")
+
+// MARK: Other people's Macs
+
+check([128, 245, 500, 2000].map { lowSpaceLimit(disk: $0 * gb) / gb } == [10, 15, 25, 25], "low space suits the disk")
+check([8, 16, 32, 128].map { swapLimit(memory: UInt64($0) << 30) } == [4, 8, 16, 16], "swap limit suits the memory")
+let someone = "\(root)/someone"
+func flutterProject(_ path: String, _ parts: [String]) {
+    for part in parts { make("someone/\(path)/\(part)") }
+    try! Data().write(to: URL(fileURLWithPath: "\(someone)/\(path)/pubspec.yaml"))
+    for item in ["", "/pubspec.yaml"] + parts.map({ "/" + $0 }) {
+        try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -40 * 86400)], ofItemAtPath: "\(someone)/\(path)\(item)")
+    }
+}
+let anywhere = ["my stuff/2024/client's app", "Desktop/app", "Größe/a/b/c/app", "work"]
+for path in anywhere { flutterProject(path, ["build", ".dart_tool"]) }
+flutterProject("Documents/handmade", ["build"])
+for path in ["Library/thing", ".hidden/thing", "Applications/thing", "sdk/flutter/packages/tool"] { flutterProject(path, ["build", ".dart_tool"]) }
+make("someone/sdk/flutter/bin/flutter")
+func found(automatic: Bool, days: Double = 14) -> Set<String> {
+    Set(flutterTargets(minIdleDays: days, automatic: automatic, in: projectPlaces(in: someone)).map { String($0.path.dropFirst(someone.count + 1)) })
+}
+check(found(automatic: true) == Set(anywhere), "projects are found wherever they are, and nothing else: \(found(automatic: true))")
+check(found(automatic: false) == Set(anywhere + ["Documents/handmade"]), "a build folder Flutter may not have made is only offered for review: \(found(automatic: false))")
+check(found(automatic: true, days: 60).isEmpty, "projects used lately are left alone")
+check(hasTool("ls") && !hasTool("no-such-tool-here"), "finds installed tools only")
 
 // MARK: When the disk is measured again
 
