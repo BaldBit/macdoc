@@ -40,11 +40,13 @@ Everything on one screen, updated every 1.5 seconds and animated smoothly, while
 
 You only see cards for things your Mac has: without Docker or Xcode, there's nothing about them.
 
-One card per cache, with its size, a safety badge and **What gets deleted**: what is removed, what happens afterwards, and the exact folders, projects or devices. Pick what to clean, review the list with its total, and watch each step tick off with a live count of space freed, read from the disk itself.
+One card per cache, with its size, a safety badge and **What gets deleted**: what is removed, what happens afterwards, and the exact folders, projects or devices, in a popup where you can delete one folder or all of them. Pick what to clean, review the list with its total, and watch each step tick off with a live count of space freed, read from the disk itself.
 
 **Cleaned when you choose (or automatically):** Docker unused images and build cache, app caches (skipping macOS's own and any app that's open), Flutter build caches, Xcode build data and device files, unused pnpm packages, old Homebrew versions, uv and npm caches, Docker installer leftovers, old logs and broken Simulator devices.
 
 **Only when you ask:** Dart and Flutter package downloads, Maven and Gradle downloads, and `node_modules` in projects you haven't touched.
+
+**Listed for you to review:** apps with no sign of use for 3 months and installers downloaded over a month ago, wherever you keep them. They're only for you to review: nothing is ticked or removed automatically, and what you remove goes to the Trash. Apps that are running or work in the background aren't listed.
 
 **Yours to decide:** Downloads (its biggest files listed, each with Show in Finder and Move to Trash), Trash, iPhone backups, Xcode archives and Time Machine snapshots. MacDoc never deletes these on its own.
 

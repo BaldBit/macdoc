@@ -19,10 +19,26 @@ struct Node: Identifiable, Codable {
     var id: String { path }
 }
 
+/// Whether `path` is a library or bundle (a folder shown as one file, such as a Photos library),
+/// or sits inside one. Its app looks after it: losing it, or a piece of it, loses everything in it.
+func inPackage(_ path: String) -> Bool {
+    var part = path
+    while part.count > home.count, part != "/" {
+        let ending = (part as NSString).pathExtension.lowercased()
+        // The endings are for ones whose app isn't installed, which macOS shows as plain folders.
+        if ending.hasSuffix("library") || ending.hasSuffix("bundle") || ["utm", "pvm", "vmwarevm"].contains(ending)
+            || NSWorkspace.shared.isFilePackage(atPath: part) { return true }
+        part = (part as NSString).deletingLastPathComponent
+    }
+    return false
+}
+
 struct BigFile: Identifiable, Codable {
     let path: String
     let bytes: Int64
     let modified: Date?
+    /// A library or bundle, or a file inside one.
+    let packaged: Bool
     var id: String { path }
     var name: String { (path as NSString).lastPathComponent }
     var folder: String { short((path as NSString).deletingLastPathComponent) }
@@ -35,11 +51,12 @@ struct BigFile: Identifiable, Codable {
         if path.contains("/EdgeUpdater/") || path.contains("/GoogleUpdater/") { return "An app updater's copy. It is replaced on the next update." }
         if path.contains("/claude-code") { return "A Claude Code version. Old versions are cleaned up by Claude itself." }
         if inLibrary { return "Inside an app's own data. Remove it from the app, not here." }
+        if packaged && !path.hasSuffix(".app") { return "Part of a library. Manage it in the app that made it." }
         return nil
     }
 
-    /// Only plain files outside app data can go to the Trash from here.
-    var canTrash: Bool { !inLibrary && !path.hasSuffix(".app") }
+    /// Only plain files outside app data and libraries can go to the Trash from here.
+    var canTrash: Bool { !inLibrary && !packaged }
 }
 
 struct Segment: Identifiable, Codable {
@@ -71,7 +88,7 @@ struct Segment: Identifiable, Codable {
 /// measure everything again each time the app starts.
 struct SpaceSnapshot: Codable {
     /// Bumped when what's measured changes, so older saved results are measured again.
-    static let currentVersion = 4
+    static let currentVersion = 5
     var version = SpaceSnapshot.currentVersion
     var date: Date
     var fullDiskAccess: Bool
@@ -211,6 +228,7 @@ final class SpaceModel: ObservableObject {
     @Published var measuring = false
     @Published var segments: [Segment] = []
     @Published var bigFiles: [BigFile] = []
+    @Published var trashing = false
     @Published var findingFiles = false
     /// When measuring the numbers shown began (nil while measuring for the first time).
     @Published var measuredAt: Date?
@@ -506,7 +524,7 @@ final class SpaceModel: ObservableObject {
                 let bytes = isDir.boolValue ? sizeOf([path]) : allocatedSize(path)
                 guard bytes > 100_000_000 else { continue } // online-only cloud files take no space here
                 let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-                files.append(BigFile(path: path, bytes: bytes, modified: modified))
+                files.append(BigFile(path: path, bytes: bytes, modified: modified, packaged: inPackage(path)))
             }
             let top = Array(files.sorted { $0.bytes > $1.bytes }.prefix(20))
             await MainActor.run {
@@ -533,6 +551,28 @@ final class SpaceModel: ObservableObject {
             changed()
         } catch {
             log("Couldn't move \(short(path)) to the Trash: \(error.localizedDescription)")
+        }
+    }
+
+    /// Moves every listed file that may go to the Trash, after asking.
+    func confirmTrashAll() {
+        let files = bigFiles.filter(\.canTrash)
+        guard !files.isEmpty, !trashing else { return }
+        guard confirmAll("Move all \(files.count) files to the Trash?", files.map { ($0.name, $0.bytes) },
+                         "\(formatBytes(files.reduce(0) { $0 + $1.bytes })) in all. These can be your own videos, documents or apps, so check the list first. " + trashNote,
+                         button: "Move All to Trash") else { return }
+        trashing = true
+        Task.detached {
+            let stayed = trashFiles(files.map(\.path))
+            await MainActor.run {
+                self.trashing = false
+                let left = Set(stayed.map(\.path))
+                for file in files where !left.contains(file.path) { self.log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))") }
+                stayed.forEach { self.log("Couldn't move \(short($0.path)) to the Trash: \($0.why)") }
+                withAnimation(.spring) { self.bigFiles.removeAll { f in files.contains { $0.path == f.path } && !left.contains(f.path) } }
+                if left.count < files.count { self.changed() }
+                tellStayed(stayed.map { (($0.path as NSString).lastPathComponent, $0.why) })
+            }
         }
     }
 
@@ -992,12 +1032,18 @@ struct SpaceView: View {
             }
             Text("Single files and app copies over 100 MB that are really on this Mac (online-only cloud files are left out).")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            let mine = space.bigFiles.filter(\.canTrash).count
+            if mine > 0 {
+                ListCount(text: mine == space.bigFiles.count ? "\(mine) files" : "\(space.bigFiles.count) files, \(mine) you can delete here",
+                          button: "Delete all…", disabled: space.trashing) { space.confirmTrashAll() }
+            }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 6) {
                 ForEach(space.bigFiles) { file in
                     BigFileRow(file: file) { space.confirmTrash(path: file.path, bytes: file.bytes) }
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        .transition(.listRow)
                 }
             }
+            .rowsStayInside()
             if space.bigFiles.isEmpty && !space.findingFiles {
                 Text("No big files found.").font(.caption).foregroundStyle(.secondary)
             }

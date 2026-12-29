@@ -165,6 +165,12 @@ func daysSinceModified(_ path: String) -> Double? {
     return Date().timeIntervalSince(date) / 86400
 }
 
+/// When a file or app arrived in its folder.
+func dateAdded(_ path: String) -> Date? {
+    let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
+    return values?.addedToDirectoryDate ?? values?.creationDate
+}
+
 func ago(_ days: Double) -> String {
     switch days {
     case ..<1: return "today"
@@ -248,17 +254,23 @@ func inFlutterSDK(_ path: String) -> Bool {
     return false
 }
 
-/// Folders holding `marker`, wherever they are; a project is known by what's in it, not by where
-/// it is. Skips hidden, dependency and build folders, apps and photo libraries.
+/// Files whose name matches one of `names`, wherever they are in `places`. Skips hidden, dependency
+/// and build folders, apps and photo libraries.
 /// Paths are split at NUL, the one character a name can't hold: a line break in a folder's
 /// name would otherwise read as a path to somewhere else.
-func findProjects(marker: String, in places: [String] = projectPlaces()) -> [Project] {
+func findFiles(_ names: [String], in places: [String]) -> [String] {
     guard !places.isEmpty else { return [] }
     let skip = (["-name '.?*'", "-name node_modules", "-name build", "-name '*.app'", "-name '*.photoslibrary'"]
         + (fullDiskAccess ? [] : protectedPaths.map { "-path \(q($0))" })).joined(separator: " -o ")
-    let cmd = "find \(places.map(q).joined(separator: " ")) -maxdepth 9 \\( \(skip) \\) -prune -o -name \(q(marker)) -print0 2>/dev/null"
-    return sh(cmd).out.split(separator: "\0").filter { path in places.contains { path.hasPrefix($0 + "/") } }
-        .map { Project(path: (String($0) as NSString).deletingLastPathComponent) }
+    let wanted = names.map { "-iname \(q($0))" }.joined(separator: " -o ")
+    let cmd = "find \(places.map(q).joined(separator: " ")) -maxdepth 9 \\( \(skip) \\) -prune -o -type f \\( \(wanted) \\) -print0 2>/dev/null"
+    return sh(cmd).out.split(separator: "\0").map(String.init)
+        .filter { path in places.contains { path == $0 || path.hasPrefix($0 + "/") } }
+}
+
+/// Folders holding `marker`: a project is known by what's in it, not by where it is.
+func findProjects(marker: String, in places: [String] = projectPlaces()) -> [Project] {
+    findFiles([marker], in: places).map { Project(path: ($0 as NSString).deletingLastPathComponent) }
 }
 
 let flutterCaches = ["build", ".dart_tool"]
@@ -379,6 +391,8 @@ struct Measurement {
     var details: [String] = []
     /// The folders behind `details`, for items that look for them again when cleaning.
     var folders: Set<String> = []
+    /// The same folders one by one, for items whose folders can also go one at a time.
+    var files: [ReviewFile] = []
 }
 
 enum Safety {

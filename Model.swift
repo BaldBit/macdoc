@@ -49,6 +49,43 @@ struct CleanRun {
     }
 }
 
+/// Asks before several things go at once: how many, how big, which ones and what it means.
+/// Return cancels, so a stray key press deletes nothing.
+@MainActor
+func confirmAll(_ title: String, _ files: [(name: String, bytes: Int64)], _ info: String, button: String) -> Bool {
+    NSApp.activate(ignoringOtherApps: true)
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = title
+    let named = files.prefix(10).map { "• \($0.name) (\(formatBytes($0.bytes)))" } + (files.count > 10 ? ["and \(files.count - 10) more"] : [])
+    alert.informativeText = info + (named.isEmpty ? "" : "\n\n" + named.joined(separator: "\n"))
+    let go = alert.addButton(withTitle: button)
+    go.hasDestructiveAction = true
+    go.keyEquivalent = ""
+    alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
+    return alert.runModal() == .alertFirstButtonReturn
+}
+
+/// Says which things couldn't go, and why.
+@MainActor
+func tellStayed(_ stayed: [(name: String, why: String)]) {
+    guard !stayed.isEmpty else { return }
+    let alert = NSAlert()
+    alert.messageText = stayed.count == 1 ? "“\(stayed[0].name)” couldn't go completely" : "\(stayed.count) couldn't go completely"
+    alert.informativeText = stayed.prefix(10).map { "\($0.name): \($0.why)" }.joined(separator: "\n")
+    alert.runModal()
+}
+
+let trashNote = "They go to the Trash, so you can put them back until you empty it. The space is freed once the Trash is emptied."
+
+/// Moves files to the Trash and says which stayed.
+func trashFiles(_ paths: [String]) -> [(path: String, why: String)] {
+    paths.compactMap { path in
+        do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil); return nil }
+        catch { return (path, error.localizedDescription) }
+    }
+}
+
 @MainActor
 final class Model: ObservableObject {
     @Published var free: Int64 = 0
@@ -74,14 +111,91 @@ final class Model: ObservableObject {
             try FileManager.default.trashItem(at: URL(fileURLWithPath: file.path), resultingItemURL: nil)
             log("Moved to Trash: \(short(file.path)) (\(formatBytes(file.bytes)))")
             diskChangedAt = Date()
-            withAnimation(.spring(duration: 0.5)) {
-                for i in review.indices where review[i].files.contains(file) {
-                    review[i].files.removeAll { $0 == file }
-                    review[i].bytes = review[i].bytes.map { max($0 - file.bytes, 0) }
-                }
-            }
+            dropFromReview(file)
         } catch {
             log("Couldn't move \(short(file.path)) to the Trash: \(error.localizedDescription)")
+        }
+    }
+    /// Files on their way out, by path: their rows show it.
+    @Published var removing: Set<String> = []
+
+    /// Moves everything a review card lists to the Trash, after asking.
+    func confirmTrashAll(_ spot: ReviewSpot) {
+        let files = spot.files, apps = files.contains { $0.app != nil }
+        guard !files.isEmpty, removing.isEmpty else { return }
+        let size = formatBytes(files.reduce(0) { $0 + $1.bytes }), count = "\(files.count) \(apps ? "app" : "file")\(files.count == 1 ? "" : "s")"
+        var info = "\(size) in all. " + trashNote
+        if apps { info += " Their settings and saved data go too, and macOS may ask for your password for some. To choose what each one takes with it, uninstall it on its own." }
+        if spot.id == "downloads" { info += " Only the ones listed here go; the rest of Downloads stays." }
+        guard confirmAll(apps ? "Uninstall all \(count)?" : "Move all \(count) to the Trash?", files.map { ($0.name, $0.bytes) }, info,
+                         button: apps ? "Uninstall All" : "Move All to Trash") else { return }
+        removing = Set(files.map(\.path))
+        Task.detached {
+            let all = apps ? installedApps() : []
+            var stayed: [(name: String, why: String)] = []
+            for file in files {
+                var bytes = file.bytes, problem: String?, went = true
+                if let app = file.app { (went, bytes, problem) = uninstall(app, bytes: file.bytes, among: all) }
+                else { problem = trashFiles([file.path]).first?.why; went = problem == nil }
+                if let problem { stayed.append((file.name, problem)) }
+                let moved = bytes, why = problem, gone = went
+                await MainActor.run {
+                    self.removing.remove(file.path)
+                    if let why { self.log("Couldn't move all of \(short(file.path)) to the Trash: \(why)") }
+                    guard gone else { return }
+                    self.log("\(file.app == nil ? "Moved to Trash" : "Uninstalled"): \(short(file.path)) (\(formatBytes(moved)))")
+                    self.diskChangedAt = Date()
+                    self.dropFromReview(file)
+                }
+            }
+            let left = stayed
+            await MainActor.run { tellStayed(left) }
+        }
+    }
+
+    /// Deletes one of an item's folders after asking. Goes through the item's own cleaning, which
+    /// checks again: a cache whose app is open by now stays.
+    func confirmDelete(_ file: ReviewFile, of item: Item) {
+        guard !isCleaning, removing.isEmpty,
+              confirmAll(file.parts.isEmpty ? "Delete “\(file.name)”?" : "Delete \(file.parts.joined(separator: " and ")) from “\(file.name)”?", [],
+                         "\(formatBytes(file.bytes)) in \(short(file.path)).\(file.parts.isEmpty ? "" : " The rest of the project stays.")\n\n\(item.after)\n\nIt's deleted right away, not moved to the Trash.",
+                         button: "Delete") else { return }
+        removing = [file.path]
+        Task.detached {
+            let outcome = item.clean([file.path])
+            await MainActor.run {
+                self.removing = []
+                self.log("\(item.title), \(short(file.path)): \(outcome.text)")
+                guard case .done = outcome else { tellStayed([(file.name, outcome.text)]); return }
+                withAnimation(.spring(duration: 0.5)) {
+                    self.sizes[item.id]?.files.removeAll { $0 == file }
+                    self.sizes[item.id]?.folders.remove(file.path)
+                    self.sizes[item.id]?.bytes -= file.bytes
+                }
+                self.refreshQuick()
+                self.diskChangedAt = Date()
+            }
+        }
+    }
+
+    /// Cleans one whole item after asking, and says whether it started.
+    func confirmDeleteAll(of item: Item) -> Bool {
+        guard !isCleaning, removing.isEmpty, let measured = sizes[item.id] else { return false }
+        guard confirmAll("Delete everything listed under \(item.title)?", measured.files.map { ($0.name, $0.bytes) },
+                         "\(formatBytes(measured.bytes))\(measured.files.isEmpty ? measured.note.map { " (\($0))" } ?? "" : " in all").\n\n\(item.removes)\n\n\(item.after)\n\nIt's deleted right away, not moved to the Trash.",
+                         button: "Delete All") else { return false }
+        clean([item], automatic: false)
+        return true
+    }
+
+    /// Takes a removed file off the cards, and its size off the folder it was in.
+    func dropFromReview(_ file: ReviewFile) {
+        withAnimation(.spring(duration: 0.5)) {
+            for i in review.indices where review[i].files.contains(file) || review[i].openPath.map({ file.path.hasPrefix($0 + "/") }) == true {
+                review[i].files.removeAll { $0 == file }
+                review[i].bytes = review[i].bytes.map { max($0 - file.bytes, 0) }
+            }
+            review.removeAll { foundForReview.contains($0.id) && $0.files.isEmpty }
         }
     }
     @Published var hasFullDiskAccess = fullDiskAccess
@@ -178,6 +292,8 @@ final class Model: ObservableObject {
     var lowSpace: Bool { total > 0 && free < warnBelow }
     var healthColor: Color { free < warnBelow ? .red : free < tightBelow ? .orange : .green }
     var cleanable: Int64 { items.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
+    /// Apps and installers found for you to look through.
+    var reviewBytes: Int64 { review.filter { foundForReview.contains($0.id) }.reduce(0) { $0 + ($1.bytes ?? 0) } }
     var selectedItems: [Item] { items.filter { selected.contains($0.id) && (sizes[$0.id]?.bytes ?? 0) > 0 } }
     var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
     var isCleaning: Bool { run.map { !$0.finished } ?? false }

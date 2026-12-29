@@ -15,6 +15,10 @@ struct InstalledApp: Identifiable, Equatable {
     let helperIDs: Set<String>
     var bytes: Int64?
     var lastUsed: Date?
+    /// When it was put in its folder.
+    var added: Date?
+    /// When its own settings or saved windows last changed, which mostly happens while it's open.
+    var settingsChanged: Date?
     var id: String { path }
 }
 
@@ -188,6 +192,12 @@ private func helperIDs(in app: String) -> Set<String> {
     return ids
 }
 
+private func settingsChanged(_ id: String, places: LibraryPlaces = LibraryPlaces()) -> Date? {
+    ["Preferences/\(id).plist", "Saved Application State/\(id).savedState", "HTTPStorages/\(id)", "Caches/\(id)",
+     "Containers/\(id)/Data/Library/Preferences/\(id).plist"].map { "\(places.user)/\($0)" }.filter(exists)
+        .compactMap { (try? FileManager.default.attributesOfItem(atPath: $0))?[.modificationDate] as? Date }.max()
+}
+
 func readApp(_ path: String) -> InstalledApp? {
     let info = infoPlist(path)
     guard let id = info["CFBundleIdentifier"] as? String, !id.isEmpty else { return nil }
@@ -197,7 +207,7 @@ func readApp(_ path: String) -> InstalledApp? {
         + ["CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"].compactMap { info[$0] as? String }
     let item = MDItemCreate(nil, path as CFString)
     return InstalledApp(path: path, name: shown, bundleID: id, names: Set(names.map { $0.lowercased() }), helperIDs: helperIDs(in: path),
-                        lastUsed: item.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) } as? Date)
+                        lastUsed: item.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) } as? Date, added: dateAdded(path), settingsChanged: settingsChanged(id))
 }
 
 /// Apps in the Applications folders, including those one folder down.
@@ -220,6 +230,30 @@ func canUninstall(_ app: InstalledApp) -> Bool {
     return lstat(app.path, &info) == 0 && info.st_flags & UInt32(SF_RESTRICTED) == 0
 }
 
+// MARK: - Apps you may not need
+
+let unusedAfterDays = 90.0
+
+/// What this Mac runs without you opening it: programs running now, background helpers that
+/// are switched on, and the developer tools in use.
+func backgroundUse() -> (programs: [String], labels: [String]) {
+    let helpers = startupItems().filter(\.enabled)
+    let running = sh("ps -axo comm=").out.split(separator: "\n").map(String.init)
+    let tools = hasDeveloperTools() ? [sh("xcode-select -p").out.trimmingCharacters(in: .whitespacesAndNewlines)] : []
+    return (running + helpers.map(\.program) + tools, helpers.map { $0.label.lowercased() })
+}
+
+/// Apps with no sign of use for `unusedAfterDays`. macOS often has no record of when an app was
+/// last opened, so its settings and the day it was added must be that old too.
+func unusedApps(_ apps: [InstalledApp], programs: [String], labels: [String], now: Date = Date()) -> [InstalledApp] {
+    apps.filter { app in
+        guard let seen = [app.lastUsed, app.settingsChanged, app.added].compactMap({ $0 }).max(),
+              now.timeIntervalSince(seen) >= unusedAfterDays * 86400 else { return false }
+        let id = app.bundleID.lowercased()
+        return !programs.contains { $0.hasPrefix(app.path + "/") } && !labels.contains { $0 == id || $0.hasPrefix(id + ".") }
+    }
+}
+
 // MARK: - Removing
 
 /// Moves an app to the Trash. Apps installed by the App Store or an installer belong to the
@@ -230,6 +264,23 @@ func trashApp(_ path: String) -> String? {
         let r = sh("osascript -e \(q("tell application \"Finder\" to delete (POSIX file \"\(target)\" as alias)"))")
         return FileManager.default.fileExists(atPath: path) ? (r.out.isEmpty ? error.localizedDescription : r.out) : nil
     }
+}
+
+/// Whether any program inside the app is running.
+func isRunning(_ app: InstalledApp) -> Bool {
+    NSWorkspace.shared.runningApplications.contains { $0.bundleURL.map { $0.path == app.path || $0.path.hasPrefix(app.path + "/") } == true }
+}
+
+/// Uninstalls one of several apps, taking what the uninstaller ticks by itself: the app and the files
+/// carrying its identifier. Returns what went, or why the app or some of its files stayed.
+func uninstall(_ app: InstalledApp, bytes: Int64, among all: [InstalledApp]) -> (gone: Bool, bytes: Int64, problem: String?) {
+    if isRunning(app) { return (false, 0, "it's open") }
+    let files = leftovers(of: app, among: all).filter { $0.match == .exact && !$0.needsAdmin }
+    // The app goes first: if it can't go, its files must stay.
+    if let problem = trashApp(app.path) { return (false, 0, problem) }
+    let failed = trashLeftovers(files)
+    return (true, bytes + files.filter { !failed.contains($0) }.reduce(0) { $0 + $1.bytes },
+            failed.isEmpty ? nil : "the app went, but these stayed: " + failed.map { short($0.path) }.joined(separator: ", "))
 }
 
 /// Moves leftovers to the Trash and returns the ones that couldn't be moved.
