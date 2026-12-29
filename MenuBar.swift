@@ -228,23 +228,36 @@ struct MenuBarRing: View {
 /// MacDoc's icon on its own. A template, so macOS colours it like the icons beside it on any menu bar.
 @MainActor
 func menuBarGlyph() -> NSImage {
+    let image = NSImage(size: NSSize(width: 18, height: 18))
     let renderer = ImageRenderer(content: MenuBarGlyph())
-    renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-    let image = renderer.nsImage ?? NSImage()
+    for scale in [1.0, 2.0] {   // one per kind of screen, so neither shows a rescaled picture
+        renderer.scale = scale
+        guard let drawn = renderer.cgImage else { continue }
+        let rep = NSBitmapImageRep(cgImage: drawn)
+        rep.size = image.size
+        image.addRepresentation(rep)
+    }
     image.isTemplate = true
     image.accessibilityDescription = "MacDoc"
     return image
 }
 
-/// The disk ring with the cross, kept to whole points so it stays sharp at this size.
+/// The app icon's shapes at menu bar size: its four ring pieces, as in icon/MakeIcon.swift, and its bold cross.
 struct MenuBarGlyph: View {
+    private let cuts = [0, 0.38, 0.60, 0.76]
+
     var body: some View {
         ZStack {
-            Circle().inset(by: 1.25).stroke(lineWidth: 2.5).opacity(0.35)
-            Circle().inset(by: 1.25).trim(from: 0, to: 0.7)
-                .stroke(style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 2, height: 8)
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 8, height: 2)
+            ZStack {
+                Circle().inset(by: 1.7).stroke(lineWidth: 3.4)
+                ForEach(cuts, id: \.self) { cut in
+                    Rectangle().frame(width: 1.5, height: 6).offset(y: -7)
+                        .rotationEffect(.degrees(cut * 360)).blendMode(.destinationOut)
+                }
+            }
+            .compositingGroup()
+            RoundedRectangle(cornerRadius: 0.7).frame(width: 3, height: 8)
+            RoundedRectangle(cornerRadius: 0.7).frame(width: 8, height: 3)
         }
         .foregroundStyle(.black)
         .frame(width: 18, height: 18)
