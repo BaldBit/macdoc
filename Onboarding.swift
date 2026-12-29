@@ -102,11 +102,9 @@ struct OnboardingView: View {
                 Label("Full Disk Access is on", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
             } else {
                 HStack(alignment: .center, spacing: 14) {
-                    DragAppTile()
+                    if !accessNeedsReview { DragAppTile() }
                     VStack(alignment: .leading, spacing: 8) {
-                        instruction(1, "Click Open Settings.")
-                        instruction(2, "Drag the MacDoc tile into the list, or click + and pick it.")
-                        instruction(3, "Make sure its switch is on. Already listed and on? Select it, click −, then add it again: an older copy may be listed.")
+                        AccessSteps(steps: accessSteps(review: accessNeedsReview, canDrag: true))
                         HStack {
                             Button { openFullDiskAccessSettings(); withAnimation { openedSettings = true } } label: {
                                 Label("Open Settings", systemImage: "gearshape.fill")
@@ -119,7 +117,7 @@ struct OnboardingView: View {
                             }
                         }
                         if openedSettings {
-                            Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart MacDoc (or Quit & Reopen in Settings).")
+                            Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart MacDoc.")
                                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -166,14 +164,6 @@ struct OnboardingView: View {
                  text: "When free space drops under \(Int(autoCleanBelow / gb)) GB, MacDoc clears things that come back by themselves: caches, build leftovers and old logs. Never your documents. At most once a day.") {
             Toggle("Clean automatically when space runs low", isOn: $autoClean.animation(.spring(duration: 0.6, bounce: 0.4)))
                 .toggleStyle(.switch)
-        }
-    }
-
-    func instruction(_ n: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(n)").font(.caption.bold()).frame(width: 18, height: 18)
-                .background(.white.opacity(0.12), in: Circle())
-            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -230,6 +220,43 @@ struct StepCard<Content: View>: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
             .strokeBorder(done ? Color.green.opacity(0.5) : .white.opacity(0.1), lineWidth: done ? 1.5 : 1))
         .animation(.spring(duration: 0.6, bounce: 0.4), value: done)
+    }
+}
+
+/// Since 27.3 macOS no longer lists apps by itself or lets you drag them in, opens Privacy & Security
+/// instead of the list, and asks you to review what the permission allows.
+let accessNeedsReview = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+
+/// How to turn on Full Disk Access, as this version of macOS does it.
+func accessSteps(review: Bool, canDrag: Bool = false) -> [String] {
+    review ? ["Click **Open Settings**, scroll down and click **Full Disk Access**.",
+              "Scroll to the end of the list, click the small **+** under it, pick **MacDoc** in Applications and click **Add**.",
+              "macOS suggests choosing folders. Click **Bypass System Protections** instead.",
+              "Click each red **OK**, then **Turn On Full Disk Access**, and enter your password.",
+              "If macOS closes MacDoc, open it again."]
+           : ["Click **Open Settings**.",
+              "Find **MacDoc** in the list and turn on its switch.",
+              "Not in the list? " + (canDrag ? "Drag the MacDoc tile into it, or scroll" : "Scroll") + " to the very bottom, click the small **+** and pick **MacDoc** in Applications.",
+              "Come back and click **Restart MacDoc** if this is still here. Was its switch already on? Select MacDoc in the list, click **−** at the bottom, then add it again."]
+}
+
+struct AccessSteps: View {
+    let steps: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.orange).frame(width: 18, height: 18)
+                        .background(.orange.opacity(0.16), in: Circle())
+                    Text(LocalizedStringKey(step)).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if accessNeedsReview {
+                Text("macOS lists everything an app with this permission could do. MacDoc uses it to measure sizes and to clean what you allow. It's optional.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

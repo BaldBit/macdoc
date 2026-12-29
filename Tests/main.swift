@@ -268,6 +268,9 @@ let tips = memoryTips([usage("edge", 2_000_000_000), usage("other", 9_000_000_00
                       bundleID: { ["edge": "com.microsoft.edgemac", "docker": "com.docker.docker", "chrome": "com.google.Chrome"][$0] })
 check(tips.map(\.id) == ["docker", "edge"], "memory tips: big apps we have steps for, biggest first: \(tips.map(\.id))")
 
+check(!accessSteps(review: false).joined().contains("Drag") && accessSteps(review: false, canDrag: true).joined().contains("Drag"), "dragging is only suggested beside the tile")
+check(accessSteps(review: true).joined().contains("Bypass System Protections") && !accessSteps(review: true, canDrag: true).joined().contains("Drag"), "macOS 27.3 has its own steps")
+
 // MARK: System values
 
 let bootText = sh("sysctl -n kern.boottime").out   // "{ sec = 1766912345, usec = 0 } ..."

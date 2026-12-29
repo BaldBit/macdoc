@@ -1105,10 +1105,9 @@ struct FullDiskAccessCard: View {
                 Text("See everything, with one permission").font(.headline)
                 Text("macOS protects folders like Downloads, Documents, Desktop and other apps' data. Rather than pop up a request for each one, MacDoc skips them until you turn on Full Disk Access for it once. Then they're measured too, with no more pop-ups.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("In Settings: click +, choose MacDoc, then come back and click Restart MacDoc. Already listed and switched on? Select it, click − to remove it, then add it again: the entry may belong to an older copy.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                AccessSteps(steps: accessSteps(review: accessNeedsReview)).padding(.vertical, 4)
                 HStack {
-                    Button("Open Privacy Settings") { openFullDiskAccessSettings() }
+                    Button("Open Settings") { openFullDiskAccessSettings() }
                         .buttonStyle(.borderedProminent).tint(.orange)
                     Button("Restart MacDoc") { relaunch() }
                     Button("Show setup steps") { UserDefaults.standard.set(false, forKey: "onboarded") }
