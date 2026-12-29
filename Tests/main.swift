@@ -248,6 +248,15 @@ check(!stale(age: 3600, room: gb), "small changes don't count")
 check(!stale(age: 300, room: 3 * gb), "outside changes: not more than every 10 minutes")
 check(stale(age: 90000), "over a day old")
 
+func part(_ id: String, _ size: Int64) -> Segment { Segment(id: id, name: id, bytes: size * gb, symbol: "", explain: "") }
+func sizes(_ segments: [Segment]) -> [String: Int64] { Dictionary(uniqueKeysWithValues: segments.map { ($0.id, $0.bytes / gb) }) }
+let disk = [part("home", 100), part("swap", 4), part("rest", 6), part("free", 30)]
+check(sizes(updated(disk, capacity: 140 * gb, free: 31 * gb, swap: 4 * gb)) == ["home": 100, "swap": 4, "rest": 5, "free": 31], "used and free follow the disk")
+check(sizes(updated(disk, capacity: 140 * gb, free: 33 * gb, swap: gb)) == ["home": 100, "swap": 1, "rest": 6, "free": 33], "swap going back is not a change in your files")
+check(sizes(updated([part("home", 110), part("free", 30)], capacity: 140 * gb, free: 29 * gb, swap: 0)) == ["home": 110, "rest": 1, "free": 29], "new use shows as other until it's measured")
+check(updated(disk, capacity: 140 * gb, free: 40 * gb, swap: 4 * gb).allSatisfy { $0.bytes >= 0 }, "no part goes below nothing")
+check(clearableSpace() >= 0 && currentDiskSpace().free + clearableSpace() <= currentDiskSpace().total, "clearable space is within the disk")
+
 // MARK: Which app a process belongs to
 
 check(owner(of: "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/").key == dockerApp, "an app inside an app belongs to the outer one")

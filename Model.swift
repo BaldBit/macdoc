@@ -36,6 +36,8 @@ struct CleanRun {
     var steps: [Step]
     let startFree: Int64
     let automatic: Bool
+    /// Space that really came back, whatever macOS could have cleared by itself.
+    var freed: Int64 = 0
     var finished = false
 
     var progress: Double {
@@ -88,7 +90,10 @@ func trashFiles(_ paths: [String]) -> [(path: String, why: String)] {
 
 @MainActor
 final class Model: ObservableObject {
+    /// Free space as System Settings counts it: with what macOS clears by itself when room is needed.
     @Published var free: Int64 = 0
+    private var clearable: Int64 = 0
+    private var clearableRead = Date.distantPast
     @Published var total: Int64 = 0
     @Published var swapGB = 0.0
     @Published var uptimeDays = 0.0
@@ -255,9 +260,13 @@ final class Model: ObservableObject {
         // Swap shrinks over a few minutes after big apps quit.
         let swap = Double(swapSpace().used) / 1_073_741_824
         if abs(swap - swapGB) >= 0.25 { swapGB = swap }
+        if Date().timeIntervalSince(clearableRead) >= 60 {
+            clearableRead = Date()
+            Task.detached { let bytes = clearableSpace(); await MainActor.run { self.clearable = bytes } }
+        }
         let now = currentDiskSpace()
-        guard now.total > 0, !isCleaning, abs(now.free - free) >= 50_000_000 else { return }
-        free = now.free
+        guard now.total > 0, !isCleaning, abs(now.free + clearable - free) >= 50_000_000 else { return }
+        free = now.free + clearable
         total = now.total
     }
 
@@ -318,7 +327,9 @@ final class Model: ObservableObject {
             scan()
         }
         let space = currentDiskSpace()
-        free = space.free
+        clearable = clearableSpace()
+        clearableRead = Date()
+        free = space.free + clearable
         total = space.total
         swapGB = Double(swapSpace().used) / 1_073_741_824
         uptimeDays = daysSinceBoot()
@@ -400,7 +411,11 @@ final class Model: ObservableObject {
         poller = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                withAnimation(.snappy) { self.free = currentDiskSpace().free }
+                let now = currentDiskSpace().free
+                withAnimation(.snappy) {
+                    self.free = now + self.clearable
+                    if let start = self.run?.startFree { self.run?.freed = max(now - start, 0) }
+                }
             }
         }
         Task.detached {
@@ -428,8 +443,9 @@ final class Model: ObservableObject {
         diskChangedAt = Date()
         guard var finished = run else { return }
         finished.finished = true
+        finished.freed = max(currentDiskSpace().free - finished.startFree, 0)
         withAnimation(.spring) { run = finished }
-        log("Freed about \(formatBytes(max(free - finished.startFree, 0))), \(formatBytes(free)) free")
+        log("Freed about \(formatBytes(finished.freed)), \(formatBytes(free)) free")
         // Docker may have taken the front while it started and quit; bring the result back.
         if !finished.automatic { NSApp.activate(ignoringOtherApps: true) }
         selected.subtract(finished.steps.map(\.id))
@@ -457,7 +473,7 @@ final class Model: ObservableObject {
                 self.refreshQuick()
                 self.diskChangedAt = Date()
                 self.scanIfStale()
-                self.log("Trash: \(outcome.text), freed about \(formatBytes(max(self.free - before, 0)))")
+                self.log("Trash: \(outcome.text), freed about \(formatBytes(max(currentDiskSpace().free - before, 0)))")
             }
         }
     }

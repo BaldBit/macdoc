@@ -62,7 +62,7 @@ struct BigFile: Identifiable, Codable {
 struct Segment: Identifiable, Codable {
     let id: String
     let name: String
-    let bytes: Int64
+    var bytes: Int64
     let symbol: String
     let explain: String
     /// Still being measured: the size so far, shown as a placeholder that fills in.
@@ -88,9 +88,11 @@ struct Segment: Identifiable, Codable {
 /// measure everything again each time the app starts.
 struct SpaceSnapshot: Codable {
     /// Bumped when what's measured changes, so older saved results are measured again.
-    static let currentVersion = 5
+    static let currentVersion = 6
     var version = SpaceSnapshot.currentVersion
     var date: Date
+    /// Free space plus swap when it was measured.
+    var room: Int64
     var fullDiskAccess: Bool
     var folders: [String: [Node]]
     var segments: [Segment]
@@ -221,6 +223,23 @@ func spaceIsStale(measured: Date, changed: Date, roomThen: Int64, roomNow: Int64
     return age > 600 && abs(roomNow - roomThen) >= 2_000_000_000   // Finder, a download, Docker…
 }
 
+/// What's used but in none of the measured parts.
+func restSegment(_ bytes: Int64) -> Segment {
+    Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: bytes,
+            symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
+            explain: fullDiskAccess ? "Snapshots, system data no app may read, and small changes since the last measurement."
+                : "Desktop, Documents, Downloads, Trash, iCloud and apps' private data. Turn on Full Disk Access to see inside.")
+}
+
+/// A finished measurement with free space and swap as they are now, still adding up to the disk.
+func updated(_ segments: [Segment], capacity: Int64, free: Int64, swap: Int64) -> [Segment] {
+    var parts = segments.filter { $0.id != "rest" && $0.id != "free" }
+    if let i = parts.firstIndex(where: { $0.id == "swap" }) { parts[i].bytes = swap }
+    let rest = capacity - free - parts.reduce(0) { $0 + $1.bytes }
+    if rest > 0 { parts.append(restSegment(rest)) }
+    return parts + segments.filter { $0.id == "free" }.map { var s = $0; s.bytes = free; return s }
+}
+
 @MainActor
 final class SpaceModel: ObservableObject {
     @Published var current = diskRoot
@@ -237,6 +256,8 @@ final class SpaceModel: ObservableObject {
     var log: (String) -> Void = { _ in }
     /// Called after something here was moved to the Trash.
     var changed: () -> Void = {}
+    /// Free space plus swap when the numbers shown were measured.
+    private var measuredRoom: Int64 = 0
     private var began = Date()
     private var cache: [String: [Node]] = [:]
     private var loadToken = UUID()
@@ -253,16 +274,34 @@ final class SpaceModel: ObservableObject {
             segments = saved.segments
             bigFiles = saved.bigFiles
             measuredAt = saved.date
+            measuredRoom = saved.room
             return
         }
         measureEverything()
     }
 
+    /// Keeps used, free and swap right between measurements; the other parts stay as measured.
+    func follow(free: Int64, capacity: Int64) {
+        guard !overviewMeasuring, free > 0, capacity > 0, let root = cache[diskRoot] else { return }
+        let segs = updated(segments, capacity: capacity, free: free, swap: swapSpace().total)
+        let nodesNow = segs.map { seg in
+            let path = SpaceModel.rootPath(seg.id)
+            var node = root.first { $0.path == path } ?? Node(path: path, name: seg.name, isDir: false)
+            node.bytes = seg.bytes
+            return node
+        }
+        cache[diskRoot] = nodesNow
+        liveRoot = nodesNow
+        withAnimation(.spring(duration: 0.6)) {
+            segments = segs
+            if atRoot { nodes = nodesNow }
+        }
+    }
+
     /// Measures again in the background if the numbers no longer fit the disk.
     func refreshIfStale(changed: Date, free: Int64) {
         guard started, let measuredAt, !updating, !overviewMeasuring, !findingFiles, free > 0 else { return }
-        let roomThen = segments.filter { $0.id == "free" || $0.id == "swap" }.reduce(0) { $0 + $1.bytes }
-        guard spaceIsStale(measured: measuredAt, changed: changed, roomThen: roomThen, roomNow: free + swapSpace().total) else { return }
+        guard spaceIsStale(measured: measuredAt, changed: changed, roomThen: measuredRoom, roomNow: free + swapSpace().total) else { return }
         updating = true
         began = Date()
         progress = Progress()
@@ -309,11 +348,12 @@ final class SpaceModel: ObservableObject {
     private func startOverview() {
         Task.detached {
             let space = currentDiskSpace()
+            let clearable = clearableSpace()
             let volumes = apfsVolumes()
             let swap = swapSpace().total
             await MainActor.run {
                 self.progress.capacity = space.total
-                self.progress.free = space.free
+                self.progress.free = space.free + clearable
                 self.progress.macOS = volumes.macOS
                 self.progress.sims = volumes.simulators
                 self.progress.swap = swap
@@ -351,7 +391,7 @@ final class SpaceModel: ObservableObject {
                     explain: fullDiskAccess ? "Everything in your home folder: projects, downloads, app data and caches."
                         : "Your home folder, except the locked folders.", pending: !p.homeDone),
             Segment(id: "apps", name: "Applications", bytes: apps, symbol: "square.grid.2x2.fill",
-                    explain: "Apps in the Applications folder.", pending: p.apps == nil),
+                    explain: "What the Applications folder takes on disk. System Settings can show more, as it also counts macOS's own apps and others kept elsewhere.", pending: p.apps == nil),
             Segment(id: "macos", name: "macOS", bytes: macOS, symbol: "apple.logo",
                     explain: "macOS itself, its startup and recovery areas, and its working files. Normal; can't be removed.",
                     pending: p.macOS == nil || p.working == nil),
@@ -373,10 +413,7 @@ final class SpaceModel: ObservableObject {
             segs.append(Segment(id: "measuring", name: "Still measuring", bytes: rest, symbol: "hourglass",
                                 explain: "Used space not measured yet. It moves into the parts above as they finish.", pending: true))
         } else if rest > 0 {
-            segs.append(Segment(id: "rest", name: fullDiskAccess ? "Other" : "Locked folders", bytes: rest,
-                                symbol: fullDiskAccess ? "questionmark.folder.fill" : "lock.fill",
-                                explain: fullDiskAccess ? "Snapshots and system data no app may read."
-                                    : "Desktop, Documents, Downloads, Trash, iCloud and apps' private data. Turn on Full Disk Access to see inside."))
+            segs.append(restSegment(rest))
         }
         segs.append(Segment(id: "free", name: "Free", bytes: p.free, symbol: "checkmark.circle.fill",
                             explain: swap > 0 ? "Space you can still use." : "Space you can still use. No swap right now."))
@@ -412,8 +449,9 @@ final class SpaceModel: ObservableObject {
     private func saveIfComplete() {
         guard cache[diskRoot] != nil, !findingFiles, !updating || progress.isComplete else { return }
         measuredAt = began
+        measuredRoom = progress.free + (progress.swap ?? 0)
         updating = false
-        SpaceSnapshot(date: measuredAt!, fullDiskAccess: fullDiskAccess, folders: cache, segments: segments, bigFiles: bigFiles).save()
+        SpaceSnapshot(date: measuredAt!, room: measuredRoom, fullDiskAccess: fullDiskAccess, folders: cache, segments: segments, bigFiles: bigFiles).save()
     }
 
     var total: Int64 { nodes.reduce(0) { $0 + ($1.bytes ?? 0) } }
@@ -792,7 +830,9 @@ struct SpaceView: View {
 
     /// Only while you're looking: measuring reads the whole home folder.
     func keepCurrent() {
-        guard NSApp.isActive, !model.isCleaning else { return }
+        guard !model.isCleaning else { return }
+        space.follow(free: model.free, capacity: model.total)
+        guard NSApp.isActive else { return }
         space.refreshIfStale(changed: model.diskChangedAt, free: model.free)
     }
 
@@ -858,7 +898,7 @@ struct SpaceView: View {
             } else {
                 // The sum, so you never have to add it up yourself.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(formatBytes(total - free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
+                    Text(formatBytes((capacity > 0 ? capacity : total) - free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
                     Text("used").foregroundStyle(.secondary)
                     Text("+").foregroundStyle(.tertiary)
                     Text(formatBytes(free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit().foregroundStyle(.green)
@@ -867,6 +907,8 @@ struct SpaceView: View {
                     Text(formatBytes(capacity > 0 ? capacity : total)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
                     Text("disk capacity").foregroundStyle(.secondary)
                 }
+                Text("Free includes space macOS can clear by itself when it needs room, as in System Settings. Settings groups files by kind and MacDoc by where they are, so the parts below won't match its list.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 5) {
                     GeometryReader { geo in
                         HStack(spacing: 3) {
