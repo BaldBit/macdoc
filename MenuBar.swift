@@ -175,11 +175,9 @@ func menuBarImage(model: Model, stats: SystemStats, choice: MenuBarChoice) -> NS
     if choice.cpu { rings.append(("cpu", stats.cpu / 100, stats.cpu > 90)) }
     if choice.memory { rings.append(("memorychip", memShare, mem.pressure >= 4)) }
     let shield = choice.vpn && model.vpnConnected == true
+    if rings.isEmpty && !shield { return menuBarGlyph() }
 
     let view = HStack(spacing: choice.values ? 5 : 6) {
-        if rings.isEmpty && !shield {
-            MenuBarGlyph()
-        }
         ForEach(rings.indices, id: \.self) { i in
             MenuBarRing(icon: rings[i].icon, share: rings[i].share, alert: rings[i].alert)
             if choice.values {
@@ -227,22 +225,56 @@ struct MenuBarRing: View {
     }
 }
 
-/// MacDoc's icon in white (the segmented disk ring with the cross), for when nothing else is shown.
+/// MacDoc's icon on its own. A template, so macOS colours it like the icons beside it on any menu bar.
+@MainActor
+func menuBarGlyph() -> NSImage {
+    let image = NSImage(size: NSSize(width: 18, height: 18))
+    let renderer = ImageRenderer(content: MenuBarGlyph())
+    for scale in [1.0, 2.0] {   // one per kind of screen, so neither shows a rescaled picture
+        renderer.scale = scale
+        guard let drawn = renderer.cgImage else { continue }
+        let rep = NSBitmapImageRep(cgImage: drawn)
+        rep.size = image.size
+        image.addRepresentation(rep)
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = "MacDoc"
+    return image
+}
+
+/// The app icon at menu bar size: its ring pieces, cut where icon/MakeIcon.swift cuts them, and its cross.
+/// A menu bar icon has one colour, so shades stand in for the pieces' colours.
 struct MenuBarGlyph: View {
-    private let segments: [(Double, Double)] = [(0.0, 0.38), (0.38, 0.60), (0.60, 0.76), (0.76, 0.86)]
+    private let pieces: [(start: Double, end: Double, shade: Double)] =
+        [(0, 0.38, 1), (0.38, 0.60, 0.72), (0.60, 0.76, 0.5), (0.76, 0.87, 0.85), (0.87, 1, 0.25)]
 
     var body: some View {
         ZStack {
-            ForEach(0..<segments.count, id: \.self) { i in
-                Circle()
-                    .trim(from: segments[i].0 + 0.035, to: segments[i].1 - 0.035)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
+            ForEach(pieces.indices, id: \.self) { i in
+                RingPiece(start: pieces[i].start, end: pieces[i].end).opacity(pieces[i].shade)
             }
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 3, height: 9)
-            RoundedRectangle(cornerRadius: 0.6).frame(width: 9, height: 3)
+            RoundedRectangle(cornerRadius: 0.5).frame(width: 2, height: 8)
+            RoundedRectangle(cornerRadius: 0.5).frame(width: 8, height: 2)
         }
+        .foregroundStyle(.black)
         .frame(width: 18, height: 18)
+    }
+}
+
+/// Part of a ring, from `start` to `end` of a turn, with the same straight gap at both ends whatever its length.
+private struct RingPiece: Shape {
+    let start: Double, end: Double
+    private let outer = 9.0, inner = 6.2, gap = 1.0
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let from = (start - 0.25) * 2 * .pi, to = (end - 0.25) * 2 * .pi
+        let outerTrim = asin(gap / 2 / outer), innerTrim = asin(gap / 2 / inner)
+        var path = Path()
+        path.addArc(center: center, radius: outer, startAngle: .radians(from + outerTrim), endAngle: .radians(to - outerTrim), clockwise: false)
+        path.addArc(center: center, radius: inner, startAngle: .radians(to - innerTrim), endAngle: .radians(from + innerTrim), clockwise: true)
+        path.closeSubpath()
+        return path
     }
 }
 
