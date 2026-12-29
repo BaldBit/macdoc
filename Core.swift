@@ -314,8 +314,8 @@ func dockerMeasure() -> Measurement {
                            details: [totalNote])
     }
     let freeable = Int64(UserDefaults.standard.double(forKey: dockerFreeableKey))
-    let when = ago((Date().timeIntervalSince1970 - checked) / 86400)
-    return Measurement(bytes: freeable, note: "checked \(when) while Docker was running",
+    let when = Date(timeIntervalSince1970: checked).formatted(date: .abbreviated, time: .shortened)
+    return Measurement(bytes: freeable, note: "Docker is off; last checked \(when)",
                        details: ["Docker is off, so this is the figure from \(when).", totalNote])
 }
 

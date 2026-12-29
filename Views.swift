@@ -221,6 +221,11 @@ struct MainWindow: View {
                 }.themedScroll()
                 bottomBar
             }
+            // The window can stay open for days, while Docker starts or caches grow.
+            .onAppear { model.scanIfStale() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.scanIfStale()
+            }
         case .space:
             SpaceView(space: space, model: model)
                 .onAppear { space.log = model.log }

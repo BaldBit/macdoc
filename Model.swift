@@ -210,7 +210,10 @@ final class Model: ObservableObject {
         }
     }
 
+    /// Measures again if the figures are old, but never under an open confirmation or a running
+    /// clean, which work from the figures on screen.
     func scanIfStale() {
+        guard !showConfirm, !isCleaning else { return }
         refreshQuick()
         if Date().timeIntervalSince(lastScan) > 600 { scan() }
     }
