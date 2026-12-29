@@ -828,7 +828,7 @@ struct RunPanel: View {
     @ObservedObject var model: Model
     let run: CleanRun
 
-    var freedSoFar: Int64 { max(model.free - run.startFree, 0) }
+    var freedSoFar: Int64 { run.freed }
 
     var body: some View {
         VStack(spacing: 18) {

@@ -58,6 +58,7 @@ One card per cache, with its size, a safety badge and **What gets deleted**: wha
 - **Fills in as it measures.** Quick parts show within a second; a faded "Still measuring" part shrinks as the rest arrive.
 - **A ring chart you can click into**, from the whole disk down to any folder: the inner ring is what's inside, the outer ring the biggest items in each.
 - **Sizes that keep up.** After MacDoc cleans, uninstalls or empties the Trash, the disk is measured again in the background, with the last sizes on screen until it's done. The same goes when free space moves by 2 GB for another reason, or when the sizes are over a day old.
+- **The same total as System Settings.** Free space includes what macOS can clear by itself when it needs room, and used and free stay current between measurements. Settings groups files by kind and MacDoc by where they are, so the parts differ.
 - **The biggest files** on the Mac, found with Spotlight, each saying what it is when it shouldn't simply be deleted (Docker's disk, app updater copies, cloud files).
 - **No pile of permission pop-ups.** Folders macOS protects stay locked until you turn on Full Disk Access.
 
@@ -135,7 +136,7 @@ The gear beside the tabs (or **⌘,**) opens a small Settings card:
    <img src="docs/images/open-anyway.png" width="478" alt="The Security section of System Settings: MacDoc.app was blocked to protect your Mac, with an Open Anyway button beside it.">
 
    Only do this for a copy from this page or [the website](https://baldbit.github.io/macdoc/). If macOS says MacDoc *will damage your computer*, stop and [open an issue](https://github.com/BaldBit/macdoc/issues).
-4. The welcome screen walks you through **Full Disk Access** (one switch, so macOS never asks for each protected folder), **Bluetooth**, **open at login** and **automatic cleaning**. Each step ticks itself off when it's done.
+4. The welcome screen walks you through **Full Disk Access** (one permission, so macOS never asks for each protected folder; MacDoc shows the steps for your version of macOS), **Bluetooth**, **open at login** and **automatic cleaning**. Each step ticks itself off when it's done.
 
 From 1.0.2 on, MacDoc updates itself: it offers each new version and installs it when you say so. The list of updates and every update are checked against the project's signing key before anything is unpacked or installed. Updates keep Full Disk Access: every release is signed with the same certificate, so macOS recognises it as the same app. MacDoc was called Disk Helper until 1.0.2; if you used Disk Helper 1.0.0, remove it from the Full Disk Access list (select it, click −) and add MacDoc once.
 

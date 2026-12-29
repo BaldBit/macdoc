@@ -179,7 +179,16 @@ func ago(_ days: Double) -> String {
     }
 }
 
-/// Free bytes on the data volume (matches `df`).
+/// Space macOS counts as free although it's still in use: caches and copies it clears by itself when
+/// room is needed. System Settings and Finder count it too. Takes a few hundredths of a second.
+func clearableSpace() -> Int64 {
+    let keys: Set<URLResourceKey> = [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+    guard let values = try? URL(fileURLWithPath: "/System/Volumes/Data").resourceValues(forKeys: keys),
+          let all = values.volumeAvailableCapacityForImportantUsage, let now = values.volumeAvailableCapacity else { return 0 }
+    return max(all - Int64(now), 0)
+}
+
+/// Really free bytes on the data volume (matches `df`), without what macOS could clear.
 func currentDiskSpace() -> (free: Int64, total: Int64) {
     guard let attrs = try? FileManager.default.attributesOfFileSystem(forPath: "/System/Volumes/Data") else { return (0, 0) }
     return ((attrs[.systemFreeSize] as? NSNumber)?.int64Value ?? 0, (attrs[.systemSize] as? NSNumber)?.int64Value ?? 0)
