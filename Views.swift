@@ -125,6 +125,7 @@ struct MainWindow: View {
     @State private var appeared = false
     @State private var expanded: String?
     @State private var showSettings = false
+    @State private var showBoost = false
     @Environment(\.openWindow) private var openWindow
     @AppStorage("onboarded") private var onboarded = false
     @Namespace private var tabSpace
@@ -184,6 +185,7 @@ struct MainWindow: View {
         .preferredColorScheme(.dark)
         .frame(minWidth: 940, minHeight: 680)
         .sheet(isPresented: $model.showConfirm) { ConfirmSheet(model: model) }
+        .sheet(isPresented: $showBoost) { BoostSheet(monitor: monitor) }
         .onAppear {
             // A Dock icon and a place in Cmd-Tab while the window is open, so it
             // can't get lost behind other apps (for example when Docker starts).
@@ -212,7 +214,7 @@ struct MainWindow: View {
                         hero
                             .opacity(appeared ? 1 : 0)
                             .offset(y: appeared ? 0 : 12)
-                        if let advice = model.restartAdvice { restartBanner(advice) }
+                        if let advice = model.advice { adviceBanner(advice) }
                         itemsSection
                         reviewSection
                         activity
@@ -318,16 +320,20 @@ struct MainWindow: View {
             : "MacDoc found \(formatBytes(model.cleanable)) of caches and leftovers. Pick what to clean below; nothing is deleted until you confirm."
     }
 
-    func restartBanner(_ text: String) -> some View {
+    func adviceBanner(_ advice: (title: String, text: String, quitApps: Bool)) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+            Image(systemName: advice.quitApps ? "memorychip.fill" : "arrow.triangle.2.circlepath.circle.fill")
                 .font(.title).foregroundStyle(.orange)
                 .symbolEffect(.rotate, options: .nonRepeating)   // once: a repeating effect costs a whole core
             VStack(alignment: .leading) {
-                Text("Restart recommended").font(.headline)
-                Text(text).foregroundStyle(.secondary)
+                Text(advice.title).font(.headline)
+                Text(advice.text).foregroundStyle(.secondary)
             }
             Spacer()
+            if advice.quitApps {
+                Button("Choose apps to quit") { showBoost = true }
+                    .buttonStyle(PrimaryButtonStyle(colors: [.orange, .red], large: true))
+            }
         }
         .panel(highlight: .orange)
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -827,8 +833,8 @@ struct MenuPanel: View {
                     Text("Cleaning step \(min(run.currentIndex + 1, run.steps.count)) of \(run.steps.count)…").font(.caption)
                     GlowBar(value: run.progress, tint: palette.accent, height: 8)
                 }
-            } else if let advice = model.restartAdvice {
-                Label(advice, systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.orange)
+            } else if let advice = model.advice {
+                Label(advice.text, systemImage: advice.quitApps ? "memorychip" : "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.orange)
             } else {
                 Text("Up to \(formatBytes(model.cleanable)) can be cleaned.").font(.caption).foregroundStyle(.secondary)
             }

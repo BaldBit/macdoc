@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 var failures = 0
 func check(_ ok: Bool, _ what: String, line: Int = #line) {
@@ -163,6 +163,17 @@ Task.detached {
 ready.wait()
 check(handed.sorted() == Array(0..<20), "every item is handed over once, with its own result: \(handed)")
 check((2...3).contains(most), "runs side by side, never more than the limit: \(most)")
+
+// MARK: Which app a process belongs to
+
+check(owner(of: "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/").key == dockerApp, "an app inside an app belongs to the outer one")
+
+func usage(_ id: String, _ memory: UInt64) -> AppUsage {
+    AppUsage(id: id, name: id, subtitle: "", icon: NSImage(), isApp: true, isSystem: false, pids: [], memory: memory, cpu: 0)
+}
+let tips = memoryTips([usage("edge", 2_000_000_000), usage("other", 9_000_000_000), usage("docker", 5_000_000_000), usage("chrome", 400_000_000)],
+                      bundleID: { ["edge": "com.microsoft.edgemac", "docker": "com.docker.docker", "chrome": "com.google.Chrome"][$0] })
+check(tips.map(\.id) == ["docker", "edge"], "memory tips: big apps we have steps for, biggest first: \(tips.map(\.id))")
 
 // MARK: System values
 

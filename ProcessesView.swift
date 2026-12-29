@@ -34,6 +34,7 @@ struct ProcessesView: View {
                 summary
                 boostBanner
                 appList
+                tipsSection
                 Text("Memory is what Activity Monitor calls “Memory”; Processor is the share of your whole processor over the last 2 seconds. A few macOS system processes run as another user and can't be read without an administrator password, so they aren't listed.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -68,6 +69,20 @@ struct ProcessesView: View {
         .panel(highlight: tight ? .orange : nil)
     }
 
+    @ViewBuilder var tipsSection: some View {
+        let tips = memoryTips(monitor.apps)
+        if !tips.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Make big apps use less").font(.title3.bold())
+                    Text("macOS can't limit an app's memory, but these apps have settings that help.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                MemoryTipList(tips: tips)
+            }
+        }
+    }
+
     // MARK: Summary
 
     var summary: some View {
@@ -81,7 +96,7 @@ struct ProcessesView: View {
                 Label("Swap", systemImage: "arrow.left.arrow.right.circle.fill").font(.headline)
                     .foregroundStyle(swapGB >= swapWarnGB ? .orange : .blue)
                 Text(swapGB < 0.05 ? "None right now" : String(format: "%.1f GB", swapGB)).font(.system(size: 30, weight: .bold, design: .rounded))
-                Text("Memory moved onto your disk when apps need more than your Mac has. It's what filled your disk before. Restarting clears it.")
+                Text("Memory moved onto your disk when apps need more than your Mac has. It's what filled your disk before. Quitting big apps clears it, and so does restarting.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("Compressed: \(formatBytes(Int64(monitor.memory.compressed)))")
                     .font(.caption2).foregroundStyle(.tertiary)
@@ -232,8 +247,9 @@ struct BoostSheet: View {
     @State private var candidates: [BoostCandidate] = []
     @State private var chosen: Set<String> = []
     @State private var phase = Phase.choose
+    @State private var loaded = false
 
-    enum Phase: Equatable { case choose, quitting, done(freed: UInt64, stillOpen: [String]) }
+    enum Phase: Equatable { case choose, quitting, done(freed: UInt64, stillOpen: [String], quit: [String]) }
 
     var chosenBytes: UInt64 { candidates.filter { chosen.contains($0.id) }.reduce(0) { $0 + $1.app.memory } }
 
@@ -249,7 +265,7 @@ struct BoostSheet: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 220)
-            case .done(let freed, let stillOpen): result(freed: freed, stillOpen: stillOpen)
+            case .done(let freed, let stillOpen, let quit): result(freed: freed, stillOpen: stillOpen, tips: memoryTips(candidates.map(\.app).filter { quit.contains($0.id) }))
             }
         }
         .padding(24)
@@ -257,9 +273,18 @@ struct BoostSheet: View {
         .background(Backdrop())
         .animation(.spring(duration: 0.5), value: phase)
         .onAppear {
-            candidates = boostCandidates(monitor.apps)
-            chosen = Set(candidates.filter(\.idle).map(\.id))
+            // Opened from another tab, the last readings can be old: wait for fresh ones.
+            if monitor.isRunning, monitor.started { load(monitor.apps) }
+            monitor.start()
         }
+        .onReceive(monitor.$apps.dropFirst()) { if !loaded { load($0) } }
+        .onDisappear { monitor.stop() }
+    }
+
+    func load(_ apps: [AppUsage]) {
+        candidates = boostCandidates(apps)
+        chosen = Set(candidates.filter(\.idle).map(\.id))
+        loaded = true
     }
 
     var chooser: some View {
@@ -267,6 +292,11 @@ struct BoostSheet: View {
             Label("Free up memory", systemImage: "wand.and.sparkles").font(.title2.bold())
             Text("Quitting an app gives all its memory back. Apps you haven't used for 30 minutes are ticked. Each app quits normally, so it can ask you to save first. Clearing memory without quitting apps (what “memory cleaners” do) only slows a Mac down, so MacDoc doesn't do that.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !loaded {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            } else if candidates.isEmpty {
+                Text("No open app is using much memory.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
+            }
             ScrollView {
                 VStack(spacing: 6) {
                     ForEach(candidates) { c in
@@ -303,7 +333,7 @@ struct BoostSheet: View {
         }
     }
 
-    func result(freed: UInt64, stillOpen: [String]) -> some View {
+    func result(freed: UInt64, stillOpen: [String], tips: [MemoryTip]) -> some View {
         VStack(spacing: 12) {
             Image(systemName: freed > 0 ? "checkmark.circle.fill" : "hourglass")
                 .font(.system(size: 48)).foregroundStyle(freed > 0 ? .green : .orange)
@@ -316,12 +346,21 @@ struct BoostSheet: View {
             }
             Text("macOS will put spare memory to use again to keep things fast; that's normal.")
                 .font(.caption2).foregroundStyle(.tertiary)
+            if !tips.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("To use less when you open \(tips.count == 1 ? "it" : "them") again").font(.headline)
+                    ScrollView { MemoryTipList(tips: tips) }.themedScroll().frame(maxHeight: 260)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 6)
+            }
             Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, minHeight: 220)
     }
 
     func lastUsedText(_ c: BoostCandidate) -> String {
+        if c.isDocker { return "Stops your running containers" }
         guard let last = c.lastUsed else {
             return "Not used since MacDoc started \(AppUseTracker.shared.since.formatted(.relative(presentation: .named)))"
         }
@@ -335,15 +374,18 @@ struct BoostSheet: View {
         Task {
             // Give apps a moment to close (longer if one is slow), then see which are gone.
             var open = picked
-            for _ in 0..<8 {
+            for second in 0..<45 {
+                // Docker shuts its containers down first, which takes longer.
+                if second >= 8, !open.contains(where: \.isDocker) { break }
                 try? await Task.sleep(for: .seconds(1))
                 let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path })
                 open = picked.filter { running.contains($0.id) }
                 if open.isEmpty { break }
             }
-            let freed = picked.filter { c in !open.contains { $0.id == c.id } }.reduce(UInt64(0)) { $0 + $1.app.memory }
+            let closed = picked.filter { c in !open.contains { $0.id == c.id } }
+            let freed = closed.reduce(UInt64(0)) { $0 + $1.app.memory }
             monitor.refresh()
-            phase = .done(freed: freed, stillOpen: open.map(\.app.name))
+            phase = .done(freed: freed, stillOpen: open.map(\.app.name), quit: closed.map(\.id))
         }
     }
 }

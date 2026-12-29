@@ -62,7 +62,9 @@ One card per cache, with its size, a safety badge and **What gets deleted**: wha
 
 A plain version of Activity Monitor. Every app's helper processes are added together, so each app is one row. See what each app uses, whether memory is fine, tight or overloaded, and what swap is doing.
 
-**Free up memory** lists the apps holding the most memory, ticks the ones you haven't used for 30 minutes, and quits the ones you choose (each can still ask to save your work). It never "cleans" memory without quitting apps, as memory cleaners do: on a Mac that only slows things down.
+**Free up memory** lists the apps holding the most memory, ticks the ones you haven't used for 30 minutes, and quits the ones you choose (each can still ask to save your work). It never "cleans" memory without quitting apps, as memory cleaners do: on a Mac that only slows things down. When a lot of memory is swapped to disk, Clean Up offers the same list.
+
+**Make big apps use less** gives steps for Docker, VS Code, Edge and Chrome when they're using 1 GB or more. macOS can't limit an app's memory, so these use each app's own settings.
 
 **Installed** lists your apps by size and uninstalls one together with what it leaves behind. Files carrying the app's own identifier are ticked; ones that only share its name are listed under **Check first** for you to decide. Files outside your home folder are shown but left alone. It also finds leftovers of apps that are already gone. Everything goes to the Trash.
 
@@ -149,6 +151,7 @@ To try an update before releasing it, build a copy that reads a local feed: `FEE
 | `Smooth.swift` | Animated rings, bars, numbers and charts drawn with Core Animation, so live updates stay light |
 | `Space.swift` | Disk Space measuring and the ring chart |
 | `Processes.swift`, `ProcessesView.swift` | Per-app memory and processor use, and its tab |
+| `MemoryTips.swift` | Steps for making big apps use less memory |
 | `Uninstall.swift`, `Startup.swift`, `AppsView.swift` | Finding an app's files, background helpers, and their screens |
 | `History.swift`, `HistoryView.swift` | The minute-by-minute recorder, the rules for what happened, and the History tab |
 | `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |

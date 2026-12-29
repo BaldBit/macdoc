@@ -120,6 +120,9 @@ final class Model: ObservableObject {
     /// Keeps the menu bar ring and the window true whatever frees or fills the disk, such as
     /// emptying the Trash in Finder. Small changes are skipped, since each one redraws the window.
     private func refreshFree() {
+        // Swap shrinks over a few minutes after big apps quit.
+        let swap = Double(swapSpace().used) / 1_073_741_824
+        if abs(swap - swapGB) >= 0.25 { swapGB = swap }
         let now = currentDiskSpace()
         guard now.total > 0, !isCleaning, abs(now.free - free) >= 50_000_000 else { return }
         free = now.free
@@ -161,9 +164,14 @@ final class Model: ObservableObject {
     var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + (sizes[$1.id]?.bytes ?? 0) } }
     var isCleaning: Bool { run.map { !$0.finished } ?? false }
 
-    var restartAdvice: String? {
-        if swapGB >= swapWarnGB { return String(format: "%.0f GB of memory is swapped to disk. Restart to get it back.", swapGB) }
-        if uptimeDays >= uptimeWarnDays { return String(format: "Running for %.0f days. A restart clears swap before it grows.", uptimeDays) }
+    var advice: (title: String, text: String, quitApps: Bool)? {
+        if swapGB >= swapWarnGB {
+            return ("Your apps need more memory than your Mac has",
+                    String(format: "%.0f GB of memory is swapped to disk. Quit big apps to get it back; restarting also works.", swapGB), true)
+        }
+        if uptimeDays >= uptimeWarnDays {
+            return ("Restart recommended", String(format: "Running for %.0f days. A restart clears swap before it grows.", uptimeDays), false)
+        }
         return nil
     }
 
@@ -329,9 +337,9 @@ final class Model: ObservableObject {
             defaults.set(now, forKey: "lastLowWarning")
             notify("Low on space", "\(formatBytes(free)) free. Open MacDoc in the menu bar.")
         }
-        if let advice = restartAdvice, now - defaults.double(forKey: "lastRestartWarning") > 86400 {
+        if let advice, now - defaults.double(forKey: "lastRestartWarning") > 86400 {
             defaults.set(now, forKey: "lastRestartWarning")
-            notify("Time to restart", advice)
+            notify(advice.title, advice.text)
         }
     }
 }
