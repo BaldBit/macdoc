@@ -242,25 +242,39 @@ func menuBarGlyph() -> NSImage {
     return image
 }
 
-/// The app icon's shapes at menu bar size: its four ring pieces, as in icon/MakeIcon.swift, and its bold cross.
+/// The app icon at menu bar size: its ring pieces, cut where icon/MakeIcon.swift cuts them, and its cross.
+/// A menu bar icon has one colour, so shades stand in for the pieces' colours.
 struct MenuBarGlyph: View {
-    private let cuts = [0, 0.38, 0.60, 0.76]
+    private let pieces: [(start: Double, end: Double, shade: Double)] =
+        [(0, 0.38, 1), (0.38, 0.60, 0.72), (0.60, 0.76, 0.5), (0.76, 0.87, 0.85), (0.87, 1, 0.25)]
 
     var body: some View {
         ZStack {
-            ZStack {
-                Circle().inset(by: 1.7).stroke(lineWidth: 3.4)
-                ForEach(cuts, id: \.self) { cut in
-                    Rectangle().frame(width: 1.5, height: 6).offset(y: -7)
-                        .rotationEffect(.degrees(cut * 360)).blendMode(.destinationOut)
-                }
+            ForEach(pieces.indices, id: \.self) { i in
+                RingPiece(start: pieces[i].start, end: pieces[i].end).opacity(pieces[i].shade)
             }
-            .compositingGroup()
-            RoundedRectangle(cornerRadius: 0.7).frame(width: 3, height: 8)
-            RoundedRectangle(cornerRadius: 0.7).frame(width: 8, height: 3)
+            RoundedRectangle(cornerRadius: 0.5).frame(width: 2, height: 8)
+            RoundedRectangle(cornerRadius: 0.5).frame(width: 8, height: 2)
         }
         .foregroundStyle(.black)
         .frame(width: 18, height: 18)
+    }
+}
+
+/// Part of a ring, from `start` to `end` of a turn, with the same straight gap at both ends whatever its length.
+private struct RingPiece: Shape {
+    let start: Double, end: Double
+    private let outer = 9.0, inner = 6.2, gap = 1.0
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let from = (start - 0.25) * 2 * .pi, to = (end - 0.25) * 2 * .pi
+        let outerTrim = asin(gap / 2 / outer), innerTrim = asin(gap / 2 / inner)
+        var path = Path()
+        path.addArc(center: center, radius: outer, startAngle: .radians(from + outerTrim), endAngle: .radians(to - outerTrim), clockwise: false)
+        path.addArc(center: center, radius: inner, startAngle: .radians(to - innerTrim), endAngle: .radians(from + innerTrim), clockwise: true)
+        path.closeSubpath()
+        return path
     }
 }
 
