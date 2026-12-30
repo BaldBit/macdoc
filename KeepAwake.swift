@@ -48,8 +48,7 @@ struct KeepAwakeButton: View {
             }
             if compact { Spacer() }
             Toggle("Keep awake", isOn: Binding(get: { awake.isOn }, set: { $0 ? awake.turnOn() : awake.turnOff() }))
-                .toggleStyle(.switch).labelsHidden()
-                .controlSize(compact ? .small : .mini)
+                .toggleStyle(.macSwitch).labelsHidden()
                 .tint(.orange)
         }
         .padding(.leading, compact ? 0 : 10).padding(.trailing, compact ? 0 : 6).padding(.vertical, compact ? 0 : 4)

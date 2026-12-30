@@ -240,6 +240,13 @@ func updated(_ segments: [Segment], capacity: Int64, free: Int64, swap: Int64) -
     return parts + segments.filter { $0.id == "free" }.map { var s = $0; s.bytes = free; return s }
 }
 
+/// How much of the disk an update has measured, judged by the sizes found last time.
+/// Never quite 1: the update is only done once every part is in.
+func measuredShare(_ now: [Segment], of last: [Segment]) -> Double {
+    let bytes = { (parts: [Segment]) in parts.filter { $0.id != "rest" && $0.id != "free" }.reduce(Int64(0)) { $0 + $1.bytes } }
+    return min(Double(bytes(now)) / Double(max(bytes(last), 1)), 0.99)
+}
+
 @MainActor
 final class SpaceModel: ObservableObject {
     @Published var current = diskRoot
@@ -253,6 +260,8 @@ final class SpaceModel: ObservableObject {
     @Published var measuredAt: Date?
     /// Measuring again with the last numbers still on screen.
     @Published var updating = false
+    /// How much of that is measured so far, from 0 to 1.
+    @Published var updateShare = 0.0
     var log: (String) -> Void = { _ in }
     /// Called after something here was moved to the Trash.
     var changed: () -> Void = {}
@@ -300,9 +309,15 @@ final class SpaceModel: ObservableObject {
 
     /// Measures again in the background if the numbers no longer fit the disk.
     func refreshIfStale(changed: Date, free: Int64) {
-        guard started, let measuredAt, !updating, !overviewMeasuring, !findingFiles, free > 0 else { return }
+        guard started, let measuredAt, !busy, free > 0 else { return }
         guard spaceIsStale(measured: measuredAt, changed: changed, roomThen: measuredRoom, roomNow: free + swapSpace().total) else { return }
+        update()
+    }
+
+    /// Measures everything again in the background; the last numbers stay on screen until the new ones are in.
+    private func update() {
         updating = true
+        updateShare = 0
         began = Date()
         progress = Progress()
         // Folders opened from here on are measured afresh; these two are replaced when they're done.
@@ -314,6 +329,7 @@ final class SpaceModel: ObservableObject {
         findBigFiles()
     }
 
+    /// The first measurement, with nothing to show yet: the parts fill in as they're measured.
     private func measureEverything() {
         began = Date()
         cache = [:]
@@ -407,6 +423,7 @@ final class SpaceModel: ObservableObject {
                                 explain: "Memory moved onto the disk. Restarting clears it."))
         }
         let complete = !segs.contains { $0.isPending }
+        if updating { updateShare = complete ? 0.99 : measuredShare(segs, of: segments) }
         if updating && !complete { return }   // the last numbers stay until all the new ones are in
         let rest = max(used - segs.reduce(0) { $0 + $1.bytes }, 0)
         if !complete {
@@ -444,6 +461,9 @@ final class SpaceModel: ObservableObject {
 
     /// Whether the whole-disk numbers are still coming in.
     var overviewMeasuring: Bool { segments.isEmpty || segments.contains { $0.isPending } }
+
+    /// A measurement is under way; another waits until it's done.
+    var busy: Bool { updating || overviewMeasuring || findingFiles }
 
     /// Saves once the whole disk has been measured.
     private func saveIfComplete() {
@@ -614,7 +634,11 @@ final class SpaceModel: ObservableObject {
         }
     }
 
-    func refresh() { measureEverything() }
+    /// "Measure again".
+    func refresh() {
+        guard !busy else { return }
+        if measuredAt == nil { measureEverything() } else { update() }
+    }
 }
 
 // MARK: - Ring chart
@@ -884,10 +908,11 @@ struct SpaceView: View {
                 }
                 if space.updating || space.overviewMeasuring && !space.segments.isEmpty {
                     ProgressView().controlSize(.small)
-                    Text(space.updating ? "Updating…" : "Measuring…").font(.caption).foregroundStyle(.secondary)
+                    Text(space.updating ? "Updating… \(Int(space.updateShare * 100))%" : "Measuring…")
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 }
                 Button { space.refresh() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
-                    .buttonStyle(.borderless).disabled(space.overviewMeasuring || space.updating)
+                    .buttonStyle(.bordered).disabled(space.busy)
             }
             if space.segments.isEmpty {
                 HStack(spacing: 10) {
@@ -1154,10 +1179,10 @@ struct BigFileRow: View {
             Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)]) } label: {
                 Image(systemName: "magnifyingglass")
             }
-            .buttonStyle(.borderless).help("Show in Finder")
+            .buttonStyle(.bordered).controlSize(.small).help("Show in Finder")
             if file.canTrash {
                 Button(action: trash) { Image(systemName: "trash") }
-                    .buttonStyle(.borderless).help("Move to Trash")
+                    .buttonStyle(.bordered).controlSize(.small).help("Move to Trash")
             }
         }
         .padding(.vertical, 6).padding(.horizontal, 10)

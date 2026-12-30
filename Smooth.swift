@@ -406,6 +406,14 @@ final class ChartLayerView: LayerView {
     var slots = 81
     var interval = 1.5
     private var lastStamp: Date?
+    private var lastStep: CGFloat?
+
+    /// The space between two values. Until there are enough to fill the chart, those there are
+    /// spread over its whole width, so it never starts out as an empty box.
+    static func step(width: CGFloat, count: Int, slots: Int) -> CGFloat {
+        width / CGFloat(min(max(count - 1, 1), slots - 1))
+    }
+    private var step: CGFloat { Self.step(width: bounds.width, count: lines.map(\.values.count).max() ?? 0, slots: slots) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -423,11 +431,16 @@ final class ChartLayerView: LayerView {
         CATransaction.setDisableActions(true)
         redraw()
         CATransaction.commit()
-        guard newSample, lines.contains(where: { $0.values.count > 1 }) else { return }
-        let step = bounds.width / CGFloat(slots - 1)
-        let glide = CABasicAnimation(keyPath: "transform.translation.x")
-        glide.fromValue = step
-        glide.toValue = 0
+        let step = step, old = lastStep ?? step
+        guard newSample, bounds.width > 0 else { return }
+        lastStep = step
+        guard lines.contains(where: { $0.values.count > 2 }) else { return }
+        // From where the points were: one step to the right and, while the chart is still
+        // filling, as far apart as they were then. The oldest stays at the left edge.
+        let scale = old / step
+        let glide = CABasicAnimation(keyPath: "transform")
+        glide.fromValue = CATransform3DMakeAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: 1, tx: bounds.width / 2 * (1 - scale) + old, ty: 0))
+        glide.toValue = CATransform3DIdentity
         glide.duration = interval
         glide.timingFunction = CAMediaTimingFunction(name: .linear)
         plot.add(glide, forKey: "glide")
@@ -456,7 +469,7 @@ final class ChartLayerView: LayerView {
             lineLayers.append(line)
         }
         guard bounds.width > 0, bounds.height > 0 else { return }
-        let step = bounds.width / CGFloat(slots - 1)
+        let step = step
         for (i, line) in lines.enumerated() {
             // Newest value at the right edge; older ones step to the left.
             let points = line.values.suffix(slots + 1).reversed().enumerated().map { j, v in

@@ -2,23 +2,26 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// The gear beside the tabs. Opens the Settings card (also with Command-comma).
+/// The gear in the title bar. Opens and closes Settings (also with Command-comma).
 /// A red dot on it means a new version is waiting.
 struct SettingsButton: View {
+    static let size: CGFloat = 24
+    /// From the window's right edge: as far as the window buttons are from the left one.
+    static let trailing: CGFloat = 8
     @Binding var open: Bool
     @ObservedObject private var updates = Updates.shared
 
     var body: some View {
         Button { open.toggle() } label: {
             Image(systemName: "gearshape.fill")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(open ? .primary : .secondary)
-                .frame(width: 34, height: 34)
+                .frame(width: Self.size, height: Self.size)
                 .background(.white.opacity(open ? 0.14 : 0.06), in: Circle())
                 .overlay(alignment: .topTrailing) {
                     if updates.available != nil {
                         Circle().fill(.red)
-                            .frame(width: 10, height: 10)
+                            .frame(width: 8, height: 8)
                             .overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 1.5))
                             .shadow(color: .red.opacity(0.7), radius: 4)
                             .offset(x: 1, y: -1)
@@ -35,72 +38,30 @@ struct SettingsButton: View {
     }
 }
 
-/// Settings as a card in the window, with a pointer up to the gear. Card and pointer are
-/// one shape filled by one backdrop, so their colours always match.
-struct SettingsPopup: View {
-    @ObservedObject var model: Model
-    var close: () -> Void
-    /// From the card's right edge to the middle of the gear above it (gear: 24 pt from the
-    /// window's edge plus half its 34 pt width; card: 8 pt from the edge). Leaves the
-    /// pointer well clear of the rounded corner.
-    static let pointerInset: CGFloat = 24 + 17 - 8
+/// The heart in the title bar, before the gear. Opens MacDoc's GitHub Sponsors page.
+struct SponsorButton: View {
+    static let page = "https://github.com/sponsors/BaldBit"
+    static let pink = Color(red: 0.96, green: 0.42, blue: 0.68)
 
     var body: some View {
-        let shape = Callout(pointerInset: Self.pointerInset)
-        ViewThatFits(in: .vertical) {
-            SettingsView(model: model)
-            ScrollView { SettingsView(model: model) }.themedScroll()
+        Button { NSWorkspace.shared.open(URL(string: Self.page)!) } label: {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Self.pink)
+                .frame(width: SettingsButton.size, height: SettingsButton.size)
+                .background(.white.opacity(0.06), in: Circle())
+                .contentShape(Circle())
         }
-        .padding(.top, Callout.pointerHeight)
-        .frame(width: 380)
-        .background(Backdrop().clipShape(shape))
-        .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 1))
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
-        .background {
-            // Escape closes the card.
-            Button("", action: close).keyboardShortcut(.cancelAction).opacity(0)
-        }
+        .buttonStyle(.plain)
+        .help("Sponsor MacDoc on GitHub")
+        .accessibilityLabel("Sponsor MacDoc on GitHub")
     }
 }
 
-/// A rounded card with a small pointer on its top edge, drawn as one outline so the
-/// border runs up into the pointer instead of across its base.
-struct Callout: Shape {
-    static let pointerHeight: CGFloat = 9
-    var pointerInset: CGFloat
-    var radius: CGFloat = 14
-    private let halfWidth: CGFloat = 10
-
-    func path(in rect: CGRect) -> Path {
-        let top = rect.minY + Self.pointerHeight
-        let r = radius
-        let tipX = rect.maxX - pointerInset
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + r, y: top))
-        // Along the top to the pointer, up to its rounded tip and back down.
-        p.addLine(to: CGPoint(x: tipX - halfWidth, y: top))
-        p.addCurve(to: CGPoint(x: tipX, y: rect.minY),
-                   control1: CGPoint(x: tipX - halfWidth * 0.45, y: top),
-                   control2: CGPoint(x: tipX - halfWidth * 0.3, y: rect.minY))
-        p.addCurve(to: CGPoint(x: tipX + halfWidth, y: top),
-                   control1: CGPoint(x: tipX + halfWidth * 0.3, y: rect.minY),
-                   control2: CGPoint(x: tipX + halfWidth * 0.45, y: top))
-        p.addLine(to: CGPoint(x: rect.maxX - r, y: top))
-        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: top), tangent2End: CGPoint(x: rect.maxX, y: top + r), radius: r)
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
-        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - r, y: rect.maxY), radius: r)
-        p.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
-        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - r), radius: r)
-        p.addLine(to: CGPoint(x: rect.minX, y: top + r))
-        p.addArc(tangent1End: CGPoint(x: rect.minX, y: top), tangent2End: CGPoint(x: rect.minX + r, y: top), radius: r)
-        p.closeSubpath()
-        return p
-    }
-}
-
-struct SettingsView: View {
+/// Settings, over the whole window. Every group is on one page, so nothing has to be looked for.
+struct SettingsPage: View {
     @ObservedObject var model: Model
+    var close: () -> Void
     @ObservedObject private var updates = Updates.shared
     @AppStorage("autoClean") private var autoClean = true
     @AppStorage(Recorder.setting) private var history = true
@@ -114,118 +75,145 @@ struct SettingsView: View {
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @Environment(\.palette) private var palette
 
+    /// Lines stay readable in a very wide window.
+    private let maxWidth: CGFloat = 1180
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 42, height: 42)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("MacDoc").font(.system(.title3, design: .rounded).bold())
-                    Text("Version \(appVersion)").font(.caption).foregroundStyle(.secondary)
-                }
+        VStack(spacing: 0) {
+            HStack {
+                Text("Settings").font(.system(.largeTitle, design: .rounded).bold())
+                Spacer()
+                Button("Done", action: close)
+                    .buttonStyle(PrimaryButtonStyle(large: true))
+                    .keyboardShortcut(.cancelAction)
             }
+            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 16)
+            .frame(maxWidth: maxWidth)
 
-            section("General", symbol: "slider.horizontal.3") {
-                switchRow("Open MacDoc when I log in", isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
-                switchRow("Clean automatically when free space is under \(Int(autoCleanBelow / gb)) GB", isOn: $autoClean)
-                switchRow("Keep a 7-day history on this Mac", isOn: Binding(get: { history }, set: { history = $0; Recorder.shared.update() }))
-                Button("Delete history now") { confirmDeleteHistory() }
-                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-                    .help("Deletes every saved reading. This can't be undone.")
-            }
-
-            section("Menu bar", symbol: "menubar.rectangle") {
-                switchRow("Show MacDoc in the menu bar", isOn: $menuBar)
-                if menuBar {
-                    Text("Show").font(.caption).foregroundStyle(.secondary)
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 8) {
-                        checkbox("Processor", symbol: "cpu", isOn: $showCPU)
-                        checkbox("Memory", symbol: "memorychip", isOn: $showMemory)
-                        checkbox("Disk space", symbol: "internaldrive", isOn: $showDisk)
-                        checkbox("VPN", symbol: "checkmark.shield", isOn: $showVPN)
+            ScrollView {
+                VStack(spacing: 16) {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: 16) { general; clipboard }.frame(maxWidth: .infinity)
+                        VStack(spacing: 16) { appearance; menuBarItem; updating }.frame(maxWidth: .infinity)
                     }
-                    switchRow("Show percentages", isOn: $showValues)
-                    if !showCPU && !showMemory && !showDisk && !showVPN {
-                        Text("Nothing chosen: the menu bar shows MacDoc's icon.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text("To open MacDoc again, open it from your Applications folder.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    about
                 }
+                .padding(.horizontal, 24).padding(.bottom, 24)
+                .frame(maxWidth: maxWidth)
+                .frame(maxWidth: .infinity)
             }
-
-            section("Clipboard", symbol: "doc.on.clipboard") { ClipboardSettings() }
-
-            section("Updates", symbol: "arrow.triangle.2.circlepath") {
-                switchRow("Check for updates once a day", isOn: $updates.automatic)
-                HStack {
-                    if let version = updates.available {
-                        Label("MacDoc \(version) is ready", systemImage: "arrow.down.circle.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.red)
-                    } else {
-                        Text(lastChecked).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(updates.available == nil ? "Check now" : "Update") { updates.checkNow() }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(!updates.canCheck)
-                }
-            }
-
-            section("Theme", symbol: "paintpalette.fill") {
-                HStack(spacing: 10) {
-                    ForEach(Palette.all) { swatch($0) }
-                }
-            }
-
-            section("About", symbol: "info.circle.fill") {
-                HStack(spacing: 4) {
-                    Text("Made by")
-                    Link("BaldBit", destination: URL(string: "https://github.com/BaldBit")!).fontWeight(.semibold)
-                }
-                .font(.callout)
-                HStack(spacing: 8) {
-                    linkPill("GitHub profile", symbol: "person.crop.circle", url: "https://github.com/BaldBit")
-                    linkPill("Portfolio", symbol: "globe", url: "https://www.roshanind.dev/")
-                    linkPill("Source", symbol: "chevron.left.forwardslash.chevron.right", url: "https://github.com/BaldBit/macdoc")
-                }
-                Button("MacDoc and Sparkle (updates) are MIT licensed") { openLicences() }
-                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-                    .help("Show the licence files")
-            }
+            .themedScroll()
         }
-        .toggleStyle(.switch)
-        .tint(palette.accent)
-        .padding(20)
-        .frame(width: 380)
         .onAppear { openAtLogin = SMAppService.mainApp.status == .enabled }
     }
 
-    private func checkbox(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) { Label(title, systemImage: symbol) }
-            .toggleStyle(.checkbox)
+    // MARK: Groups
+
+    private var general: some View {
+        SettingsGroup("General", symbol: "slider.horizontal.3") {
+            SettingSwitch("Open at login", "MacDoc starts with your Mac and keeps an eye on it.",
+                          isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
+            Divider()
+            SettingSwitch("Clean automatically", "Clears caches and build leftovers when free space is under \(Int(autoCleanBelow / gb)) GB. Never your documents.",
+                          isOn: $autoClean)
+            Divider()
+            SettingSwitch("Keep a 7-day history", "Shows what slowed your Mac down. It stays on this Mac.",
+                          isOn: Binding(get: { history }, set: { history = $0; Recorder.shared.update() }))
+            Button("Delete history…") { confirmDeleteHistory() }.controlSize(.small)
+        }
     }
 
-    /// A setting on the left, its switch lined up on the right.
-    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+    private var clipboard: some View {
+        SettingsGroup("Clipboard", symbol: "doc.on.clipboard") { ClipboardSettings() }
+    }
+
+    private var appearance: some View {
+        SettingsGroup("Theme", symbol: "paintpalette.fill") {
+            HStack(spacing: 10) { ForEach(Palette.all) { swatch($0) } }
+        }
+    }
+
+    private var menuBarItem: some View {
+        SettingsGroup("Menu bar", symbol: "menubar.rectangle") {
+            SettingSwitch("Show MacDoc in the menu bar",
+                          !menuBar ? "To open MacDoc again, use your Applications folder."
+                              : showCPU || showMemory || showDisk || showVPN ? "Choose what it shows:" : "With nothing chosen, it shows MacDoc's icon:",
+                          isOn: $menuBar)
+            Group {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                    tile("Processor", symbol: "cpu", isOn: $showCPU)
+                    tile("Memory", symbol: "memorychip", isOn: $showMemory)
+                    tile("Disk space", symbol: "internaldrive", isOn: $showDisk)
+                    tile("VPN", symbol: "checkmark.shield", isOn: $showVPN)
+                }
+                Divider()
+                SettingSwitch("Show percentages", "The number beside each ring.", isOn: $showValues)
+            }
+            .disabled(!menuBar).opacity(menuBar ? 1 : 0.45)
+        }
+    }
+
+    private var updating: some View {
+        SettingsGroup("Updates", symbol: "arrow.triangle.2.circlepath") {
+            SettingSwitch("Check for updates once a day", "Asks before it installs anything.", isOn: $updates.automatic)
+            Divider()
+            HStack {
+                if let version = updates.available {
+                    Label("MacDoc \(version) is ready", systemImage: "arrow.down.circle.fill")
+                        .fontWeight(.semibold).foregroundStyle(.red)
+                } else {
+                    Text(lastChecked).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(updates.available == nil ? "Check now" : "Update…") { updates.checkNow() }.disabled(!updates.canCheck)
+            }
+        }
+    }
+
+    private var about: some View {
         HStack(spacing: 12) {
-            Text(title).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Toggle(title, isOn: isOn).labelsHidden()
+            Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("MacDoc \(appVersion)").font(.headline)
+                Text("Made by BaldBit. MIT licensed, as is Sparkle, which installs updates.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Group {
+                Button { open(SponsorButton.page) } label: {
+                    Label { Text("Sponsor") } icon: { Image(systemName: "heart.fill").foregroundStyle(SponsorButton.pink) }
+                }
+                .help("Sponsor MacDoc on GitHub")
+                Button("Source code") { open("https://github.com/BaldBit/macdoc") }
+                Button("GitHub profile") { open("https://github.com/BaldBit") }
+                Button("Portfolio") { open("https://www.roshanind.dev/") }
+                Button("Licences") { openLicences() }
+            }
+            .fixedSize()
         }
+        .panel()
     }
 
-    private func section<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.accent)
-            VStack(alignment: .leading, spacing: 10) { content() }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    // MARK: Pieces
+
+    /// One thing the menu bar can show. The tick says it's on, not only the colour.
+    private func tile(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
+        Button { isOn.wrappedValue.toggle() } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 17)).frame(height: 20)
+                Text(title).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(isOn.wrappedValue ? .primary : .secondary)
+            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: isOn.wrappedValue ? "checkmark.circle.fill" : "circle")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(isOn.wrappedValue ? .white : .secondary, palette.accent)
+                    .font(.system(size: 13)).padding(6)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(TileStyle(chosen: isOn.wrappedValue, tint: palette.accent))
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
     private func swatch(_ p: Palette) -> some View {
@@ -237,17 +225,17 @@ struct SettingsView: View {
                         .fill(LinearGradient(colors: p.background, startPoint: .topLeading, endPoint: .bottomTrailing))
                     Capsule().fill(p.gradient).frame(width: 34, height: 9).padding(8)
                 }
-                .frame(width: 58, height: 42)
+                .frame(maxWidth: .infinity).frame(height: 52)
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(chosen ? .white : .white.opacity(0.15), lineWidth: chosen ? 2 : 1))
                 .overlay(alignment: .topTrailing) {
                     if chosen {
                         Image(systemName: "checkmark.circle.fill")
                             .symbolRenderingMode(.palette).foregroundStyle(.white, p.accent)
-                            .font(.system(size: 14)).padding(4)
+                            .font(.system(size: 14)).padding(5)
                     }
                 }
-                Text(p.name).font(.caption2).foregroundStyle(chosen ? .primary : .secondary)
+                Text(p.name).font(.subheadline).foregroundStyle(chosen ? .primary : .secondary)
             }
             .contentShape(Rectangle())
         }
@@ -256,15 +244,7 @@ struct SettingsView: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
-    private func linkPill(_ title: String, symbol: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.white.opacity(0.08), in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
+    private func open(_ url: String) { NSWorkspace.shared.open(URL(string: url)!) }
 
     private var lastChecked: String {
         guard let date = updates.lastChecked else { return "Not checked yet" }
@@ -291,5 +271,64 @@ struct SettingsView: View {
         for name in ["LICENSE", "Sparkle-LICENSE"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "txt") { NSWorkspace.shared.open(url) }
         }
+    }
+}
+
+/// A titled card of settings.
+struct SettingsGroup<Content: View>: View {
+    let title: String, symbol: String
+    let content: Content
+    @Environment(\.palette) private var palette
+
+    init(_ title: String, symbol: String, @ViewBuilder content: () -> Content) {
+        (self.title, self.symbol, self.content) = (title, symbol, content())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(palette.accent).frame(width: 20)
+                Text(title).font(.headline)
+            }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel()
+    }
+}
+
+/// A setting, what it does, and its switch lined up on the right.
+struct SettingSwitch: View {
+    let title: String, detail: String
+    @Binding var isOn: Bool
+
+    init(_ title: String, _ detail: String, isOn: Binding<Bool>) {
+        (self.title, self.detail, _isOn) = (title, detail, isOn)
+    }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.macSwitch)
+    }
+}
+
+private struct TileStyle: ButtonStyle {
+    let chosen: Bool, tint: Color
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        configuration.label
+            .background(chosen ? tint.opacity(0.18) : .white.opacity(hovering ? 0.10 : 0.05), in: shape)
+            .overlay(shape.strokeBorder(chosen ? tint.opacity(0.7) : .white.opacity(0.14), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .onHover { hovering = $0 }
     }
 }

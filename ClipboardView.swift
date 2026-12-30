@@ -500,11 +500,7 @@ struct ClipboardSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text("Clipboard history with ⌘⇧V").fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Toggle("Clipboard history", isOn: Binding(get: { on }, set: set)).labelsHidden()
-            }
+            SettingSwitch("Clipboard history", "Press ⌘⇧V in any app to see what you copied before.", isOn: Binding(get: { on }, set: set))
             whoUsesIt
             if on {
                 if !shortcut.held {
@@ -513,13 +509,18 @@ struct ClipboardSettings: View {
                 if !clipboard.canRead {
                     row("Set MacDoc to Allow in Paste from Other Apps, so it can see what you copy.", button: "Open") { openPasteboardSettings() }
                 }
-                Picker("Keep items for", selection: $keep) {
-                    ForEach(ClipRules.durations, id: \.seconds) { Text($0.name).tag($0.seconds) }
+                Divider()
+                choice("Keep items for") {
+                    Picker("Keep items for", selection: $keep) {
+                        ForEach(ClipRules.durations, id: \.seconds) { Text($0.name).tag($0.seconds) }
+                    }
                 }
                 .onChange(of: keep) { clipboard.prune() }
                 if ScreenSharing.known {
-                    Picker("When sharing the screen", selection: $sharing) {
-                        ForEach(ScreenSharing.Choice.allCases, id: \.self) { Text($0.name).tag($0) }
+                    choice("When sharing the screen") {
+                        Picker("When sharing the screen", selection: $sharing) {
+                            ForEach(ScreenSharing.Choice.allCases, id: \.self) { Text($0.name).tag($0) }
+                        }
                     }
                 } else {
                     note("This version of macOS doesn't tell MacDoc when the screen is shared, so items can't be hidden then.")
@@ -531,8 +532,7 @@ struct ClipboardSettings: View {
                        : "Allow Accessibility to see which apps use ⌘⇧V.", button: "Allow…") { askForAccessibility() }
             }
             if !clipboard.clips.isEmpty {
-                Button("Delete clipboard history now") { confirmDelete() }
-                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                Button("Delete clipboard history…") { confirmDelete() }.controlSize(.small)
                     .help("Deletes every item, pinned ones too. This can't be undone.")
             }
         }
@@ -551,13 +551,22 @@ struct ClipboardSettings: View {
         }
     }
 
+    /// A menu lined up on the right, under the switches.
+    private func choice<Menu: View>(_ title: String, @ViewBuilder menu: () -> Menu) -> some View {
+        HStack {
+            Text(title).accessibilityHidden(true)   // the menu says it too
+            Spacer(minLength: 8)
+            menu().labelsHidden().fixedSize()
+        }
+    }
+
     @ViewBuilder private var whoUsesIt: some View {
         if let uses, !uses.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(on && shortcut.held ? "MacDoc has ⌘⇧V. It replaces:" : "⌘⇧V is used by:").font(.caption).foregroundStyle(.secondary)
+                    Text(on && shortcut.held ? "MacDoc has ⌘⇧V. It replaces:" : "⌘⇧V is used by:").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
-                    if !on { Button("Use it for MacDoc") { set(true) }.buttonStyle(PrimaryButtonStyle()) }
+                    if !on { Button("Use it for MacDoc") { set(true) } }
                 }
                 ForEach(uses) { use in
                     HStack(spacing: 8) {
@@ -567,7 +576,7 @@ struct ClipboardSettings: View {
                         Text(use.app).fontWeight(.medium)
                         Text(use.action).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                     }
-                    .font(.caption)
+                    .font(.subheadline)
                 }
                 if on && shortcut.held { note("To paste without formatting, press ⇧↩ in the clipboard. Turn this off to give ⌘⇧V back.") }
             }
@@ -577,12 +586,12 @@ struct ClipboardSettings: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ text: String, button: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            Text(text).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.subheadline).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(button, action: action)
         }

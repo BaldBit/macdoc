@@ -51,7 +51,7 @@ struct MemoryTipList: View {
                                 Text("•")
                                 Text(step).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             }
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.secondary)
                         }
                     }
                     Spacer(minLength: 0)

@@ -255,6 +255,10 @@ check(sizes(updated(disk, capacity: 140 * gb, free: 31 * gb, swap: 4 * gb)) == [
 check(sizes(updated(disk, capacity: 140 * gb, free: 33 * gb, swap: gb)) == ["home": 100, "swap": 1, "rest": 6, "free": 33], "swap going back is not a change in your files")
 check(sizes(updated([part("home", 110), part("free", 30)], capacity: 140 * gb, free: 29 * gb, swap: 0)) == ["home": 110, "rest": 1, "free": 29], "new use shows as other until it's measured")
 check(updated(disk, capacity: 140 * gb, free: 40 * gb, swap: 4 * gb).allSatisfy { $0.bytes >= 0 }, "no part goes below nothing")
+check(ChartLayerView.step(width: 800, count: 2, slots: 81) == 800 && ChartLayerView.step(width: 800, count: 41, slots: 81) == 20, "a chart with few readings spreads them over its whole width")
+check(ChartLayerView.step(width: 800, count: 81, slots: 81) == 10 && ChartLayerView.step(width: 800, count: 200, slots: 81) == 10 && ChartLayerView.step(width: 800, count: 0, slots: 81) == 800, "a full chart keeps its scale")
+check(measuredShare([part("home", 26), part("swap", 0)], of: disk) == 0.25, "update progress: measured so far against last time, leaving out free and other")
+check(measuredShare([part("home", 200)], of: disk) == 0.99 && measuredShare([], of: []) == 0, "update progress never says done before it is")
 check(clearableSpace() >= 0 && currentDiskSpace().free + clearableSpace() <= currentDiskSpace().total, "clearable space is within the disk")
 
 // MARK: Which app a process belongs to
@@ -266,6 +270,23 @@ func usage(_ id: String, _ memory: UInt64) -> AppUsage {
 }
 let tips = memoryTips([usage("edge", 2_000_000_000), usage("other", 9_000_000_000), usage("docker", 5_000_000_000), usage("chrome", 400_000_000)],
                       bundleID: { ["edge": "com.microsoft.edgemac", "docker": "com.docker.docker", "chrome": "com.google.Chrome"][$0] })
+let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
+let used = groupUsage(previous: [1: sample(1, "/opt/a", cpu: 5_000_000_000, written: 0), 2: sample(2, "/opt/b", cpu: 9_000_000_000, written: 0)],
+                      current: [1: sample(1, "/opt/a", cpu: 6_000_000_000, written: 0), 2: sample(2, "/opt/c", cpu: 500_000_000, written: 0)], seconds: 2)
+func share(_ name: String) -> Double { (used.first { $0.name == name }?.cpu ?? -1) * cores }
+check(abs(share("a") - 50) < 0.01, "an app's share is of all cores over the time between readings")
+check(abs(share("c") - 25) < 0.01, "a program that just started counts from its start")
+check(abs(unlistedShare(busy: 90, apps: used) + used.reduce(0) { $0 + $1.cpu } - 90) < 0.01, "the listed apps and the rest add up to the whole")
+func load(_ name: String, _ cpu: Double, system: Bool = false) -> AppUsage {
+    AppUsage(id: name, name: name, subtitle: "", icon: NSImage(), isApp: true, isSystem: system, pids: [], memory: 0, cpu: cpu)
+}
+check(findEvents((0..<30).map { reading(Double($0), cpu: 97) }).first?.title == "The processor was flat out"
+      && findEvents((0..<30).map { reading(Double($0), cpu: 90) }).first?.title == "The processor was working hard", "flat out is only said from 95%")
+check(busiestApps([load("c", 3), load("macOS", 30, system: true), load("a", 17), load("b", 11)], busy: 61) == "Busiest apps: a and b.", "the two busiest apps are named, not macOS")
+check(busiestApps([load("a", 17), load("b", 1)], busy: 20) == "Busiest app: a.", "an app that hardly works isn't named")
+check(busiestApps([load("macOS", 30, system: true), load("a", 6)], busy: 50) == "Mostly macOS and short-lived programs. Busiest app: a.", "macOS is named when it does most of the work")
+check(busiestApps([load("macOS", 30, system: true)], busy: 50) == "Mostly macOS and short-lived programs.", "with no busy app, only macOS is named")
+check(unlistedShare(busy: 1, apps: used) == 0 || cores > 75, "the rest is never below zero")
 check(tips.map(\.id) == ["docker", "edge"], "memory tips: big apps we have steps for, biggest first: \(tips.map(\.id))")
 
 check(!accessSteps(review: false, inApplications: true).joined().contains("Drag") && accessSteps(review: false, inApplications: true, canDrag: true).joined().contains("Drag"), "dragging is only suggested beside the tile")
