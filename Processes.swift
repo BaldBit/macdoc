@@ -124,7 +124,9 @@ func groupUsage(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], sec
     let args = commandLines()
     var groups: [String: AppUsage] = [:]
     for (pid, sample) in current {
-        let used = previous[pid].map { sample.cpuNanos > $0.cpuNanos ? sample.cpuNanos - $0.cpuNanos : 0 } ?? 0
+        // A new process (or a reused number) did everything it has done since the last reading.
+        let before = previous[pid].flatMap { $0.path == sample.path && $0.cpuNanos <= sample.cpuNanos ? $0.cpuNanos : nil } ?? 0
+        let used = sample.cpuNanos - before
         let cpu = seconds > 0 ? Double(used) / (seconds * 1e9) / cores * 100 : 0
         let o = owner(of: sample.path)
         if groups[o.key] == nil {
@@ -137,6 +139,24 @@ func groupUsage(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], sec
         groups[o.key]!.cpu += cpu
     }
     return Array(groups.values)
+}
+
+/// From this percentage on, there is no processor left to speak of.
+let flatOutCPU = 95.0
+
+/// What keeps the processor busy: the one or two busiest apps, and macOS when it does most of the work.
+func busiestApps(_ apps: [AppUsage], busy: Double) -> String {
+    let yours = apps.filter { !$0.isSystem }
+    let top = yours.filter { $0.cpu >= 2 }.sorted { $0.cpu > $1.cpu }.prefix(2).map(\.name)
+    let mostlyMacOS = yours.reduce(0) { $0 + $1.cpu } < busy / 2
+    if top.isEmpty { return mostlyMacOS ? "Mostly macOS and short-lived programs." : "Many small programs, none of them very busy." }
+    return (mostlyMacOS ? "Mostly macOS and short-lived programs. " : "") + "Busiest app\(top.count == 1 ? "" : "s"): \(top.joined(separator: " and "))."
+}
+
+/// The processor share no listed app accounts for: macOS processes that can't be read,
+/// and programs that ended between two readings.
+func unlistedShare(busy: Double, apps: [AppUsage]) -> Double {
+    max(busy - apps.reduce(0) { $0 + $1.cpu }, 0)
 }
 
 // MARK: - Whole-Mac numbers
@@ -249,6 +269,8 @@ final class ProcessMonitor: ObservableObject {
     @Published var apps: [AppUsage] = []
     @Published var memory = MemorySummary()
     @Published var cpuBusy = 0.0
+    /// The part of `cpuBusy` that belongs to none of `apps`.
+    @Published var unlisted = 0.0
     @Published var sort: Sort = .memory
     @Published var started = false
     /// The last two minutes, one reading every 2 seconds (0...1), for the live graphs.
@@ -287,16 +309,17 @@ final class ProcessMonitor: ObservableObject {
         guard !sampling else { return }
         sampling = true
         let previous = self.previous
-        let since = Date().timeIntervalSince(previousTime)
+        let oldTime = previousTime
         let oldTicks = previousTicks
         Task.detached {
+            // Time, processor and processes are read together, so the shares cover the same moments.
+            let now = Date(), ticks = cpuTicks()
             let current = sampleProcesses()
-            let groups = groupUsage(previous: previous, current: current, seconds: previous.isEmpty ? 0 : since)
+            let groups = groupUsage(previous: previous, current: current, seconds: previous.isEmpty ? 0 : now.timeIntervalSince(oldTime))
             let mem = memorySummary()
-            let ticks = cpuTicks()
             await MainActor.run {
                 self.previous = current
-                self.previousTime = Date()
+                self.previousTime = now
                 self.previousTicks = ticks
                 // No animation: on macOS every animation frame re-lays out the whole window,
                 // and with updates every 2 seconds that cost a fifth of a processor core.
@@ -305,6 +328,7 @@ final class ProcessMonitor: ObservableObject {
                     self.memory = mem
                     let total = Double(ticks.total &- oldTicks.total)
                     if total > 0 { self.cpuBusy = Double(ticks.busy &- oldTicks.busy) / total * 100 }
+                    self.unlisted = previous.isEmpty ? 0 : unlistedShare(busy: self.cpuBusy, apps: groups)
                     self.started = true
                 }
                 if !previous.isEmpty {

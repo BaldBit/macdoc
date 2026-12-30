@@ -36,11 +36,13 @@ Everything on one screen, updated every 1.5 seconds and animated smoothly, while
 
 ## Clean Up
 
-![The Clean Up tab: free space ring and a card for each cache with its size and a Safe badge](docs/images/cleanup.webp)
+![The Clean Up tab: a bar of the whole disk and a row for each cache with its size, grouped into Safe to clean and Check first](docs/images/cleanup.webp)
 
-You only see cards for things your Mac has: without Docker or Xcode, there's nothing about them.
+You only see things your Mac has: without Docker or Xcode, there's nothing about them.
 
-One card per cache, with its size, a safety badge and **What gets deleted**: what is removed, what happens afterwards, and the exact folders, projects or devices, in a popup where you can delete one folder or all of them. Pick what to clean, review the list with its total, and watch each step tick off with a live count of space freed, read from the disk itself.
+A switch at the top moves between what MacDoc can clean, what to check yourself and recent activity. What can be cleaned is in two lists, **Safe to clean** and **Check first**, biggest on top; what has nothing to clean is folded into one line.
+
+One row per cache, with its size and **Details**: what is removed, what happens afterwards, and the exact folders, projects or devices, in a popup where you can delete one folder or all of them. Pick what to clean, review the list with its total, and watch each step tick off with a live count of space freed, read from the disk itself.
 
 **Cleaned when you choose (or automatically):** Docker unused images and build cache, app caches (skipping macOS's own and any app that's open), Flutter build caches, Xcode build data and device files, unused pnpm packages, old Homebrew versions, uv and npm caches, Docker installer leftovers, old logs and broken Simulator devices.
 
@@ -126,9 +128,9 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 ## Settings, themes and updates
 
-<img src="docs/images/settings.webp" width="300" align="right" alt="MacDoc's Settings card">
+<img src="docs/images/settings.webp" width="300" align="right" alt="MacDoc's Settings">
 
-The gear beside the tabs (or **⌘,**) opens a small Settings card:
+The gear in the title bar (or **⌘,**) opens Settings over the whole window, with everything on one page. **Done** or Escape closes it:
 
 - **Open at login**, **clean automatically** and **keep a 7-day history** (with a button to delete it)
 - **Clipboard:** the ⌘⇧V history, how long items are kept, and what happens while you share the screen
@@ -193,7 +195,7 @@ To try an update before releasing it, build a copy that reads a local feed: `FEE
 | `Clipboard.swift`, `Shortcut.swift`, `ClipboardView.swift`, `ImageViewer.swift` | The clipboard history, taking over ⌘⇧V, the popup with its settings, and the image viewer |
 | `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |
 | `Views.swift`, `MenuBar.swift`, `Onboarding.swift` | The window, Clean Up, the menu bar panel and the welcome screen |
-| `Settings.swift`, `Theme.swift`, `Updates.swift` | The Settings popup, the colour themes and shared button and scroll bar styles, and updates (Sparkle) |
+| `Settings.swift`, `Theme.swift`, `Updates.swift` | The Settings page, the colour themes and shared button and scroll bar styles, and updates (Sparkle) |
 | `App.swift` | App entry point |
 
 ## License

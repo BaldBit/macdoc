@@ -139,7 +139,7 @@ struct OnboardingView: View {
                 }
                 withAnimation(.spring(duration: 0.6, bounce: 0.4)) { openAtLogin = SMAppService.mainApp.status == .enabled }
             }))
-            .toggleStyle(.switch)
+            .toggleStyle(.macSwitch)
         }
     }
 
@@ -164,7 +164,7 @@ struct OnboardingView: View {
                  title: "Clean up by itself",
                  text: "When free space drops under \(Int(autoCleanBelow / gb)) GB, MacDoc clears things that come back by themselves: caches, build leftovers and old logs. Never your documents. At most once a day.") {
             Toggle("Clean automatically when space runs low", isOn: $autoClean.animation(.spring(duration: 0.6, bounce: 0.4)))
-                .toggleStyle(.switch)
+                .toggleStyle(.macSwitch)
         }
     }
 
@@ -283,12 +283,12 @@ struct AccessSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(inApplications ? "Turn on Full Disk Access" : "Move MacDoc to Applications first").font(.title3.bold())
                 Text("macOS guards some folders and asks about each one. This one permission covers them all.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             }
             if inApplications { SettingsPicture(review: accessNeedsReview) } else { MovePicture() }
             AccessSteps(steps: accessSteps(review: accessNeedsReview, inApplications: inApplications))
             HStack {
-                Button("Show setup steps") { dismiss(); UserDefaults.standard.set(false, forKey: "onboarded") }.buttonStyle(.borderless)
+                Button("Show setup steps") { dismiss(); UserDefaults.standard.set(false, forKey: "onboarded") }
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 if inApplications {
@@ -301,6 +301,7 @@ struct AccessSheet: View {
         }
         .padding(22)
         .frame(width: 600)
+        .background(Backdrop())
         .task {
             while !Task.isCancelled, !model.hasFullDiskAccess {
                 try? await Task.sleep(for: .seconds(2))

@@ -198,11 +198,20 @@ final class SystemMonitor: ObservableObject {
     func start() {
         users += 1
         guard timer == nil else { return }
+        // Speeds and loads are measured between two moments, so the first reading waits a little:
+        // straight away it would cover almost no time and be wrong. The second follows quickly
+        // too, as a chart needs two to draw a line.
         _ = coreReader.read()
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
+        (lastNet, lastDisk, lastTime) = (networkTotals(), diskTotals(), Date())
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(0.4))
+            self?.refresh()
+        }
+        let timer = Timer(fire: Date() + 0.8, interval: Self.interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        RunLoop.main.add(timer, forMode: .default)
+        self.timer = timer
     }
 
     func stop() {

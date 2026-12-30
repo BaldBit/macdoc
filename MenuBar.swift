@@ -129,7 +129,7 @@ struct VPNBlock: View {
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { vpn.isOn }, set: { _ in model.toggleVPN(vpn) }))
-                        .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        .toggleStyle(.macSwitch).labelsHidden()
                         .disabled(vpn.busy)
                 }
             }
@@ -229,7 +229,7 @@ struct MenuBarRing: View {
 @MainActor
 func menuBarGlyph() -> NSImage {
     let image = NSImage(size: NSSize(width: 18, height: 18))
-    let renderer = ImageRenderer(content: MenuBarGlyph())
+    let renderer = ImageRenderer(content: LogoMark())
     for scale in [1.0, 2.0] {   // one per kind of screen, so neither shows a rescaled picture
         renderer.scale = scale
         guard let drawn = renderer.cgImage else { continue }
@@ -242,31 +242,36 @@ func menuBarGlyph() -> NSImage {
     return image
 }
 
-/// The app icon at menu bar size: its ring pieces, cut where icon/MakeIcon.swift cuts them, and its cross.
-/// A menu bar icon has one colour, so shades stand in for the pieces' colours.
-struct MenuBarGlyph: View {
-    private let pieces: [(start: Double, end: Double, shade: Double)] =
-        [(0, 0.38, 1), (0.38, 0.60, 0.72), (0.60, 0.76, 0.5), (0.76, 0.87, 0.85), (0.87, 1, 0.25)]
+/// The app icon without its box: its ring pieces, cut where icon/MakeIcon.swift cuts them, and its cross.
+/// A menu bar icon has one colour, so there shades stand in for the pieces' colours.
+struct LogoMark: View {
+    var size: CGFloat = 18
+    var colored = false
+    private let pieces: [(start: Double, end: Double, shade: Double, color: Color)] =
+        [(0, 0.38, 1, Color(red: 0.80, green: 0.28, blue: 1.00)), (0.38, 0.60, 0.72, Color(red: 0.18, green: 0.55, blue: 1.00)),
+         (0.60, 0.76, 0.5, Color(red: 0.15, green: 0.82, blue: 0.85)), (0.76, 0.87, 0.85, Color(red: 1.00, green: 0.40, blue: 0.57)),
+         (0.87, 1, 0.25, .white.opacity(0.25))]
 
     var body: some View {
         ZStack {
             ForEach(pieces.indices, id: \.self) { i in
-                RingPiece(start: pieces[i].start, end: pieces[i].end).opacity(pieces[i].shade)
+                RingPiece(start: pieces[i].start, end: pieces[i].end)
+                    .fill(colored ? pieces[i].color : .black.opacity(pieces[i].shade))
             }
-            RoundedRectangle(cornerRadius: 0.5).frame(width: 2, height: 8)
-            RoundedRectangle(cornerRadius: 0.5).frame(width: 8, height: 2)
+            RoundedRectangle(cornerRadius: size / 36).frame(width: size / 9, height: size * 4 / 9)
+            RoundedRectangle(cornerRadius: size / 36).frame(width: size * 4 / 9, height: size / 9)
         }
-        .foregroundStyle(.black)
-        .frame(width: 18, height: 18)
+        .foregroundStyle(colored ? .white : .black)
+        .frame(width: size, height: size)
     }
 }
 
 /// Part of a ring, from `start` to `end` of a turn, with the same straight gap at both ends whatever its length.
 private struct RingPiece: Shape {
     let start: Double, end: Double
-    private let outer = 9.0, inner = 6.2, gap = 1.0
 
     func path(in rect: CGRect) -> Path {
+        let outer = rect.width / 2, inner = outer * 6.2 / 9, gap = outer / 9
         let center = CGPoint(x: rect.midX, y: rect.midY)
         let from = (start - 0.25) * 2 * .pi, to = (end - 0.25) * 2 * .pi
         let outerTrim = asin(gap / 2 / outer), innerTrim = asin(gap / 2 / inner)

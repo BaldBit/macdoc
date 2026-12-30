@@ -221,7 +221,7 @@ struct RemovalSheet: View {
                 if let app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 48, height: 48) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app == nil ? "Remove what \(name) left behind?" : "Uninstall \(name)?").font(.title3.bold()).lineLimit(2)
-                    Text("It all goes to the Trash, so you can put it back until you empty it.").font(.caption).foregroundStyle(.secondary)
+                    Text("It all goes to the Trash, so you can put it back until you empty it.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             switch phase {
@@ -247,6 +247,7 @@ struct RemovalSheet: View {
         }
         .padding(22)
         .frame(width: 560)
+        .background(Backdrop())
         .interactiveDismissDisabled({ if case .working = phase { true } else { false } }())
         .task { await look() }
     }
@@ -283,13 +284,13 @@ struct RemovalSheet: View {
     }
 
     func note(_ text: String) -> some View {
-        Label(text, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Label(text, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     func group<Content: View>(_ title: String, _ explain: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.headline)
-            if !explain.isEmpty { Text(explain).font(.caption).foregroundStyle(.secondary) }
+            if !explain.isEmpty { Text(explain).font(.callout).foregroundStyle(.secondary) }
             content()
         }
     }
@@ -309,9 +310,9 @@ struct RemovalSheet: View {
             lead().frame(width: 18)
             Text(short(path)).font(.callout).lineLimit(1).truncationMode(.middle).help(path)
             Spacer()
-            Text(formatBytes(bytes)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Text(formatBytes(bytes)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
             Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.borderless).help("Show in Finder")
+                .buttonStyle(.bordered).controlSize(.small).help("Show in Finder").accessibilityLabel("Show \(short(path)) in Finder")
         }
     }
 
@@ -452,7 +453,7 @@ struct StartupView: View {
                 Image(systemName: "lock.fill").foregroundStyle(.tertiary).frame(width: 38).help("Only an administrator can change this")
             } else {
                 Toggle(item.name, isOn: Binding(get: { item.enabled }, set: { _ in library.toggle(item, log: model.log) }))
-                    .toggleStyle(.switch).labelsHidden().controlSize(.small).disabled(library.switching.contains(item.id))
+                    .toggleStyle(.macSwitch).labelsHidden().disabled(library.switching.contains(item.id))
             }
         }
         .padding(.vertical, 9).padding(.horizontal, 14)

@@ -24,6 +24,7 @@ struct ProcessesView: View {
         switch monitor.cpuBusy {
         case ..<40: return ("Processor is relaxed", .green)
         case ..<80: return ("Processor is busy", .orange)
+        case ..<flatOutCPU: return ("Processor is working hard", .orange)
         default: return ("Processor is flat out", .red)
         }
     }
@@ -35,7 +36,7 @@ struct ProcessesView: View {
                 boostBanner
                 appList
                 tipsSection
-                Text("Memory is what Activity Monitor calls “Memory”; Processor is the share of your whole processor over the last 2 seconds. A few macOS system processes run as another user and can't be read without an administrator password, so they aren't listed.")
+                Text("Memory is what Activity Monitor calls “Memory”; Processor is the share of your whole processor over the last 2 seconds. Some macOS processes run as another user and can't be read without an administrator password: their processor use is one row, and their memory isn't listed.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(24)
@@ -91,7 +92,7 @@ struct ProcessesView: View {
                   small: "of \(formatBytes(Int64(monitor.memory.total))) memory", title: pressure.label, text: pressure.advice)
             gauge(value: monitor.cpuBusy / 100, tint: cpuLabel.1, big: "\(Int(monitor.cpuBusy.rounded()))%",
                   small: "of processor in use", title: cpuLabel.0,
-                  text: monitor.cpuBusy < 40 ? "Plenty of power to spare." : "The apps at the top of the Processor list are doing the work.")
+                  text: monitor.cpuBusy < 40 ? "Plenty of power to spare." : busiestApps(monitor.apps, busy: monitor.cpuBusy))
             VStack(alignment: .leading, spacing: 10) {
                 Label("Swap", systemImage: "arrow.left.arrow.right.circle.fill").font(.headline)
                     .foregroundStyle(swapGB >= swapWarnGB ? .orange : .blue)
@@ -128,9 +129,12 @@ struct ProcessesView: View {
     // MARK: App list
 
     var appList: some View {
-        let list = monitor.sorted
+        var list = monitor.sorted
+        // Only by processor: how much memory these use can't be read.
+        if monitor.sort == .cpu, monitor.unlisted >= 0.05 {
+            list.insert(.unlisted(monitor.unlisted), at: list.firstIndex { $0.cpu < monitor.unlisted } ?? list.count)
+        }
         let shown = showAll ? list : Array(list.prefix(12))
-        let maxCPU = max(list.map(\.cpu).max() ?? 1, 5)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -145,7 +149,7 @@ struct ProcessesView: View {
 
             VStack(spacing: 6) {
                 ForEach(shown) { app in
-                    AppRow(app: app, totalMemory: monitor.memory.total, maxCPU: maxCPU, highlight: monitor.sort) {
+                    AppRow(app: app, totalMemory: monitor.memory.total, highlight: monitor.sort) {
                         confirmQuit(app)
                     }
                     .transition(.listRow)
@@ -173,10 +177,19 @@ struct ProcessesView: View {
     }
 }
 
+extension AppUsage {
+    static func unlisted(_ cpu: Double) -> AppUsage {
+        AppUsage(id: "unlisted", name: "macOS and short-lived programs",
+                 subtitle: "Protected parts of macOS, such as the screen and Spotlight, and programs that just ended",
+                 icon: NSImage(systemSymbolName: "gearshape.2.fill", accessibilityDescription: nil) ?? NSImage(),
+                 isApp: false, isSystem: true, pids: [], memory: 0, cpu: cpu)
+    }
+    var isUnlisted: Bool { id == "unlisted" }
+}
+
 struct AppRow: View {
     let app: AppUsage
     let totalMemory: UInt64
-    let maxCPU: Double
     let highlight: ProcessMonitor.Sort
     let onQuit: () -> Void
     @State private var hovering = false
@@ -201,10 +214,12 @@ struct AppRow: View {
             }
             .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
 
-            meter(title: "Memory", value: formatBytes(Int64(app.memory)),
-                  fraction: Double(app.memory) / Double(max(totalMemory, 1)) * 2.5, tint: memoryColor, bold: highlight == .memory)
+            if !app.isUnlisted {
+                meter(title: "Memory", value: formatBytes(Int64(app.memory)),
+                      fraction: Double(app.memory) / Double(max(totalMemory, 1)) * 2.5, tint: memoryColor, bold: highlight == .memory)
+            }
             meter(title: "Processor", value: String(format: "%.1f%%", app.cpu),
-                  fraction: app.cpu / maxCPU, tint: cpuColor, bold: highlight == .cpu)
+                  fraction: app.cpu / 100, tint: cpuColor, bold: highlight == .cpu)
 
             Group {
                 if app.isSystem {
@@ -222,6 +237,7 @@ struct AppRow: View {
     }
 
     var subtitle: String {
+        if app.isUnlisted { return app.subtitle }
         let count = "\(app.pids.count) process\(app.pids.count == 1 ? "" : "es")"
         return app.subtitle.isEmpty ? count : "\(count) · \(app.subtitle)"
     }
@@ -263,7 +279,7 @@ struct BoostSheet: View {
                     ProgressView().controlSize(.large)
                     Text("Asking \(chosen.count) app\(chosen.count == 1 ? "" : "s") to quit…").font(.headline)
                     Text("If one asks to save your work, answer it and it will finish quitting.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 220)
             case .done(let freed, let stillOpen, let quit): result(freed: freed, stillOpen: stillOpen, tips: memoryTips(candidates.map(\.app).filter { quit.contains($0.id) }))
@@ -292,7 +308,7 @@ struct BoostSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Free up memory", systemImage: "wand.and.sparkles").font(.title2.bold())
             Text("Quitting an app gives all its memory back. Apps you haven't used for 30 minutes are ticked. Each app quits normally, so it can ask you to save first. Clearing memory without quitting apps (what “memory cleaners” do) only slows a Mac down, so MacDoc doesn't do that.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !loaded {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
             } else if candidates.isEmpty {
@@ -301,7 +317,7 @@ struct BoostSheet: View {
             if candidates.contains(where: tooSoon) {
                 Label("MacDoc opened \(AppUseTracker.shared.since.formatted(.relative(presentation: .named))), so it can't tell yet which apps you've left alone. Tick the ones you don't need.",
                       systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             ScrollView {
                 VStack(spacing: 6) {
@@ -316,7 +332,7 @@ struct BoostSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c.app.name).font(.headline)
                                 if let used = lastUsedText(c) {
-                                    Text(used).font(.caption).foregroundStyle(c.idle ? Color.secondary : Color.orange)
+                                    Text(used).font(.callout).foregroundStyle(c.idle ? Color.secondary : Color.orange)
                                 }
                             }
                             Spacer()
@@ -352,11 +368,11 @@ struct BoostSheet: View {
             Text(freed > 0 ? "Freed about \(formatBytes(Int64(freed)))" : "Nothing freed yet").font(.title2.bold())
             if !stillOpen.isEmpty {
                 Text("Still open: \(stillOpen.joined(separator: ", ")). Check whether \(stillOpen.count == 1 ? "it is" : "they are") asking to save something.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("macOS will put spare memory to use again to keep things fast; that's normal.")
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.subheadline).foregroundStyle(.tertiary)
             if !tips.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("To use less when you open \(tips.count == 1 ? "it" : "them") again").font(.headline)

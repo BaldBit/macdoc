@@ -352,11 +352,10 @@ final class Model: ObservableObject {
             let found = spots
             let measured = results
             await MainActor.run {
-                withAnimation(.spring(duration: 0.8)) {
-                    self.sizes = measured
-                    self.shownItems = here
-                    self.review = found
-                }
+                // Not animated: rows change lists and order, and would slide over each other.
+                self.sizes = measured
+                self.shownItems = here
+                self.review = found
                 if !self.selectionSet {
                     self.selected = Set(items.filter { $0.auto && (measured[$0.id]?.bytes ?? 0) > 0 }.map(\.id))
                     self.selectionSet = true

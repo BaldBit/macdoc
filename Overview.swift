@@ -151,7 +151,7 @@ struct LiveChart: View, Equatable {
     /// The sample nearest the pointer (newest at the right edge).
     func reading(atX x: CGFloat, width: CGFloat) -> Reading? {
         guard let count = series.first?.samples.count, count > 0, width > 0 else { return nil }
-        let step = width / CGFloat(Self.slots - 1)
+        let step = ChartLayerView.step(width: width, count: count, slots: Self.slots)
         let back = max(0, min(Int(((width - x) / step).rounded()), count - 1))
         let values = series.compactMap { s -> (name: String, value: Double, tint: Color)? in
             let i = s.samples.count - 1 - back

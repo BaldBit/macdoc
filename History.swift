@@ -107,7 +107,7 @@ private func slowdowns(_ r: [Reading]) -> [HistoryEvent] {
             ? "\(appName(top!.key)) used \(Int(top!.value.cpu.rounded()))% of the processor, out of \(Int(average.rounded()))% in all."
             : "It averaged \(Int(average.rounded()))%, with no single app behind most of it. macOS system work doesn't show up here."
         return HistoryEvent(kind: .processor, start: r[range.lowerBound].date, end: r[range.upperBound].date,
-                            title: "The processor was flat out", detail: detail, culprit: explained ? top?.key : nil)
+                            title: average >= flatOutCPU ? "The processor was flat out" : "The processor was working hard", detail: detail, culprit: explained ? top?.key : nil)
     }
     return memory + processor
 }

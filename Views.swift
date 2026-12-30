@@ -113,6 +113,46 @@ enum Tab: String, CaseIterable {
     }
 }
 
+/// The parts of the Clean Up page. Buttons in its summary switch between them, so none hides below the others.
+enum CleanSection: CaseIterable { case clean, review, activity }
+
+/// A label whose icon alone takes the colour.
+private struct TintedIcon: LabelStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) { configuration.icon.foregroundStyle(tint); configuration.title }
+    }
+}
+
+/// One part of a joined switch: raised when chosen, lit under the pointer, pushed in while pressed.
+private struct SwitchPartStyle: ButtonStyle {
+    let on: Bool
+    let motion: Namespace.ID
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return configuration.label
+            .foregroundStyle(on || hovering ? .white : .white.opacity(0.7))
+            .frame(maxWidth: .infinity).padding(.vertical, 8)
+            .background {
+                if on {
+                    shape.fill(Color(white: 1, opacity: 0.2))
+                        .overlay(shape.strokeBorder(.white.opacity(0.22)))
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .matchedGeometryEffect(id: "section", in: motion)
+                } else if hovering {
+                    shape.fill(.white.opacity(0.09))
+                }
+            }
+            .contentShape(shape)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+
 struct MainWindow: View {
     @Environment(\.palette) private var palette
     @ObservedObject var model: Model
@@ -123,6 +163,9 @@ struct MainWindow: View {
     /// Whether the last switch went to a tab further right (content slides in from the right).
     @State private var forward = true
     @State private var appeared = false
+    @State private var section = CleanSection.clean
+    /// Whether the cards with nothing to clean are unfolded.
+    @State private var showEmpty = false
     @State private var detailing: Item?
     @State private var listing: ReviewSpot?
     @State private var showSettings = false
@@ -144,6 +187,7 @@ struct MainWindow: View {
         ZStack {
             Backdrop().ignoresSafeArea()
             VStack(spacing: 0) {
+                titleBar
                 tabBar
                 // Every tab enters the same way: a short slide from the side you're heading
                 // towards, with a fade; the old one leaves the opposite way.
@@ -156,7 +200,9 @@ struct MainWindow: View {
                 }
                 .clipped()
             }
+            .ignoresSafeArea(.container, edges: .top)   // the title bar row sits beside the window buttons
             .blur(radius: model.run == nil ? 0 : 6)
+            .disabled(showSettings).accessibilityHidden(showSettings)   // Settings covers it
 
             if let run = model.run {
                 Color.black.opacity(0.45).ignoresSafeArea()
@@ -166,15 +212,14 @@ struct MainWindow: View {
             }
 
             if showSettings {
-                // A click anywhere outside the card closes it.
-                Color.black.opacity(0.25).ignoresSafeArea()
-                    .onTapGesture { closeSettings() }
-                    .transition(.opacity)
-                SettingsPopup(model: model) { closeSettings() }
-                    .padding(.top, 70).padding(.trailing, 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
-                    .zIndex(1)
+                VStack(spacing: 0) {
+                    titleBar
+                    SettingsPage(model: model) { closeSettings() }
+                }
+                .background(Backdrop())
+                .ignoresSafeArea(.container, edges: .top)
+                .transition(.opacity.combined(with: .offset(y: 14)))
+                .zIndex(1)
             }
 
             if !onboarded {
@@ -209,20 +254,25 @@ struct MainWindow: View {
             OverviewView(sys: sys, monitor: monitor, model: model, tab: Binding(get: { tab }, set: { select($0) }))
         case .storage:
             VStack(spacing: 0) {
-                ScrollViewReader { page in ScrollView {
+                ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
-                        hero { withAnimation { page.scrollTo("review", anchor: .top) } }
+                        summary
                             .opacity(appeared ? 1 : 0)
                             .offset(y: appeared ? 0 : 12)
                         if let advice = model.advice { adviceBanner(advice) }
-                        itemsSection
-                        reviewSection.id("review")
-                        activity
+                        sectionSwitch
+                        switch section {
+                        case .clean: itemsSection
+                        case .review: reviewSection
+                        case .activity: activity
+                        }
                     }
                     .padding(24)
-                }.themedScroll() }
-                bottomBar
+                    .sheet(item: $listing) { ReviewSheet(model: model, id: $0.id) }
+                    .sheet(item: $detailing) { ItemSheet(model: model, item: $0) }
+                }.themedScroll()
+                if section == .clean { bottomBar }
             }
             // The window can stay open for days, while Docker starts or caches grow.
             .onAppear { model.scanIfStale() }
@@ -250,6 +300,24 @@ struct MainWindow: View {
         }
     }
 
+    /// As tall as the window's own title bar, so its middle lines up with the window buttons.
+    static let titleBarHeight: CGFloat = 32
+
+    /// The logo in the middle, like a window's title, and the heart and the gear at the far end.
+    var titleBar: some View {
+        ZStack(alignment: .trailing) {
+            AppBadge(size: 22).frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                SponsorButton()
+                SettingsButton(open: Binding(get: { showSettings }, set: { on in
+                    withAnimation(.spring(duration: 0.3, bounce: 0.15)) { showSettings = on }
+                }))
+            }
+            .padding(.trailing, SettingsButton.trailing)
+        }
+        .frame(height: Self.titleBarHeight)
+    }
+
     var tabBar: some View {
         HStack(spacing: 4) {
             ForEach(Tab.allCases, id: \.self) { t in
@@ -275,45 +343,88 @@ struct MainWindow: View {
         .padding(4)
         .background(.white.opacity(0.06), in: Capsule())
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) { AppBadge().padding(.leading, 24) }
-        .overlay(alignment: .trailing) {
-            SettingsButton(open: Binding(get: { showSettings }, set: { on in
-                withAnimation(.spring(duration: 0.3, bounce: 0.15)) { showSettings = on }
-            }))
-            .padding(.trailing, 24)
-        }
-        .padding(.top, 30)   // clear of the window's traffic-light buttons
+        .padding(.top, 10)
         .padding(.bottom, 4)
     }
 
-    // MARK: Hero
+    // MARK: Summary
 
-    func hero(showReview: @escaping () -> Void) -> some View {
-        heroTop(showReview: showReview).panel()
-    }
-
-    func heroTop(showReview: @escaping () -> Void) -> some View {
-        HStack(spacing: 28) {
-            ZStack {
-                Ring(value: model.used, tint: model.healthColor)
-                VStack(spacing: 2) {
-                    RollingGB(bytes: model.free)
+    /// The whole disk as one bar: what's used, what of that can go, and what's free.
+    var summary: some View {
+        let clean = model.scanning && model.sizes.isEmpty ? 0 : model.cleanable
+        let used = max(model.total - model.free, 0)
+        let parts: [(name: String, bytes: Int64, color: Color)] = [
+            ("In use", max(used - clean - model.reviewBytes, 0), .white.opacity(0.28)),
+            ("MacDoc can clean", clean, .purple),   // not the theme's colour, which can match another part
+            ("You may not need", model.reviewBytes, .orange),
+            ("Free", model.free, .green),
+        ].filter { $0.1 > 0 }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(headline, systemImage: model.healthColor == .green ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.title2.bold()).labelStyle(TintedIcon(tint: model.healthColor))
+                    Text(subline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 20)
+                VStack(alignment: .trailing, spacing: 0) {
+                    RollingGB(bytes: model.free, size: 30)
                     Text("free of \(formatBytes(model.total))").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 170, height: 170)
-            .padding(10)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(headline).font(.title2.bold())
-                Text(subline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !model.scanning, model.reviewBytes > 0 {
-                    Button("Review \(formatBytes(model.reviewBytes)) of apps and installers you may not need", action: showReview)
-                        .buttonStyle(.link)
+            GeometryReader { geo in
+                let room = max(geo.size.width - CGFloat(parts.count - 1) * 3, 0)
+                HStack(spacing: 3) {
+                    ForEach(parts, id: \.name) { part in
+                        let width = CGFloat(part.bytes) / CGFloat(max(model.total, 1)) * room
+                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(part.color)
+                            // Small parts stay wide enough to see; "In use" gives up the room.
+                            .frame(width: part.name == "In use" ? nil : max(width, 8))
+                            .help("\(part.name): \(formatBytes(part.bytes))")
+                    }
                 }
             }
-            Spacer(minLength: 0)
+            .frame(height: 16)
+            HStack(spacing: 22) {
+                ForEach(parts, id: \.name) { part in
+                    HStack(spacing: 6) {
+                        Circle().fill(part.color).frame(width: 8, height: 8)
+                        Text(part.name).foregroundStyle(.secondary)
+                        Text(formatBytes(part.bytes)).fontWeight(.semibold).monospacedDigit()
+                    }
+                }
+            }
+            .font(.callout).lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel()
+    }
+
+    /// Switches between the parts of the page, right above what it changes. One joined control
+    /// like the window's tabs, so it reads as a switch and not as three cards.
+    var sectionSwitch: some View {
+        HStack(spacing: 4) {
+            ForEach(CleanSection.allCases, id: \.self) { s in
+                let (title, symbol, bytes): (String, String, Int64) = switch s {
+                case .clean: ("Clean with MacDoc", "sparkles", model.cleanable)
+                case .review: ("Check yourself", "eye.fill", model.reviewBytes)
+                case .activity: ("Recent activity", "clock.arrow.circlepath", 0)
+                }
+                Button { withAnimation(.snappy) { section = s } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: symbol)
+                        Text(title)
+                        if bytes > 0 { Text(formatBytes(bytes)).fontWeight(.regular).monospacedDigit().opacity(0.8) }
+                    }
+                    .font(.callout.weight(.semibold)).lineLimit(1)
+                }
+                .buttonStyle(SwitchPartStyle(on: section == s, motion: tabSpace))
+                .accessibilityAddTraits(section == s ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.12)))
     }
 
     var headline: String {
@@ -322,7 +433,8 @@ struct MainWindow: View {
 
     var subline: String {
         model.scanning ? "Measuring what can be cleaned…"
-            : "MacDoc found \(formatBytes(model.cleanable)) of caches and leftovers. Pick what to clean below; nothing is deleted until you confirm."
+            : model.cleanable == 0 ? "There's nothing to clean right now."
+            : "MacDoc can free up to \(formatBytes(model.cleanable)). Nothing is deleted until you confirm."
     }
 
     func adviceBanner(_ advice: (title: String, text: String, quitApps: Bool)) -> some View {
@@ -337,7 +449,7 @@ struct MainWindow: View {
             Spacer()
             if advice.quitApps {
                 Button("Choose apps to quit") { showBoost = true }
-                    .buttonStyle(PrimaryButtonStyle(colors: [.orange, .red], large: true))
+                    .controlSize(.large)
             }
         }
         .panel(highlight: .orange)
@@ -350,7 +462,7 @@ struct MainWindow: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("What can be cleaned").font(.title3.bold())
-                if model.scanning {
+                if model.scanning, !model.sizes.isEmpty {
                     ProgressView().controlSize(.small).padding(.leading, 4)
                     Text("measuring").font(.caption).foregroundStyle(.secondary)
                 }
@@ -360,39 +472,76 @@ struct MainWindow: View {
                 Button { model.refreshQuick(); model.scan() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
                     .disabled(model.scanning)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.bordered)
 
-            let biggest = max(model.shownItems.map { model.sizes[$0.id]?.bytes ?? 0 }.max() ?? 1, 1)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                ForEach(Array(model.shownItems.enumerated()), id: \.element.id) { index, item in
-                    ItemCard(model: model, item: item, fraction: Double(model.sizes[item.id]?.bytes ?? 0) / Double(biggest),
-                             onDetails: { detailing = item })
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 24)
-                    .animation(.spring(duration: 0.6).delay(0.15 + Double(index) * 0.05), value: appeared)
+            let bytes = { (item: Item) in model.sizes[item.id]?.bytes ?? 0 }
+            let empty = model.shownItems.filter { model.sizes[$0.id] != nil && bytes($0) == 0 }
+            let full = model.shownItems.filter { bytes($0) > 0 }.sorted { bytes($0) > bytes($1) }
+            let safe = full.filter { $0.safety != .manual }, check = full.filter { $0.safety == .manual }
+            if model.sizes.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Measuring what can be cleaned…").foregroundStyle(.secondary)
+                    Shimmer(tint: palette.accent)
+                }
+                .panel()
+            }
+            HStack(alignment: .top, spacing: 14) {
+                if !safe.isEmpty {
+                    itemList("Safe to clean", "Rebuilt or downloaded again when needed", "checkmark.shield.fill", .green, safe)
+                }
+                if !check.isEmpty {
+                    itemList("Check first", "Only cleaned when you tick them", "exclamationmark.triangle.fill", .orange, check)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)   // both as tall as the longer one
+            if !empty.isEmpty {
+                HStack(spacing: 8) {
+                    Text("Nothing to clean in \(empty.count) more").font(.callout)
+                    let names = empty.map(\.title).joined(separator: ", ")
+                    Text(names).font(.caption).lineLimit(1).help(names)
+                    Spacer(minLength: 0)
+                    Button(showEmpty ? "Hide" : "Show") { withAnimation(.snappy) { showEmpty.toggle() } }
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                if showEmpty {
+                    VStack(spacing: 2) { ForEach(empty) { item in ItemRow(model: model, item: item) { detailing = item } } }
+                        .rowsStayInside().panel()
                 }
             }
         }
     }
 
-    // MARK: Downloads and activity
+    func itemList(_ title: String, _ detail: String, _ symbol: String, _ tint: Color, _ list: [Item]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(tint)
+                Text(title).font(.headline)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(formatBytes(list.reduce(0) { $0 + (model.sizes[$1.id]?.bytes ?? 0) })).font(.callout.bold()).monospacedDigit().foregroundStyle(.secondary)
+            }
+            VStack(spacing: 2) { ForEach(list) { item in ItemRow(model: model, item: item) { detailing = item } } }
+                .rowsStayInside()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .panel()
+    }
 
-    @State private var uninstalling: ReviewFile?
+    // MARK: Downloads and activity
 
     var reviewSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Review yourself").font(.title3.bold())
-                Text("MacDoc never deletes these for you: they can hold things you want to keep.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Text("MacDoc never deletes these for you: they can hold things you want to keep.").foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                ForEach(model.review) { spot in
+                    if spot.id != model.review.first?.id { Divider().opacity(0.5) }
+                    ReviewSpotRow(model: model, spot: spot) { listing = spot }
+                }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                ForEach(model.review) { spot in ReviewCard(model: model, spot: spot, onUninstall: { uninstalling = $0 }, onShowAll: { listing = spot }) }
-            }
+            .panel()
         }
-        .uninstalls($uninstalling, model: model)
-        .sheet(item: $listing) { ReviewSheet(model: model, id: $0.id) }
-        .sheet(item: $detailing) { ItemSheet(model: model, item: $0) }
     }
 
     var activity: some View {
@@ -400,7 +549,7 @@ struct MainWindow: View {
             HStack {
                 Label("Recent activity", systemImage: "list.bullet.rectangle.fill").font(.headline).foregroundStyle(palette.accent)
                 Spacer()
-                Button("Open log") { NSWorkspace.shared.open(URL(fileURLWithPath: logFile)) }.buttonStyle(.borderless)
+                Button("Open log") { NSWorkspace.shared.open(URL(fileURLWithPath: logFile)) }.buttonStyle(.bordered)
             }
             if model.recent.isEmpty {
                 Text("Nothing cleaned yet.").foregroundStyle(.secondary)
@@ -421,6 +570,9 @@ struct MainWindow: View {
 
     var bottomBar: some View {
         HStack(spacing: 16) {
+            if model.selectedBytes > 0 {
+                Text("About \(formatBytes(model.free + model.selectedBytes)) free after cleaning").foregroundStyle(.secondary)
+            }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(model.selectedItems.count) selected").font(.caption).foregroundStyle(.secondary)
@@ -439,78 +591,59 @@ struct MainWindow: View {
     }
 }
 
-// MARK: - Item card
+// MARK: - Item row
 
-struct ItemCard: View {
+/// One thing to clean: ticked by clicking anywhere on it, with what gets deleted a click away.
+struct ItemRow: View {
     @ObservedObject var model: Model
     let item: Item
-    let fraction: Double
     let onDetails: () -> Void
     @State private var hovering = false
 
     var body: some View {
         let measured = model.sizes[item.id]
         let bytes = measured?.bytes ?? 0
-        let isSelected = model.selected.contains(item.id)
+        let isSelected = model.selected.contains(item.id) && bytes > 0
+        let note = (item.safety == .slower ? "Next build is slower · " : "") + (measured?.note ?? item.removes)
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: item.symbol)
-                    .font(.title2)
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(LinearGradient(colors: [item.tint, item.tint.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: item.tint.opacity(0.5), radius: hovering ? 10 : 4)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title).font(.headline)
-                    HStack(spacing: 6) {
-                        Text(item.safety.label)
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(item.safety.color.opacity(0.2), in: Capsule())
-                            .foregroundStyle(item.safety.color)
-                        if !item.auto {
-                            Text("Manual only").font(.caption2).foregroundStyle(.secondary)
-                        }
+        HStack(spacing: 10) {
+            Button { withAnimation(.snappy) { model.toggle(item.id) } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(isSelected ? item.tint : .secondary)
+                        .contentTransition(.symbolEffect(.replace))
+                        .opacity(bytes > 0 ? 1 : 0.3)
+                    Image(systemName: item.symbol)
+                        .font(.callout).foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(item.tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title).font(.body.weight(.semibold))
+                        Text(note).font(.subheadline).foregroundStyle(.secondary)
                     }
-                }
-                Spacer()
-                if measured == nil {
-                    ProgressView().controlSize(.small)
-                } else {
-                    if bytes == 0 {
-                        Label("Nothing to clean", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text(formatBytes(bytes))
-                            .font(.system(.title3, design: .rounded).bold())
+                    .lineLimit(1)
+                    Spacer(minLength: 6)
+                    if measured == nil {
+                        ProgressView().controlSize(.small)
+                    } else if bytes > 0 {
+                        Text(formatBytes(bytes)).font(.system(.body, design: .rounded).bold()).monospacedDigit()
                             .contentTransition(.numericText())
                     }
                 }
-                Button { withAnimation(.snappy) { model.toggle(item.id) } } label: {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(isSelected ? item.tint : .secondary)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.plain)
-                .disabled(bytes == 0)
-                .help(isSelected ? "Don't clean this" : "Clean this")
+                .contentShape(Rectangle())
             }
-
-            GlowBar(value: fraction, tint: item.tint, height: 5)
-
-            HStack {
-                Text(measured?.note ?? item.removes)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("What gets deleted…", action: onDetails).buttonStyle(.borderless).font(.caption)
-            }
+            .buttonStyle(.plain)
+            .disabled(bytes == 0)
+            .help(note)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            Button("Details", action: onDetails).buttonStyle(.bordered).controlSize(.small)
+                .help("See what gets deleted").accessibilityLabel("What gets deleted: \(item.title)")
         }
-        .panel(highlight: isSelected ? item.tint : nil)
-        .scaleEffect(hovering ? 1.01 : 1)
-        .animation(.spring(duration: 0.3), value: hovering)
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(.white.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 8))
         .onHover { hovering = $0 }
+        .transition(.listRow)
     }
 }
 
@@ -534,14 +667,14 @@ struct ListSheet<Header: View, Rows: View>: View {
             }
             header
             ScrollView { LazyVStack(alignment: .leading, spacing: 2) { rows }.rowsStayInside() }.themedScroll()
-                .frame(maxHeight: 360).fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(22)
-        .frame(width: 600)
+        .frame(width: 660)
         .background(Backdrop())
     }
 }
@@ -554,9 +687,9 @@ struct ListCount: View {
 
     var body: some View {
         HStack {
-            Text(text).font(.caption).foregroundStyle(.secondary)
+            Text(text).font(.callout).foregroundStyle(.secondary)
             Spacer()
-            Button(role: .destructive, action: action) { Label(button, systemImage: "trash").font(.caption) }
+            Button(role: .destructive, action: action) { Label(button, systemImage: "trash").font(.callout) }
                 .controlSize(.small).disabled(disabled)
         }
     }
@@ -594,12 +727,12 @@ struct ItemSheet: View {
                     if model.confirmDeleteAll(of: item) { dismiss() }   // the progress shows in the window
                 }
             } else {
-                Label(measured.note ?? "Nothing to clean", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                Label(measured.note ?? "Nothing to clean", systemImage: "checkmark").font(.callout).foregroundStyle(.secondary)
             }
         } rows: {
             if measured.files.isEmpty {
                 ForEach(measured.details, id: \.self) { line in
-                    Label(line, systemImage: "doc").font(.caption).foregroundStyle(.secondary)
+                    Label(line, systemImage: "doc").font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6).padding(.vertical, 4)
                 }
             } else {
@@ -614,14 +747,14 @@ struct ItemSheet: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: symbol).foregroundStyle(tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.caption.bold())
-                Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.callout.bold())
+                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 }
 
-/// Everything a review card lists.
+/// Everything a place to check yourself lists.
 struct ReviewSheet: View {
     @ObservedObject var model: Model
     let id: String
@@ -632,10 +765,13 @@ struct ReviewSheet: View {
         let spot = model.review.first { $0.id == id }
         ListSheet(title: spot?.title ?? "", symbol: spot?.symbol ?? "checkmark", tint: spot?.tint ?? .green, bytes: spot?.bytes) {
             if let spot {
-                Text(spot.explain).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(spot.explain).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ReviewListHeader(model: model, spot: spot)
             }
         } rows: {
+            ForEach(spot?.details ?? [], id: \.self) { line in
+                Text(line).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(line)
+            }
             ForEach(spot?.files ?? []) { file in
                 ReviewFileRow(file: file, busy: model.removing.contains(file.path)) {
                     if file.app == nil { model.confirmTrash(file) } else { uninstalling = file }
@@ -665,64 +801,40 @@ extension View {
     func uninstalls(_ file: Binding<ReviewFile?>, model: Model) -> some View { modifier(UninstallSheet(file: file, model: model)) }
 }
 
-// MARK: - Review card
+// MARK: - Review row
 
-struct ReviewCard: View {
+/// One place to check yourself. What it holds opens in a popup, so every place fits on the page.
+struct ReviewSpotRow: View {
     @ObservedObject var model: Model
     let spot: ReviewSpot
-    let onUninstall: (ReviewFile) -> Void
-    let onShowAll: () -> Void
-    private let few = 6
+    let onOpen: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: spot.symbol).font(.title3).foregroundStyle(spot.tint)
-                    .frame(width: 34, height: 34)
-                    .background(spot.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                Text(spot.title).font(.headline)
-                Spacer()
-                if let bytes = spot.bytes {
-                    Text(formatBytes(bytes)).font(.system(.headline, design: .rounded)).monospacedDigit()
-                }
+        HStack(spacing: 12) {
+            Image(systemName: spot.symbol).font(.title3).foregroundStyle(spot.tint)
+                .frame(width: 34, height: 34)
+                .background(spot.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spot.title).font(.body.weight(.semibold))
+                Text(spot.explain).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).help(spot.explain)
             }
-            Text(spot.explain).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if !spot.details.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(spot.details, id: \.self) { line in
-                        Text("• " + line).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    }
-                }
+            Spacer(minLength: 12)
+            if let bytes = spot.bytes {
+                Text(formatBytes(bytes)).font(.system(.body, design: .rounded).bold()).monospacedDigit()
             }
-            if !spot.files.isEmpty {
-                ReviewListHeader(model: model, spot: spot)
-                VStack(spacing: 2) {
-                    ForEach(spot.files.prefix(few)) { file in
-                        ReviewFileRow(file: file, busy: model.removing.contains(file.path)) {
-                            file.app == nil ? model.confirmTrash(file) : onUninstall(file)
-                        }
-                    }
-                }
-                .rowsStayInside()
-                if spot.files.count > few {
-                    Button("Show all \(spot.files.count)…", action: onShowAll).buttonStyle(.borderless).font(.caption)
-                }
+            if let path = spot.openPath {
+                Button(spot.id == "trash" ? "Open Trash" : "Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
             }
-            HStack {
-                if let path = spot.openPath {
-                    Button(spot.id == "trash" ? "Open Trash" : "Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-                }
-                if spot.id == "trash" {
-                    Button("Empty Trash…") { model.confirmEmptyTrash() }
-                }
+            if spot.id == "trash" { Button("Empty Trash…") { model.confirmEmptyTrash() } }
+            if !spot.files.isEmpty || !spot.details.isEmpty {
+                Button(spot.files.isEmpty ? "Details…" : "Review \(spot.files.count)…", action: onOpen)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .panel()
+        .padding(.vertical, 9)
     }
 }
 
-/// One file in a review card: its icon, name and size, and a Trash button.
+/// One file in a list: its icon, name and size, and a Trash button.
 struct ReviewFileRow: View {
     let file: ReviewFile
     var busy = false
@@ -732,22 +844,22 @@ struct ReviewFileRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 20, height: 20)
+            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(file.name).font(.caption).lineLimit(1).truncationMode(.middle)
-                if let note = file.note { Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(1).help(note) }
+                Text(file.name).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                if let note = file.note { Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).help(note) }
             }
             Spacer(minLength: 6)
-            Text(formatBytes(file.bytes)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+            Text(formatBytes(file.bytes)).font(.system(.body, design: .rounded).bold()).monospacedDigit()
             Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)]) } label: {
                 Image(systemName: "magnifyingglass")
             }
-            .buttonStyle(.borderless).help("Show in Finder")
+            .buttonStyle(.bordered).controlSize(.small).help("Show in Finder").accessibilityLabel("Show \(file.name) in Finder")
             Button(action: onRemove) {
                 Image(systemName: "trash").foregroundStyle(hovering ? .red : .secondary)
                     .opacity(busy ? 0 : 1).overlay { if busy { ProgressView().controlSize(.mini) } }
             }
-            .buttonStyle(.borderless).disabled(busy).help(file.app == nil ? help : "Uninstall…")
+            .buttonStyle(.bordered).controlSize(.small).disabled(busy).help(file.app == nil ? help : "Uninstall…")
             .accessibilityLabel("\(file.app == nil ? help : "Uninstall…") \(file.name)")
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
@@ -785,10 +897,10 @@ struct ConfirmSheet: View {
                                     Spacer()
                                     Text(formatBytes(model.sizes[item.id]?.bytes ?? 0)).font(.headline).monospacedDigit()
                                 }
-                                Text(item.removes).font(.caption).foregroundStyle(.secondary)
-                                Text(item.after).font(.caption).foregroundStyle(item.safety == .safe ? .secondary : item.safety.color)
+                                Text(item.removes).font(.callout).foregroundStyle(.secondary)
+                                Text(item.after).font(.callout).foregroundStyle(item.safety == .safe ? .secondary : item.safety.color)
                                 ForEach(model.sizes[item.id]?.details.prefix(6).map { $0 } ?? [], id: \.self) { line in
-                                    Text("• " + line).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                                    Text("• " + line).font(.subheadline.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
                         }
@@ -801,7 +913,7 @@ struct ConfirmSheet: View {
 
             HStack {
                 Text("Docker's figure is from its last check, so the space you get back may differ a little.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
                     .opacity(model.selected.contains("docker") ? 1 : 0)
                 Spacer()
                 Button("Cancel") { model.showConfirm = false }
@@ -817,6 +929,7 @@ struct ConfirmSheet: View {
         }
         .padding(24)
         .frame(width: 620)
+        .background(Backdrop())
         .preferredColorScheme(.dark)
     }
 }
@@ -1034,13 +1147,13 @@ struct MenuPanel: View {
     }
 }
 
-/// The app's icon and name.
+/// The logo and the app's name.
 struct AppBadge: View {
     var size: CGFloat = 30
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: size, height: size)
+            LogoMark(size: size, colored: true)
             Text("MacDoc").font(.system(size: size * 0.55, weight: .bold, design: .rounded))
         }
     }

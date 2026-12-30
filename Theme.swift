@@ -65,6 +65,17 @@ struct Backdrop: View {
     var body: some View { Rectangle().fill(palette.backdrop) }
 }
 
+/// A switch in the size System Settings uses, the same everywhere in MacDoc.
+struct MacSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).controlSize(.mini)
+    }
+}
+
+extension ToggleStyle where Self == MacSwitchStyle {
+    static var macSwitch: MacSwitchStyle { MacSwitchStyle() }
+}
+
 /// The main action on a screen: a pill in the theme's gradient.
 /// Drawn by the app itself, so the menu bar panel's see-through background can't wash it pink
 /// the way it does a system prominent button.
