@@ -128,7 +128,7 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 ## Settings, themes and updates
 
-<img src="docs/images/settings.webp" width="300" align="right" alt="MacDoc's Settings">
+![MacDoc's Settings: general, clipboard, theme, menu bar and updates on one page](docs/images/settings.webp)
 
 The gear in the title bar (or **⌘,**) opens Settings over the whole window, with everything on one page. **Done** or Escape closes it:
 
@@ -138,8 +138,6 @@ The gear in the title bar (or **⌘,**) opens Settings over the whole window, wi
 - **Updates:** MacDoc checks for a new version once a day and offers to install it; **Check now** looks straight away
 - **Theme:** MacDoc, Sunset, Ocean, Forest or Graphite recolours the window and menu bar panel
 - The version, and links to the source and its author
-
-<br clear="right">
 
 ## Private by design
 
