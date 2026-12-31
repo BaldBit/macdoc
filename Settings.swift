@@ -66,6 +66,7 @@ struct SettingsPage: View {
     @AppStorage("autoClean") private var autoClean = true
     @AppStorage(Recorder.setting) private var history = true
     @AppStorage("theme") private var theme = Palette.standard.id
+    @AppStorage(CameraMethod.setting) private var cameraMethod = CameraMethod.quick
     @AppStorage("menuBar") private var menuBar = true
     @AppStorage("menuBarCPU") private var showCPU = false
     @AppStorage("menuBarMemory") private var showMemory = true
@@ -93,8 +94,8 @@ struct SettingsPage: View {
             ScrollView {
                 VStack(spacing: 16) {
                     HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { general; clipboard }.frame(maxWidth: .infinity)
-                        VStack(spacing: 16) { appearance; menuBarItem; updating }.frame(maxWidth: .infinity)
+                        VStack(spacing: 16) { general; clipboard; updating }.frame(maxWidth: .infinity)
+                        VStack(spacing: 16) { appearance; menuBarItem; camera }.frame(maxWidth: .infinity)
                     }
                     about
                 }
@@ -120,6 +121,12 @@ struct SettingsPage: View {
             SettingSwitch("Keep a 7-day history", "Shows what slowed your Mac down. It stays on this Mac.",
                           isOn: Binding(get: { history }, set: { history = $0; Recorder.shared.update() }))
             Button("Delete history…") { confirmDeleteHistory() }.controlSize(.small)
+        }
+    }
+
+    private var camera: some View {
+        SettingsGroup("Turning the camera off", symbol: "video.slash.fill") {
+            ForEach(CameraMethod.allCases, id: \.self) { choice($0) }
         }
     }
 
@@ -214,6 +221,24 @@ struct SettingsPage: View {
         }
         .buttonStyle(TileStyle(chosen: isOn.wrappedValue, tint: palette.accent))
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+    }
+
+    private func choice(_ method: CameraMethod) -> some View {
+        let chosen = cameraMethod == method
+        return Button { cameraMethod = method } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                    .symbolRenderingMode(.palette).foregroundStyle(chosen ? .white : .secondary, palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(method.title)
+                    Text(method.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10).contentShape(Rectangle())
+        }
+        .buttonStyle(TileStyle(chosen: chosen, tint: palette.accent))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private func swatch(_ p: Palette) -> some View {

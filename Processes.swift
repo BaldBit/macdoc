@@ -21,7 +21,7 @@ private let timebase: mach_timebase_info_data_t = {
 
 /// The process macOS holds responsible for another one, as Activity Monitor shows it. Looked up by
 /// name because it isn't in Apple's headers; without it, virtual machines count as macOS.
-private let responsiblePid: (@convention(c) (pid_t) -> pid_t)? = {
+let responsiblePid: (@convention(c) (pid_t) -> pid_t)? = {
     guard let found = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid") else { return nil }
     return unsafeBitCast(found, to: (@convention(c) (pid_t) -> pid_t).self)
 }()

@@ -15,12 +15,13 @@ MacDoc measures every part of the disk, cleans the caches that are safe to delet
 
 ## Why MacDoc
 
-"Your disk is almost full" doesn't say what filled it. Storage settings lump much of it into "System Data". Cleaner apps scare you with red numbers and want a subscription. MacDoc does four things instead:
+"Your disk is almost full" doesn't say what filled it. Storage settings lump much of it into "System Data". Cleaner apps scare you with red numbers and want a subscription. MacDoc does five things instead:
 
 - **Shows the whole disk adding up.** Used plus free equals your disk's size, split into your files, apps, macOS, simulators and the rest, so nothing hides.
 - **Cleans what is safe to clean.** Developer and app caches that grow quietly (Docker, Xcode, npm, pnpm, Homebrew, Flutter, logs), each with a plain explanation of what goes. You review the list before cleaning, or let the safe items be cleaned automatically when space runs low.
 - **Tells you what your Mac is doing.** Processor, memory, network, batteries and apps, in words instead of Activity Monitor's columns.
 - **Remembers what happened.** A week of history shows when the Mac slowed down, lost space or drained its battery, and which app was likely behind it.
+- **Switches the camera off.** One switch for every app, instead of a sticker over the lens.
 
 ## Overview
 
@@ -78,6 +79,31 @@ A plain version of Activity Monitor. Every app's helper processes are added toge
 
 **Startup** shows the background helpers apps install, when each runs and whether it's running, with a switch for yours. Helpers for the whole Mac are listed but need an administrator, and apps that open at login are managed in System Settings, one click away.
 
+**Camera & Mic** is the fourth part, described next.
+
+## Camera & Mic
+
+A switch turns the camera off for every app, so there's no need for tape or a sticker. It's in the menu bar panel and under **Apps & Memory → Camera & Mic**.
+
+- **Off for every app**, even ones you allowed. It stays off until you turn it back on, also after a restart or without MacDoc
+- **Already filming?** macOS doesn't let MacDoc end a picture that's already running, so it names the app and offers to quit it, which also ends a call. You can turn the camera off inside the app instead; it can't start it again
+- **Back on without reopening.** Open apps find the camera again. To tell them, MacDoc restarts the macOS helper that lets you use an iPhone as a webcam
+- **See who's using them.** Whether the camera and microphone are in use right now, and which apps are recording sound. For the camera, MacDoc names the app that also uses the microphone, as a guess
+- **Remove access** clears an app's permission, so it has to ask you again; choose Don't Allow then to keep it blocked. It offers to quit the app too, since an open app may keep the access it has
+
+Choose how the camera is switched off under **Settings → Turning the camera off**:
+
+| | Quick switch (standard) | Profile |
+|---|---|---|
+| To switch off | One click | Install a profile in System Settings |
+| To switch on | One click | One click and an administrator's password |
+| Covers | Your account | Every user of the Mac |
+| Another program can undo it | Yes, one running as you | Not without an administrator |
+
+The quick switch uses a macOS setting that Apple doesn't document, so a later macOS may ignore it. If you deleted MacDoc with the camera off, `defaults delete com.apple.coremediaio.support "Device Access Allowed"` in Terminal turns it on again. A profile is removed in System Settings, under General → Device Management.
+
+Up to macOS 26 the list shows the apps you allowed, which needs Full Disk Access. From macOS 27 no app can read that, so it shows the apps made to use the camera or microphone; System Settings shows which are allowed.
+
 ## History
 
 MacDoc takes one reading a minute while it runs and keeps 7 days on your Mac:
@@ -98,6 +124,7 @@ MacDoc lives in the menu bar: a small ring each for disk space and memory (and p
 - Processor, memory and disk at a glance
 - A switch for each VPN
 - Battery levels for the Mac and your Bluetooth devices
+- Whether the camera or microphone is in use, and by which app, with a switch that turns the camera off for every app
 - **Keep awake**: stops the Mac and its screen from sleeping, until you turn it off or quit
 - One click to clean the safe items
 
@@ -134,6 +161,7 @@ The gear in the title bar (or **⌘,**) opens Settings over the whole window, wi
 
 - **Open at login**, **clean automatically** and **keep a 7-day history** (with a button to delete it)
 - **Clipboard:** the ⌘⇧V history, how long items are kept, and what happens while you share the screen
+- **Turning the camera off:** the quick switch, or a stricter profile
 - **Menu bar:** show or remove MacDoc's menu bar item, choose processor, memory, disk space and VPN, and show or hide percentages. Without the item, open MacDoc from Applications; it keeps cleaning in the background either way
 - **Updates:** MacDoc checks for a new version once a day and offers to install it; **Check now** looks straight away
 - **Theme:** MacDoc, Sunset, Ocean, Forest or Graphite recolours the window and menu bar panel
@@ -189,6 +217,7 @@ To try an update before releasing it, build a copy that reads a local feed: `FEE
 | `Processes.swift`, `ProcessesView.swift` | Per-app memory and processor use, and its tab |
 | `MemoryTips.swift` | Steps for making big apps use less memory |
 | `Uninstall.swift`, `Startup.swift`, `AppsView.swift` | Finding an app's files, background helpers, and their screens |
+| `Privacy.swift`, `PrivacyView.swift` | Who uses the camera and microphone, removing an app's access, and switching the camera off for every app |
 | `History.swift`, `HistoryView.swift` | The minute-by-minute recorder, the rules for what happened, and the History tab |
 | `Clipboard.swift`, `Shortcut.swift`, `ClipboardView.swift`, `ImageViewer.swift` | The clipboard history, taking over ⌘⇧V, the popup with its settings, and the image viewer |
 | `Bluetooth.swift`, `KeepAwake.swift` | Device batteries and Keep awake |

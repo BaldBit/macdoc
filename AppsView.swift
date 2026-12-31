@@ -14,6 +14,25 @@ final class AppsModel: ObservableObject {
     @Published var loaded = false
     @Published var switching: Set<String> = []
     @Published var trouble: String?
+    /// The sizes the list is sorted by. They lag behind the ones shown, so no row moves under a click.
+    @Published private var ranked: [String: Int64] = [:]
+    var pointerOnList = false { didSet { settle() } }
+
+    /// The apps A to Z, or largest first. Until sizes are in for the first time, both are A to Z.
+    func sorted(bySize: Bool) -> [InstalledApp] {
+        guard bySize else { return apps }
+        return apps.enumerated().sorted { a, b in
+            let (x, y) = (ranked[a.element.path] ?? -1, ranked[b.element.path] ?? -1)
+            return x == y ? a.offset < b.offset : x > y
+        }.map(\.element)
+    }
+
+    /// Sorts by the new sizes once they are all in and the pointer is off the list.
+    func settle() {
+        guard !loading, !pointerOnList else { return }
+        let sizes = Dictionary(apps.compactMap { a in a.bytes.map { (a.path, $0) } }, uniquingKeysWith: { a, _ in a })
+        if sizes != ranked { ranked = sizes }
+    }
 
     func load() {
         guard !loading else { return }
@@ -33,7 +52,7 @@ final class AppsModel: ObservableObject {
             await inParallel(paths, limit: 3, { sizeOf([$0]) }) { path, bytes in
                 await MainActor.run { if let i = self.apps.firstIndex(where: { $0.path == path }) { self.apps[i].bytes = bytes } }
             }
-            await MainActor.run { self.loading = false }
+            await MainActor.run { self.loading = false; self.settle() }
         }
     }
 
@@ -65,7 +84,7 @@ final class AppsModel: ObservableObject {
 // MARK: - The tab
 
 struct AppsTab: View {
-    enum Part: String, CaseIterable { case running = "Running", installed = "Installed", startup = "Startup" }
+    enum Part: String, CaseIterable { case running = "Running", installed = "Installed", startup = "Startup", privacy = "Camera & Mic" }
     @ObservedObject var monitor: ProcessMonitor
     @ObservedObject var model: Model
     @StateObject private var library = AppsModel()
@@ -80,11 +99,12 @@ struct AppsTab: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Show", selection: $part) { ForEach(Part.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 320).padding(.top, 14)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 440).padding(.top, 14)
             switch part {
             case .running: ProcessesView(monitor: monitor, swapGB: model.swapGB)
             case .installed: InstalledView(library: library, model: model)
             case .startup: StartupView(library: library, model: model)
+            case .privacy: PrivacyView(model: model)
             }
         }
     }
@@ -106,8 +126,7 @@ struct InstalledView: View {
     @State private var removal: Removal?
 
     var shown: [InstalledApp] {
-        let list = library.apps.filter { canUninstall($0) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
-        return bySize ? list.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) } : list
+        library.sorted(bySize: bySize).filter { canUninstall($0) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
     }
 
     var body: some View {
@@ -129,6 +148,9 @@ struct InstalledView: View {
                     LazyVStack(spacing: 6) {
                         ForEach(shown) { app in InstalledRow(app: app) { removal = .app(app) } }
                     }
+                    .contentShape(Rectangle())   // the gaps between rows count too
+                    .onHover { library.pointerOnList = $0 }
+                    .onDisappear { library.pointerOnList = false }
                     if library.loaded && shown.isEmpty {
                         Text(search.isEmpty ? "No apps found." : "No app matches “\(search)”.").foregroundStyle(.secondary)
                     }
@@ -353,7 +375,7 @@ struct RemovalSheet: View {
             var bytes: Int64 = 0
             if let app {
                 phase = .working("Quitting \(name)…")
-                guard await quit(app) else {
+                guard await quitApp(at: app.path) else {
                     phase = .stopped("\(name) is still open. Quit it, then try again. Nothing was removed.")
                     return
                 }
@@ -376,17 +398,18 @@ struct RemovalSheet: View {
             onRemoved()
         }
     }
+}
 
-    /// Asks the app to quit, as if you did it yourself, and waits while it may ask you to save.
-    func quit(_ app: InstalledApp) async -> Bool {
-        func running() -> [NSRunningApplication] {
-            NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.path.hasPrefix(app.path) == true
-                && ($0.bundleURL!.path == app.path || $0.bundleURL!.path.hasPrefix(app.path + "/")) }
-        }
-        running().forEach { $0.terminate() }
-        for _ in 0..<60 where !running().isEmpty { try? await Task.sleep(for: .milliseconds(500)) }
-        return running().isEmpty
-    }
+/// The programs running from inside an app, itself included.
+func runningCopies(of path: String) -> [NSRunningApplication] {
+    NSWorkspace.shared.runningApplications.filter { $0.bundleURL.map { $0.path == path || $0.path.hasPrefix(path + "/") } ?? false }
+}
+
+/// Asks the app to quit, as if you did it yourself, and waits while it may ask you to save.
+func quitApp(at path: String) async -> Bool {
+    runningCopies(of: path).forEach { $0.terminate() }
+    for _ in 0..<60 where !runningCopies(of: path).isEmpty { try? await Task.sleep(for: .milliseconds(500)) }
+    return runningCopies(of: path).isEmpty
 }
 
 // MARK: - Startup

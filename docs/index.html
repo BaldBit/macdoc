@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MacDoc: see what filled your Mac, and get the space back</title>
-<meta name="description" content="MacDoc shows what filled your disk, clears caches that are safe to delete, uninstalls apps completely, explains slowdowns and keeps a clipboard history. Free and open source, for macOS 15 and later.">
+<meta name="description" content="MacDoc shows what filled your disk, clears caches that are safe to delete, uninstalls apps completely, explains slowdowns, keeps a clipboard history and switches the camera off for every app. Free and open source, for macOS 15 and later.">
 <meta name="theme-color" content="#0C0A1A">
 <meta property="og:title" content="MacDoc">
 <meta property="og:description" content="See what filled your Mac. Take the space back. Free and open source.">
@@ -192,6 +192,29 @@
   .sw:hover { color: var(--ink); } .sw.on { border-color: #fff; color: var(--ink); }
 
   /* The features' names. The canvas draws them on the water; this list is for screen readers, and for browsers that can't draw it. */
+  /* Camera: the switch works, and behaves as MacDoc's does. "held" is a picture that was on before the switch. */
+  .camera { display: grid; grid-template-columns: 1.05fr 1fr; gap: 64px; align-items: center; }
+  .camdemo { position: relative; padding-bottom: 76px; }
+  .call { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 22px; background: #0A0815; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 30px 60px rgb(0 0 0 / .45); }
+  .call .bar { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font: 600 14px/1 var(--text); background: rgb(12 10 26 / .55); }
+  .call .led { width: 9px; height: 9px; margin-left: auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); transition: background .3s, box-shadow .3s; }
+  .call svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .4s; }
+  .call .none { position: absolute; inset: 40px 0 0; display: grid; place-items: center; padding: 0 20px 60px; text-align: center; color: var(--muted); opacity: 0; transition: opacity .4s; }
+  .camdemo[data-cam=off] .call svg { opacity: 0; } .camdemo[data-cam=off] .call .none { opacity: 1; }
+  .camdemo[data-cam=off] .led { background: rgb(255 255 255 / .2); box-shadow: none; }
+  .camrow { position: absolute; right: -14px; bottom: 0; z-index: 3; width: min(340px, 92%); min-height: 112px; padding: 16px 18px; border-radius: 18px; background: #1C1737; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 24px 50px rgb(0 0 0 / .55); }
+  .camrow label { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font: 700 18px/1.3 var(--rounded); cursor: pointer; }
+  .camrow input { appearance: none; flex: none; position: relative; width: 52px; height: 30px; margin: 0; border-radius: 999px; background: rgb(255 255 255 / .16); cursor: pointer; transition: background .25s; }
+  .camrow input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .25s var(--ease); }
+  .camrow input:checked { background: #23A45C; } .camrow input:checked::after { transform: translateX(22px); }
+  .camrow p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+  .camdemo[data-cam=held] .camrow p { color: var(--orange); }
+  .camrow button { display: none; margin-top: 10px; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; background: rgb(255 255 255 / .1); color: var(--ink); font: 700 15px/1 var(--rounded); cursor: pointer; }
+  .camrow button:hover { background: rgb(255 255 255 / .16); }
+  .camdemo[data-cam=held] .camrow button { display: inline-block; }
+  .facts { margin: 28px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; color: var(--muted); }
+  .facts b { display: block; font: 700 18px/1.3 var(--rounded); color: #fff; margin-bottom: 4px; }
+
   .cloud { list-style: none; margin: 40px auto 0; padding: 0 20px; max-width: 1000px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; color: var(--muted); font-size: 15px; }
   .cloud.drawn, .cloud .def { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   #tip { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(190px, 100vw - 40px); text-align: center; text-wrap: balance; font-size: 12px; line-height: 1.45; color: #E4DFF5; opacity: 0; pointer-events: none; transition: opacity .15s; }
@@ -317,7 +340,8 @@
   }
   @media (max-width: 899px) {
     .hero .laptop { margin-top: 270px; }
-    .promises, .corner { grid-template-columns: 1fr; gap: 40px; }
+    .promises, .corner, .camera { grid-template-columns: 1fr; gap: 40px; }
+    .camrow { right: 12px; }
     .promises { gap: 18px; }
     .install-steps { grid-template-columns: 1fr 1fr; }
     .install-steps::before { display: none; }
@@ -365,6 +389,7 @@
     <nav aria-label="Main">
       <a href="#tour">Tour</a>
       <a href="#clipboard">Clipboard</a>
+      <a href="#camera">Camera</a>
       <a href="#privacy">Privacy</a>
       <a href="https://github.com/BaldBit/macdoc">GitHub</a>
       <a class="sponsor" href="https://github.com/sponsors/BaldBit"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-8.5-5.3-8.5-11.6A4.9 4.9 0 0 1 12 6.3a4.9 4.9 0 0 1 8.5 3.1C20.5 15.7 12 21 12 21z"/></svg>Sponsor</a>
@@ -386,7 +411,7 @@
       <p class="note fine up" style="--d:.3s">Free and open source. macOS 15 or later, Apple silicon or Intel.</p>
       <div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>MacDoc</b><span>Edit</span><span>Window</span><span>Help</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><img class="appwin" src="images/overview.webp" width="2360" height="2084" alt="MacDoc open on a MacBook: processor, memory, network, storage, VPN, batteries, top apps and a checkup on one screen."></div></div><div class="base"></div></div>
     </div>
-    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li data-g="0" data-f="3.3"><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li data-g="5" data-f="3.3"><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li data-g="1" data-f="3.3"><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li data-g="3" data-f="2.9"><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li data-g="2" data-f="2.9"><span>Menu bar</span><span class="def">: Small rings show disk and memory at a glance, whatever you’re doing.</span></li><li data-g="4" data-f="2.9"><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li data-g="3" data-f="2.6"><span>Free up memory</span><span class="def">: Quits the apps you haven’t used for a while. You choose which.</span></li><li data-g="2" data-f="2.6"><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li data-g="2" data-f="2.6"><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li data-g="2" data-f="2.6"><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li data-g="1" data-f="2.6"><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li data-g="0" data-f="2.6"><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li data-g="0" data-f="2.6"><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li data-g="0" data-f="2.6"><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li data-g="5" data-f="2.3"><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li data-g="5" data-f="2.3"><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li data-g="5" data-f="2.3"><span>⌘1 to ⌘9</span><span class="def">: Paste any of the first nine items with one key press.</span></li><li data-g="5" data-f="2.3"><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li data-g="5" data-f="2.3"><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li data-g="0" data-f="2.3"><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li data-g="0" data-f="2.3"><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li data-g="3" data-f="2.3"><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li data-g="3" data-f="2.3"><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li data-g="4" data-f="2.3"><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li data-g="4" data-f="2.3"><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li data-g="2" data-f="2.3"><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li data-g="2" data-f="2.3"><span>Network speed</span><span class="def">: Download and upload speed, as it happens.</span></li><li data-g="2" data-f="2.1"><span>Every core</span><span class="def">: A bar for each processor core.</span></li><li data-g="6" data-f="2.3"><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li data-g="6" data-f="2.3"><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li data-g="6" data-f="2.6"><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li data-g="6" data-f="2.3"><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li data-g="0" data-f="2.1"><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li data-g="1" data-f="2.1"><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li data-g="1" data-f="2.1"><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li data-g="3" data-f="2.1"><span>Swap</span><span class="def">: Explains memory moved to disk, and how to get the space back.</span></li><li data-g="6" data-f="2.1"><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
+    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li data-g="0" data-f="3.3"><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li data-g="5" data-f="3.3"><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li data-g="1" data-f="3.3"><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li data-g="3" data-f="2.9"><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li data-g="2" data-f="2.9"><span>Menu bar</span><span class="def">: Small rings show disk and memory at a glance, whatever you’re doing.</span></li><li data-g="4" data-f="2.9"><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li data-g="3" data-f="2.6"><span>Free up memory</span><span class="def">: Quits the apps you haven’t used for a while. You choose which.</span></li><li data-g="2" data-f="2.6"><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li data-g="2" data-f="2.6"><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li data-g="2" data-f="2.6"><span>Camera switch</span><span class="def">: Turns the camera off for every app, no tape needed.</span></li><li data-g="3" data-f="2.3"><span>Camera &amp; mic access</span><span class="def">: See which apps use them, and take back access you gave.</span></li><li data-g="2" data-f="2.6"><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li data-g="1" data-f="2.6"><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li data-g="0" data-f="2.6"><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li data-g="0" data-f="2.6"><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li data-g="0" data-f="2.6"><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li data-g="5" data-f="2.3"><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li data-g="5" data-f="2.3"><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li data-g="5" data-f="2.3"><span>⌘1 to ⌘9</span><span class="def">: Paste any of the first nine items with one key press.</span></li><li data-g="5" data-f="2.3"><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li data-g="5" data-f="2.3"><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li data-g="0" data-f="2.3"><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li data-g="0" data-f="2.3"><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li data-g="3" data-f="2.3"><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li data-g="3" data-f="2.3"><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li data-g="4" data-f="2.3"><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li data-g="4" data-f="2.3"><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li data-g="2" data-f="2.3"><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li data-g="2" data-f="2.3"><span>Network speed</span><span class="def">: Download and upload speed, as it happens.</span></li><li data-g="2" data-f="2.1"><span>Every core</span><span class="def">: A bar for each processor core.</span></li><li data-g="6" data-f="2.3"><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li data-g="6" data-f="2.3"><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li data-g="6" data-f="2.6"><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li data-g="6" data-f="2.3"><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li data-g="0" data-f="2.1"><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li data-g="1" data-f="2.1"><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li data-g="1" data-f="2.1"><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li data-g="3" data-f="2.1"><span>Swap</span><span class="def">: Explains memory moved to disk, and how to get the space back.</span></li><li data-g="6" data-f="2.1"><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
     <p id="tip" aria-hidden="true"></p>
   </section>
 
@@ -562,6 +587,33 @@
           <li><button type="button" data-box="0.0219,0.5165,0.9563,0.1581" aria-pressed="false"><b>Every battery</b>The Mac, your headphones, keyboard and mouse.</button></li>
           <li><button type="button" data-box="0.0219,0.6943,0.9563,0.0606" aria-pressed="false"><b>Keep awake</b>No sleeping mid-download or mid-presentation.</button></li>
           <li><button type="button" data-box="0.6000,0.0158,0.3656,0.0448" aria-pressed="false"><b>Your clipboard</b>The history, one click away when it’s switched on.</button></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap block" id="camera">
+    <div class="camera">
+      <div class="camdemo reveal" id="camdemo" data-cam="on">
+        <div class="call" aria-hidden="true">
+          <div class="bar">Video call<span class="led"></span></div>
+          <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="room" x2="1" y2="1"><stop stop-color="#5B3FA8"/><stop offset="1" stop-color="#2A5FB0"/></linearGradient></defs><rect width="400" height="300" fill="url(#room)"/><rect x="40" y="62" width="84" height="104" rx="8" fill="#fff" opacity=".12"/><circle cx="330" cy="92" r="30" fill="#FF9F2E" opacity=".35"/><path d="M96 300c6-66 48-92 104-92s98 26 104 92z" fill="#D33AF0"/><path d="M178 180h44v34a22 22 0 0 1-44 0z" fill="#D99A76"/><circle cx="200" cy="146" r="46" fill="#EDB391"/><path d="M152 146c-4-40 20-62 50-62s52 22 46 62c-8-24-24-36-46-38-24 2-42 14-50 38z" fill="#2B1B3D"/><circle cx="184" cy="148" r="4" fill="#2B1B3D"/><circle cx="217" cy="148" r="4" fill="#2B1B3D"/><path d="M186 168c8 8 21 8 29 0" fill="none" stroke="#2B1B3D" stroke-width="3.5" stroke-linecap="round"/></svg>
+          <div class="none">No camera</div>
+        </div>
+        <div class="camrow">
+          <label for="camSwitch">Camera<input type="checkbox" role="switch" id="camSwitch" checked></label>
+          <p id="camNote" aria-live="polite">In use by Video call</p>
+          <button type="button" id="camQuit">Quit Video call</button>
+        </div>
+      </div>
+      <div>
+        <h2 class="reveal">Take the tape off your webcam.</h2>
+        <p class="sub reveal">One switch in the menu bar turns the camera off for every app, even ones you allowed. Try it.</p>
+        <ul class="facts reveal">
+          <li><b>Already on a call?</b>macOS lets a running picture carry on, so MacDoc names the app and offers to quit it.</li>
+          <li><b>Back when you want it</b>Switch it on again and open apps find the camera, without reopening them.</li>
+          <li><b>Quick or strict</b>One click with no password, or a macOS profile that only an administrator can undo.</li>
+          <li><b>Who’s listening</b>See which apps are using the microphone, and take back access you gave.</li>
         </ul>
       </div>
     </div>
@@ -898,6 +950,16 @@
     $('#clipdemo').dataset.step = n + 1;
     $('#keys').replaceChildren(...caps[n].map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
   }, 3200);
+
+  // The camera switch: off stops new pictures, one that is already running goes on until its app quits.
+  {
+    const demo = $('#camdemo'), note = $('#camNote'), flip = $('#camSwitch');
+    const says = { on: 'In use by Video call', held: 'A picture that was already on is still running', off: 'Turned off' };
+    const show = (state) => { demo.dataset.cam = state; note.textContent = says[state]; };
+    flip.checked = true;
+    flip.addEventListener('change', () => show(flip.checked ? 'on' : 'held'));
+    $('#camQuit').addEventListener('click', () => { show('off'); flip.focus(); });
+  }
 
   play($('#menubar'), $$('#points button'), (b) => {
     const [x, y, w, h] = b.dataset.box.split(',').map((v) => v * 100 + '%');
