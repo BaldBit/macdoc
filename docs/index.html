@@ -172,7 +172,7 @@
 
   /* Menu bar: the corner of the screen, close up */
   .corner { display: grid; grid-template-columns: 7fr 5fr; gap: 64px; align-items: center; }
-  .bezel { position: relative; height: 800px; padding: 14px 14px 0 0; border-radius: 0 34px 0 0; background: #05040A; box-shadow: inset -1px 1px 0 rgb(255 255 255 / .2); -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .bezel { position: relative; height: 884px; padding: 14px 14px 0 0; border-radius: 0 34px 0 0; background: #05040A; box-shadow: inset -1px 1px 0 rgb(255 255 255 / .2); -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
   .bezel .in { position: relative; height: 100%; overflow: hidden; border-radius: 0 22px 0 0; background: url(images/wallpaper.webp) 70% 30% / auto 130%; }
   .bezel .mbar { height: 38px; font-size: 15px; padding: 0 20px; gap: 20px; } .bezel .mbar .right { gap: 20px; }
   .panel { position: absolute; top: 46px; right: 74px; width: 312px; border-radius: 14px; box-shadow: 0 30px 70px rgb(0 0 0 / .6); }
@@ -348,7 +348,7 @@
     .nav nav a:not(.pill) { display: none; }
     .picks { grid-template-columns: 1fr; gap: 0; }
     .picks button { border-top: 0; border-left: 3px solid rgb(255 255 255 / .12); padding: 12px 0 12px 18px; }
-    .bezel { height: 720px; }
+    .bezel { height: 804px; }
   }
   @media (max-width: 640px) {
     #tip { font-size: 13px; }
@@ -577,16 +577,17 @@
   <section class="wrap block" id="menubar">
     <div class="corner">
       <div class="bezel reveal" aria-hidden="true"><div class="in"><div class="mbar"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div>
-        <div class="panel"><img src="images/panel.webp" width="640" height="1518" alt="" loading="lazy"><div class="clip"><div class="lit" id="panelLit"></div></div></div></div></div>
+        <div class="panel"><img src="images/panel.webp" width="640" height="1684" alt="" loading="lazy"><div class="clip"><div class="lit" id="panelLit"></div></div></div></div></div>
       <div>
         <h2 class="reveal">Always one glance away.</h2>
         <p class="sub reveal">Two small rings in the menu bar show how full your disk and memory are. Click them for the rest.</p>
         <ul class="points reveal" id="points">
-          <li><button type="button" data-box="0.0219,0.1884,0.9563,0.1449" aria-pressed="true"><b>Processor, memory and disk</b>What’s in use right now, and what needs attention.</button></li>
-          <li><button type="button" data-box="0.0219,0.3557,0.9563,0.1291" aria-pressed="false"><b>A switch for each VPN</b>Connect without opening System Settings.</button></li>
-          <li><button type="button" data-box="0.0219,0.5165,0.9563,0.1581" aria-pressed="false"><b>Every battery</b>The Mac, your headphones, keyboard and mouse.</button></li>
-          <li><button type="button" data-box="0.0219,0.6943,0.9563,0.0606" aria-pressed="false"><b>Keep awake</b>No sleeping mid-download or mid-presentation.</button></li>
-          <li><button type="button" data-box="0.6000,0.0158,0.3656,0.0448" aria-pressed="false"><b>Your clipboard</b>The history, one click away when it’s switched on.</button></li>
+          <li><button type="button" data-box="0.0219,0.1698,0.9563,0.1306" aria-pressed="true"><b>Processor, memory and disk</b>What’s in use right now, and what needs attention.</button></li>
+          <li><button type="button" data-box="0.0219,0.3206,0.9563,0.1164" aria-pressed="false"><b>A switch for each VPN</b>Connect without opening System Settings.</button></li>
+          <li><button type="button" data-box="0.0219,0.4656,0.9563,0.1425" aria-pressed="false"><b>Every battery</b>The Mac, your headphones, keyboard and mouse.</button></li>
+          <li><button type="button" data-box="0.0219,0.6247,0.9563,0.0855" aria-pressed="false"><b>The camera switch</b>Off for every app, and a look at who’s using the microphone.</button></li>
+          <li><button type="button" data-box="0.0219,0.7244,0.9563,0.0546" aria-pressed="false"><b>Keep awake</b>No sleeping mid-download or mid-presentation.</button></li>
+          <li><button type="button" data-box="0.6000,0.0142,0.3656,0.0404" aria-pressed="false"><b>Your clipboard</b>The history, one click away when it’s switched on.</button></li>
         </ul>
       </div>
     </div>
