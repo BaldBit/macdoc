@@ -117,7 +117,7 @@ macOS doesn't let apps read some system processes, or programs that start and fi
 
 ## Menu bar
 
-<img src="docs/images/panel.webp" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries and Keep awake">
+<img src="docs/images/panel.webp" width="300" align="right" alt="The menu bar panel with free space, processor, memory, disk, VPN switches, batteries, the camera switch and Keep awake">
 
 MacDoc lives in the menu bar: a small ring each for disk space and memory (and processor, if you choose), filled white for what's used, with the percentage beside it, and a green shield while a VPN is on. A ring turns red when that part needs attention. Settings chooses what shows, hides the percentages, or removes the item; with nothing chosen it shows MacDoc's icon. Point at it for the details; click it for:
 
@@ -155,7 +155,7 @@ Everything it does is written to `~/Library/Logs/MacDoc.log`.
 
 ## Settings, themes and updates
 
-![MacDoc's Settings: general, clipboard, theme, menu bar and updates on one page](docs/images/settings.webp)
+![MacDoc's Settings: general, clipboard, updates, theme, menu bar and turning the camera off, on one page](docs/images/settings.webp)
 
 The gear in the title bar (or **⌘,**) opens Settings over the whole window, with everything on one page. **Done** or Escape closes it:
 
