@@ -406,6 +406,63 @@ MainActor.assumeIsolated {
 check(MainActor.assumeIsolated { keyCode(for: "v") } != nil, "finds V on this keyboard")
 check(ScreenSharing.known, "this macOS says when the screen is shared")
 
+// MARK: Installed apps list
+
+MainActor.assumeIsolated {
+    let library = AppsModel()
+    @MainActor func order() -> [String] { library.sorted(bySize: true).map(\.name) }
+    library.apps = [app("A", "a"), app("B", "b"), app("C", "c")]
+    library.loading = true
+    library.apps[2].bytes = 300; library.settle()
+    check(order() == ["A", "B", "C"], "rows stay put while sizes load: \(order())")
+    library.pointerOnList = true
+    library.apps[0].bytes = 100; library.apps[1].bytes = 200
+    library.loading = false; library.settle()
+    check(order() == ["A", "B", "C"], "rows stay put under the pointer: \(order())")
+    library.pointerOnList = false
+    check(order() == ["C", "B", "A"], "largest first once the pointer leaves: \(order())")
+    check(library.sorted(bySize: false).map(\.name) == ["A", "B", "C"], "by name is A to Z")
+    library.loading = true
+    library.apps = [app("A", "a"), app("B", "b"), app("New", "n")]; library.apps[2].bytes = 900; library.settle()
+    check(order() == ["B", "A", "New"], "loading again keeps the order, new apps last: \(order())")
+}
+
+// MARK: Camera and microphone
+
+check(resetCommand(.camera, bundleID: "us.zoom.xos") == "/usr/bin/tccutil reset Camera 'us.zoom.xos'", "removes one app's access")
+for bad in ["", " ", "-h", "a b", "x';ls'", "a\nb"] { check(resetCommand(.microphone, bundleID: bad) == nil, "never without one app's identifier: \(bad)") }
+check(removeAccess([.camera], bundleID: "") == [.camera], "reports what it couldn't remove")
+let permissions = "\(root)/TCC.db"
+check(allowedClients(permissions) == nil, "no list to read")
+sh("""
+sqlite3 \(q(permissions)) "create table access (service text, client text, client_type integer, auth_value integer);
+insert into access values ('kTCCServiceCamera','us.zoom.xos',0,2),('kTCCServiceMicrophone','us.zoom.xos',0,2),('kTCCServiceMicrophone','com.denied.app',0,0),
+('kTCCServiceMicrophone','/usr/local/bin/my tool',1,2),('kTCCServiceAccessibility','com.other.app',0,2);"
+""")
+let allowed = allowedClients(permissions)?.map { "\($0.client) \($0.isPath) \($0.kind)" }.sorted()
+check(allowed == ["/usr/local/bin/my tool true microphone", "us.zoom.xos false camera", "us.zoom.xos false microphone"], "only what was allowed: \(allowed ?? [])")
+try? Data("not a database".utf8).write(to: URL(fileURLWithPath: permissions))
+check(allowedClients(permissions) == nil, "an unreadable list isn't an empty one")
+check(CaptureUse(microphone: ["Zoom"], cameraOn: true).cameraText == "In use, probably by Zoom" && CaptureUse(cameraOn: true).cameraText == "In use", "the camera's app is only a guess")
+check(CaptureUse(microphone: ["FaceTime", "Zoom"]).microphoneText == "In use by FaceTime and Zoom" && CaptureUse().cameraText == "Not in use", "who is listening")
+check(CaptureUse(camera: .off).cameraText == "Turned off" && CaptureUse(cameraOn: true, camera: .off).cameraText == "In use", "a picture that was already running still shows as in use")
+let profile = (try? CameraOffProfile.data()).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
+check(profile?["PayloadIdentifier"] as? String == CameraOffProfile.identifier, "MacDoc removes the profile it made")
+let restrictions = (profile?["PayloadContent"] as? [[String: Any]])?.first
+check(restrictions?["PayloadType"] as? String == "com.apple.applicationaccess" && restrictions?["allowCamera"] as? Bool == false && profile?["PayloadRemovalDisallowed"] as? Bool == false, "the profile switches the camera off, and can be removed")
+check(CameraMethod(rawValue: "quick") == .quick && CameraMethod(rawValue: "other") == nil, "an unknown way to switch the camera falls back to the quick one")
+let dots = "11:32:04 ControlCenter Active activity attributions changed to [\"cam:com.apple.PhotoBooth\"]\n"
+    + "11:32:14 ControlCenter Active activity attributions changed to [\"cam:com.apple.PhotoBooth\", \"mic:com.microsoft.teams2\", \"cam:com.microsoft.teams2\"]\n"
+check(cameraUsers(inLog: dots) == ["com.apple.PhotoBooth", "com.microsoft.teams2"], "the newest line says who has the camera, not who only listens")
+check(cameraUsers(inLog: dots + "11:33 Active activity attributions changed to []\n") == [] && cameraUsers(inLog: "Timestamp\n") == nil, "nobody has the camera, or the log doesn't say")
+check(CaptureUse(cameraFound: false).cameraText == "No camera found", "MacDoc doesn't call a camera it can't see unused")
+// A made-up settings name: the real one would switch this Mac's camera off.
+let pretend = "local.macdoc.test.camera"
+check(cameraSwitch(in: pretend) == .on, "nothing set means the camera is on")
+check(turnCamera(on: false, in: pretend) && cameraSwitch(in: pretend) == .off, "the camera goes off")
+check(turnCamera(on: true, in: pretend) && cameraSwitch(in: pretend) == .on, "and comes back on")
+check(CFPreferencesCopyKeyList(pretend as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) == nil, "leaving nothing behind")
+
 // MARK: System values
 
 let bootText = sh("sysctl -n kern.boottime").out   // "{ sec = 1766912345, usec = 0 } ..."

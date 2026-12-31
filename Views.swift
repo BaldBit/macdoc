@@ -1097,6 +1097,8 @@ struct MenuPanel: View {
             Divider()
             BatteryBlock()
             Divider()
+            CaptureBlock(model: model)
+            Divider()
             KeepAwakeButton(compact: true)
             Divider()
 
