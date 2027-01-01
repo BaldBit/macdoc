@@ -200,12 +200,12 @@ struct BTDeviceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 10) {
+            HStack(spacing: Gap.small) {
                 Image(systemName: device.symbol).frame(width: 20).foregroundStyle(.secondary)
-                Text(device.name).font(compact ? .callout : .callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text(device.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 if device.levels.isEmpty {
-                    Text("No level shared").font(.caption).foregroundStyle(.tertiary)
+                    Text("No level shared").font(.note).foregroundStyle(.secondary)
                 } else if !stacked {
                     levels
                 }
@@ -217,7 +217,7 @@ struct BTDeviceRow: View {
     private var levels: some View {
         HStack(spacing: 10) {
             ForEach(device.levels, id: \.label) { level in
-                LevelBar(level: level, width: compact ? 34 : 54)
+                LevelBar(level: level, width: stacked ? 24 : compact ? 34 : 54)
             }
         }
     }
@@ -231,13 +231,13 @@ struct LevelBar: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if !level.label.isEmpty { Text(level.label.prefix(1)).font(.caption2.bold()).foregroundStyle(.secondary) }
+            if !level.label.isEmpty { Text(level.label.prefix(1)).font(.labelStrong).foregroundStyle(.secondary).fixedSize() }
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.08))
                 Capsule().fill(tint).frame(width: max(width * CGFloat(level.percent) / 100, 3))
             }
             .frame(width: width, height: 6)
-            Text("\(level.percent)%").font(.caption.weight(.semibold)).monospacedDigit().frame(width: 34, alignment: .trailing)
+            Text("\(level.percent)%").font(.noteStrong).monospacedDigit().frame(width: 36, alignment: .trailing)
                 .contentTransition(.numericText())
         }
         .help(level.label.isEmpty ? "\(level.percent)%" : "\(level.label): \(level.percent)%")
@@ -252,15 +252,15 @@ struct BTDeviceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 7 : 10) {
             if bt.devices.isEmpty {
-                Text("No Bluetooth devices connected.").font(.caption).foregroundStyle(.secondary)
+                Text("No Bluetooth devices connected.").font(.note).foregroundStyle(.secondary)
             }
-            ForEach(bt.devices) { BTDeviceRow(device: $0, compact: compact) }
+            Paged(items: bt.devices, size: 4, spacing: compact ? 7 : 10) { BTDeviceRow(device: $0, compact: compact) }
             if !bt.bluetoothAllowed, bt.devices.contains(where: { $0.levels.isEmpty }) {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle").foregroundStyle(.secondary)
                     Text(bt.permissionDenied ? "Allow MacDoc in Settings → Privacy & Security → Bluetooth to read more levels."
                          : "Many devices share their level only when MacDoc may use Bluetooth.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if !bt.permissionDenied {
                         Button("Allow") { bt.allowBluetooth() }.controlSize(.small)
@@ -278,15 +278,15 @@ struct BatteryBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Batteries", systemImage: "battery.75percent").font(.callout.weight(.semibold))
+            PanelTitle(title: "Batteries", symbol: "battery.75percent")
             if let mac {
-                HStack(spacing: 10) {
+                HStack(spacing: Gap.small) {
                     Image(systemName: "laptopcomputer").frame(width: 20).foregroundStyle(.secondary)
-                    Text("This Mac").font(.callout)
-                    if mac.charging { Image(systemName: "bolt.fill").font(.caption2).foregroundStyle(.green) }
+                    Text("This Mac")
+                    if mac.charging { Image(systemName: "bolt.fill").font(.label).foregroundStyle(.green) }
                     Spacer(minLength: 6)
                     if let minutes = mac.minutesLeft {
-                        Text("\(minutes / 60)h \(minutes % 60)m").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(minutes / 60)h \(minutes % 60)m").font(.note).foregroundStyle(.secondary).monospacedDigit()
                     }
                     LevelBar(level: BTLevel(label: "", percent: mac.percent), width: 34)
                 }

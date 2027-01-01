@@ -50,13 +50,15 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Puts the chosen theme into the environment of a window or panel.
+    /// Puts the chosen theme, and the usual text and button, into the environment of a window or panel.
     func themed() -> some View { modifier(ThemeRoot()) }
 }
 
 private struct ThemeRoot: ViewModifier {
     @AppStorage("theme") private var theme = Palette.standard.id
-    func body(content: Content) -> some View { content.environment(\.palette, Palette.named(theme)) }
+    func body(content: Content) -> some View {
+        content.font(.text).buttonStyle(SecondaryButtonStyle()).environment(\.palette, Palette.named(theme))
+    }
 }
 
 /// The window background in the current theme.
@@ -76,31 +78,6 @@ extension ToggleStyle where Self == MacSwitchStyle {
     static var macSwitch: MacSwitchStyle { MacSwitchStyle() }
 }
 
-/// The main action on a screen: a pill in the theme's gradient.
-/// Drawn by the app itself, so the menu bar panel's see-through background can't wash it pink
-/// the way it does a system prominent button.
-struct PrimaryButtonStyle: ButtonStyle {
-    var colors: [Color]? = nil
-    var large = false
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.palette) private var palette
-
-    func makeBody(configuration: Configuration) -> some View {
-        let colors = self.colors ?? palette.colors
-        return configuration.label
-            .font(large ? .headline : .callout.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, large ? 18 : 14).padding(.vertical, large ? 9 : 6)
-            .background(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.18)))
-            .shadow(color: colors[0].opacity(isEnabled ? 0.45 : 0), radius: 8, y: 2)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-            .contentShape(Capsule())
-    }
-}
-
 /// How a list is ordered: a button that says so, opening the choices with the current one ticked.
 struct SortMenu<Value: Hashable>: View {
     @Binding var selection: Value
@@ -114,9 +91,9 @@ struct SortMenu<Value: Hashable>: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Sort by: \(options.first { $0.value == selection }?.name ?? "")", systemImage: "arrow.up.arrow.down")
-                .labelStyle(.titleAndIcon)
+            MenuLabel(text: "Sort by: \(options.first { $0.value == selection }?.name ?? "")", symbol: "arrow.up.arrow.down")
         }
+        .menuIndicator(.hidden)
         .fixedSize()
         .help("Choose how this list is ordered")
     }
@@ -126,7 +103,8 @@ extension View {
     /// A thin scroll bar in the app's style in place of the system one, which is thick and grey
     /// when macOS is set to always show scroll bars. It shows while scrolling or when the pointer
     /// is near the edge, and it can be dragged.
-    func themedScroll() -> some View { modifier(ThemedScroller()) }
+    /// The bar shows while scrolling; `alwaysShown` keeps it there as long as there is more to see.
+    func themedScroll(alwaysShown: Bool = false) -> some View { modifier(ThemedScroller(alwaysShown: alwaysShown)) }
 }
 
 private struct ScrollMetrics: Equatable {
@@ -136,6 +114,7 @@ private struct ScrollMetrics: Equatable {
 }
 
 private struct ThemedScroller: ViewModifier {
+    let alwaysShown: Bool
     @Environment(\.palette) private var palette
     @State private var position = ScrollPosition(edge: .top)
     @State private var metrics = ScrollMetrics()
@@ -178,7 +157,7 @@ private struct ThemedScroller: ViewModifier {
             }
             .frame(width: 16)
             .contentShape(Rectangle())
-            .opacity(scrolling || active ? 1 : 0)
+            .opacity(alwaysShown || scrolling || active ? 1 : 0)
             .animation(.easeOut(duration: 0.2), value: scrolling || active)
             .onHover { hovering = $0 }
             .gesture(DragGesture(minimumDistance: 0)

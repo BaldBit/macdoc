@@ -202,10 +202,10 @@ private struct ImageViewerView: View {
                 .background(.black.opacity(0.35))
                 .overlay { if viewer.loading { ProgressView().controlSize(.small) } }
             HStack(spacing: 6) {
-                Text(viewer.title).font(.caption).foregroundStyle(.secondary)
+                Text(viewer.title).font(.note).foregroundStyle(.secondary)
                 Spacer()
                 button("minus.magnifyingglass", "Zoom out (−)", enabled: viewer.canZoomOut) { viewer.zoomOut() }
-                Text("\(Int((viewer.zoom * 100).rounded()))%").font(.caption.monospacedDigit()).frame(width: 44)
+                Text("\(Int((viewer.zoom * 100).rounded()))%").font(.note.monospacedDigit()).frame(width: 44)
                 button("plus.magnifyingglass", "Zoom in (+)", enabled: viewer.canZoomIn) { viewer.zoomIn() }
                 button("arrow.up.left.and.down.right.and.arrow.up.right.and.down.left", "Show the whole image (0)", enabled: viewer.canZoomOut) { viewer.showWhole() }
                 button("xmark", "Close (Esc)", enabled: true) { viewer.close() }
@@ -222,7 +222,7 @@ private struct ImageViewerView: View {
 
     private func button(_ symbol: String, _ help: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 26).contentShape(Rectangle())
+            Image(systemName: symbol).font(.symbol).frame(width: 28, height: 26).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

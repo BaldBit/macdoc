@@ -12,46 +12,11 @@ private let gib = 1_073_741_824.0
 
 // MARK: - Building blocks
 
-/// A dark glass card with a small heading.
-struct Card<Content: View, Accessory: View>: View {
-    let title: String
-    let symbol: String
-    var index = 0
-    @ViewBuilder var accessory: Accessory
-    @ViewBuilder var content: Content
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.caption.weight(.semibold))
-                Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).lineLimit(1).fixedSize()
-                Spacer()
-                accessory
-            }
-            .foregroundStyle(.secondary)
-            content
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.white.opacity(hovering ? 0.055 : 0.035), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(hovering ? 0.14 : 0.07)))
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.2), value: hovering)
-    }
-}
-
-extension Card where Accessory == EmptyView {
-    init(title: String, symbol: String, index: Int = 0, @ViewBuilder content: () -> Content) {
-        self.init(title: title, symbol: symbol, index: index, accessory: { EmptyView() }, content: content)
-    }
-}
-
 /// A big number with a smaller unit, e.g. "23" "%".
 struct BigValue: View {
     let value: String
     var unit = ""
-    var size: CGFloat = 34
+    var size = FigureSize.large
 
     var body: some View {
         RollingText(text: value, unit: unit, size: size, weight: .semibold)
@@ -65,7 +30,7 @@ struct Pill: View {
 
     var body: some View {
         Label(text, systemImage: symbol)
-            .font(.caption.weight(.semibold))
+            .font(.noteStrong)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .foregroundStyle(tint)
             .background(tint.opacity(0.14), in: Capsule())
@@ -133,7 +98,7 @@ struct LiveChart: View, Equatable {
                 Spacer(minLength: 0)
                 Text(format(0))
             }
-            .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+            .font(.label).foregroundStyle(.secondary).monospacedDigit()
             .fixedSize(horizontal: true, vertical: false)
         }
     }
@@ -167,10 +132,10 @@ struct LiveChart: View, Equatable {
                 ForEach(r.values, id: \.name) { v in
                     HStack(spacing: 4) {
                         Circle().fill(v.tint).frame(width: 6, height: 6)
-                        Text(format(v.value)).font(.caption2.bold()).monospacedDigit()
+                        Text(format(v.value)).font(.labelStrong).monospacedDigit()
                     }
                 }
-                Text(r.secondsAgo < 2 ? "now" : "\(r.secondsAgo) s ago").font(.caption2).foregroundStyle(.secondary)
+                Text(r.secondsAgo < 2 ? "now" : "\(r.secondsAgo) s ago").font(.label).foregroundStyle(.secondary)
             }
             .padding(6)
             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
@@ -190,32 +155,14 @@ struct OverviewView: View {
     @ObservedObject var model: Model
     @Binding var tab: Tab
     @State private var topBy: ProcessMonitor.Sort = .cpu
-    @ObservedObject private var bt = BluetoothMonitor.shared
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                header
-                HStack(spacing: 14) {
-                    processorCard.frame(maxWidth: .infinity)
-                    memoryCard.frame(width: 300)
-                }
-                .frame(height: 290)
-                HStack(spacing: 14) {
-                    networkCard
-                    storageCard
-                    if !model.vpns.isEmpty { vpnCard }
-                }
-                .frame(height: 220)
-                HStack(spacing: 14) {
-                    batteryCard.frame(maxWidth: .infinity)
-                    topAppsCard.frame(maxWidth: .infinity)
-                    checkupCard.frame(width: 260)
-                }
-                .frame(height: 300)
-            }
-            .padding(24)
-        }.themedScroll()
+        Page {
+            header
+            // Two rows of three, so the whole Mac is in view at once.
+            HStack(spacing: Gap.cards) { processorCard; memoryCard; storageCard }.frame(minHeight: 272, maxHeight: .infinity)
+            HStack(spacing: Gap.cards) { topAppsCard; networkCard; checkupCard }.frame(minHeight: 272, maxHeight: .infinity)
+        }
         .onAppear { sys.start(); monitor.start() }
         .onDisappear { sys.stop(); monitor.stop() }
     }
@@ -226,21 +173,15 @@ struct OverviewView: View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
-                    Text(sys.computerName).font(.system(size: 26, weight: .bold, design: .rounded))
+                    Text(sys.computerName).font(.pageTitle)
                     LiveDot()
                 }
                 Text([sys.chip, sys.macOS, String(format: "%.0f GB memory", Double(sys.memory.total) / gib), uptimeText]
                     .filter { !$0.isEmpty }.joined(separator: "  ·  "))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.note).foregroundStyle(.secondary)
             }
             Spacer()
-            HStack(spacing: 8) {
-                KeepAwakeButton()
-                if let vpn = model.vpnConnected {
-                    Pill(text: vpn ? "VPN on" : "VPN off", symbol: vpn ? "checkmark.shield.fill" : "shield.slash", tint: vpn ? .green : .gray)
-                }
-                Pill(text: thermalText.0, symbol: "thermometer.medium", tint: thermalText.1)
-            }
+            Pill(text: thermalText.0, symbol: "thermometer.medium", tint: thermalText.1)
         }
         .padding(.horizontal, 4)
     }
@@ -263,33 +204,34 @@ struct OverviewView: View {
     // MARK: Processor
 
     var processorCard: some View {
-        Card(title: "Processor", symbol: "cpu", index: 0, accessory: {
-            Text("\(sys.cores.count) cores").font(.caption)
+        Card(title: "Processor", symbol: "cpu", accessory: {
+            Text("\(sys.cores.count) cores")
         }) {
-            HStack(alignment: .top, spacing: 18) {
-                VStack(alignment: .leading, spacing: 10) {
-                    BigValue(value: "\(Int((sys.cpu * 100).rounded()))", unit: "%")
-                    LiveChart(series: [("Processor", sys.cpuHistory, cpuTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }.equatable()
-                }
-                coreBars.frame(width: 150)
-            }
+            BigValue(value: "\(Int((sys.cpu * 100).rounded()))", unit: "%")
+            LiveChart(series: [("Processor", sys.cpuHistory, cpuTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }.equatable()
+            coreBars
         }
     }
 
+    /// Two columns read downwards, so a Mac with many cores still fits.
     var coreBars: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Each core").font(.caption).foregroundStyle(.secondary)
-            HStack(alignment: .bottom, spacing: 5) {
-                ForEach(Array(sys.cores.enumerated()), id: \.offset) { i, load in
-                    VStack(spacing: 4) {
-                        SmoothBar(value: load, colors: [cpuTint.opacity(0.55), load > 0.85 ? .orange : cpuTint],
-                                  vertical: true, trackColor: .white.opacity(0.06), minLength: 4)
-                        Text("\(i + 1)").font(.system(size: 9)).foregroundStyle(.tertiary)
+        let cores = Array(sys.cores.enumerated()), half = (cores.count + 1) / 2
+        return HStack(alignment: .top, spacing: Gap.cards) {
+            ForEach([0, half], id: \.self) { start in
+                VStack(spacing: 4) {
+                    ForEach(cores.dropFirst(start).prefix(half), id: \.offset) { i, load in
+                        HStack(spacing: 6) {
+                            Text("\(i + 1)").frame(width: 14, alignment: .leading)
+                            SmoothBar(value: load, colors: [cpuTint.opacity(0.55), load > 0.85 ? .orange : cpuTint])
+                                .frame(height: 6)
+                            Text("\(Int((load * 100).rounded()))%").frame(width: 34, alignment: .trailing)
+                        }
                     }
                 }
             }
-            .frame(maxHeight: .infinity)
         }
+        .font(.label).monospacedDigit().foregroundStyle(.secondary)
+        .accessibilityElement().accessibilityLabel("How busy each core is")
     }
 
     // MARK: Memory
@@ -302,8 +244,8 @@ struct OverviewView: View {
             ("Free", m.free, .white.opacity(0.08)),
         ]
         let pressure: (String, Color) = m.pressure >= 4 ? ("Overloaded", .red) : m.pressure >= 2 ? ("Tight", .orange) : ("Fine", .green)
-        return Card(title: "Memory", symbol: "memorychip", index: 1, accessory: {
-            Text(pressure.0).font(.caption.weight(.semibold)).foregroundStyle(pressure.1)
+        return Card(title: "Memory", symbol: "memorychip", accessory: {
+            Text(pressure.0).font(.noteStrong).foregroundStyle(pressure.1)
         }) {
             HStack(spacing: 14) {
                 ZStack {
@@ -313,32 +255,32 @@ struct OverviewView: View {
                             .foregroundStyle(part.2)
                     }
                     VStack(spacing: 0) {
-                        RollingText(text: String(format: "%.1f", Double(m.used) / gib), size: 22)
-                        Text("of \(Int((Double(m.total) / gib).rounded())) GB").font(.caption2).foregroundStyle(.secondary)
+                        RollingText(text: String(format: "%.1f", Double(m.used) / gib), size: FigureSize.medium)
+                        Text("of \(Int((Double(m.total) / gib).rounded())) GB").font(.label).foregroundStyle(.secondary)
                     }
                 }
-                .frame(width: 118, height: 118)
+                .frame(width: 112, height: 112)
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(parts, id: \.0) { part in
                         HStack(spacing: 6) {
                             RoundedRectangle(cornerRadius: 2).fill(part.2).frame(width: 8, height: 8)
-                            Text(part.0).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(part.0).font(.note).foregroundStyle(.secondary).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text(String(format: "%.1f", Double(part.1) / gib)).font(.caption.weight(.semibold)).monospacedDigit()
+                            Text(String(format: "%.1f", Double(part.1) / gib)).font(.noteStrong).monospacedDigit()
                         }
                     }
                 }
             }
             Spacer(minLength: 0)
             LiveChart(series: [("Memory", sys.memoryHistory, memTint, true)], maxValue: 1) { "\(Int(($0 * 100).rounded()))%" }.equatable()
-                .frame(height: 64)
+                .frame(maxHeight: 110)
         }
     }
 
-    // MARK: Network, storage, battery
+    // MARK: Network, storage
 
     var networkCard: some View {
-        Card(title: "Network", symbol: "network", index: 2) {
+        Card(title: "Network", symbol: "network") {
             HStack(spacing: 18) {
                 speed("Download", sys.down, "arrow.down", downTint)
                 speed("Upload", sys.up, "arrow.up", upTint)
@@ -350,31 +292,31 @@ struct OverviewView: View {
 
     func speed(_ title: String, _ value: Double, _ symbol: String, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label(title, systemImage: symbol).font(.caption).foregroundStyle(tint)
-            RollingText(text: formatSpeed(value), size: 18)
+            Label(title, systemImage: symbol).font(.note).foregroundStyle(tint)
+            RollingText(text: formatSpeed(value), size: FigureSize.medium)
         }
     }
 
     var storageCard: some View {
         let tint = model.healthColor
-        return Card(title: "Storage", symbol: "internaldrive", index: 3) {
+        return Card(title: "Storage", symbol: "internaldrive") {
             HStack(spacing: 16) {
                 ZStack {
                     Ring(value: model.used, tint: tint, lineWidth: 9)
                     VStack(spacing: 0) {
-                        RollingText(text: "\(Int((model.used * 100).rounded()))%", size: 18)
-                        Text("used").font(.caption2).foregroundStyle(.secondary)
+                        RollingText(text: "\(Int((model.used * 100).rounded()))%", size: FigureSize.medium)
+                        Text("used").font(.label).foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 92, height: 92)
                 VStack(alignment: .leading, spacing: 6) {
-                    BigValue(value: gbText(model.free), unit: "GB free", size: 24)
-                    Text("of \(gbText(model.total)) GB").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
+                    BigValue(value: gbText(model.free), unit: "GB free", size: FigureSize.medium)
+                    Text("of \(gbText(model.total)) GB").font(.note).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
                         Label(formatSpeed(sys.read), systemImage: "arrow.down.doc").help("Reading from disk")
                         Label(formatSpeed(sys.write), systemImage: "arrow.up.doc").help("Writing to disk")
                     }
-                    .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.label).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
             Spacer(minLength: 0)
@@ -384,70 +326,6 @@ struct OverviewView: View {
                 Label(model.cleanable > 0 ? "Clean up \(formatBytes(model.cleanable))" : "Open Clean Up", systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered).controlSize(.large)
-        }
-    }
-
-    var vpnCard: some View {
-        let on = model.vpns.filter(\.isOn).count
-        return Card(title: "VPN", symbol: "lock.shield", index: 4, accessory: {
-            Text(on > 0 ? "\(on) connected" : "Not connected").font(.caption.weight(.semibold))
-                .foregroundStyle(on > 0 ? .green : .secondary)
-        }) {
-            VPNBlock(model: model, showTitle: false).frame(maxHeight: .infinity, alignment: .top).clipped()
-        }
-    }
-
-    var batteryCard: some View {
-        Card(title: "Batteries", symbol: "battery.75percent", index: 5, accessory: {
-            Text("\(bt.devices.count) device\(bt.devices.count == 1 ? "" : "s")").font(.caption)
-        }) {
-            VStack(alignment: .leading, spacing: 12) {
-                if let b = sys.battery {
-                    macBattery(b)
-                    Divider()
-                }
-                BTDeviceList(bt: bt, compact: true).frame(maxHeight: .infinity, alignment: .top).clipped()
-            }
-        }
-    }
-
-    func macBattery(_ b: BatteryInfo) -> some View {
-        let tint: Color = b.percent <= 15 && !b.onPower ? .red : b.percent <= 30 && !b.onPower ? .orange : .green
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("This Mac", systemImage: "laptopcomputer").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                Text(b.charging ? "Charging" : b.onPower ? "On power" : "On battery").font(.caption.weight(.semibold))
-                    .foregroundStyle(b.charging || b.onPower ? .green : .secondary)
-            }
-            HStack(alignment: .bottom, spacing: 16) {
-                BigValue(value: "\(b.percent)", unit: "%", size: 28)
-                Spacer(minLength: 0)
-                if let minutes = b.minutesLeft { fact(b.charging ? "Until full" : "Time left", "\(minutes / 60)h \(minutes % 60)m") }
-                if let health = b.health { fact("Health", "\(health)%") }
-                if let cycles = b.cycles { fact("Cycles", "\(cycles)") }
-            }
-            // The battery itself, filling to the charge level.
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.07))
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(LinearGradient(colors: [tint.opacity(0.6), tint], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: geo.size.width * CGFloat(b.percent) / 100)
-                        .overlay(alignment: .trailing) {
-                            if b.charging { Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(.black.opacity(0.6)).padding(.trailing, 4) }
-                        }
-                }
-            }
-            .frame(height: 14)
-        }
-    }
-
-    func fact(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.callout.weight(.semibold)).monospacedDigit()
         }
     }
 
@@ -458,7 +336,7 @@ struct OverviewView: View {
             .sorted { topBy == .cpu ? $0.cpu > $1.cpu : $0.memory > $1.memory }
             .prefix(5)
         let top = max(apps.map { topBy == .cpu ? $0.cpu : Double($0.memory) }.max() ?? 1, topBy == .cpu ? 10 : 1)
-        return Card(title: "Top apps", symbol: "square.stack.3d.up", index: 7, accessory: {
+        return Card(title: "Top apps", symbol: "square.stack.3d.up.fill", accessory: {
             SortMenu(selection: $topBy.animation(.spring(duration: 0.5)), options: ProcessMonitor.Sort.options).controlSize(.small)
         }) {
             VStack(spacing: 9) {
@@ -466,14 +344,14 @@ struct OverviewView: View {
                     let value = topBy == .cpu ? app.cpu : Double(app.memory)
                     HStack(spacing: 10) {
                         Image(nsImage: app.icon).resizable().aspectRatio(contentMode: .fit).frame(width: 24, height: 24)
-                        VStack(spacing: 5) {
+                        VStack(spacing: 4) {
                         HStack {
-                            Text(app.name).font(.callout).lineLimit(1).truncationMode(.tail)
+                            Text(app.name).lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 6)
-                            RollingText(text: topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)), size: 13)
+                            RollingText(text: topBy == .cpu ? String(format: "%.1f%%", app.cpu) : formatBytes(Int64(app.memory)), size: FigureSize.small)
                         }
                         SmoothBar(value: value / top, colors: [(topBy == .cpu ? cpuTint : memTint).opacity(0.5), topBy == .cpu ? cpuTint : memTint],
-                                  trackColor: .white.opacity(0.05), minLength: 4)
+                                  trackColor: .white.opacity(0.05))
                         .frame(height: 5)
                         }
                     }
@@ -483,8 +361,7 @@ struct OverviewView: View {
             Button {
                 monitor.sort = topBy
                 tab = .memory
-            } label: { Label("All apps", systemImage: "arrow.right") }
-            .buttonStyle(.borderless).font(.caption)
+            } label: { Text("All apps").frame(maxWidth: .infinity) }
         }
     }
 
@@ -504,17 +381,17 @@ struct OverviewView: View {
              model.uptimeDays >= uptimeWarnDays ? .orange : .green),
         ]
         let good = checks.filter { $0.2 == .green }.count
-        return Card(title: "Checkup", symbol: "stethoscope", index: 6, accessory: {
-            Text("\(good) of \(checks.count) good").font(.caption.weight(.semibold)).foregroundStyle(good == checks.count ? .green : .orange)
+        return Card(title: "Checkup", symbol: "stethoscope", accessory: {
+            Text("\(good) of \(checks.count) good").font(.noteStrong).foregroundStyle(good == checks.count ? .green : .orange)
         }) {
-            VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 9) {
                 ForEach(checks, id: \.0) { c in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: c.2 == .green ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                             .foregroundStyle(c.2)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(c.0).font(.callout.weight(.semibold))
-                            Text(c.1).font(.caption).foregroundStyle(.secondary)
+                            Text(c.0).font(.strong)
+                            Text(c.1).font(.note).foregroundStyle(.secondary)
                         }
                     }
                 }

@@ -29,7 +29,7 @@ struct BatteryInfo {
     var charging: Bool
     var onPower: Bool
     var minutesLeft: Int?       // to empty, or to full while charging
-    var health: Int?            // % of the capacity it had when new
+    var health: Int?            // % of the capacity it had when new, from the battery's own figures
     var cycles: Int?
 }
 
@@ -153,6 +153,18 @@ func readBattery() -> BatteryInfo? {
     return nil
 }
 
+/// The health macOS itself shows, which evens out the battery's own day-to-day figures.
+/// It comes from a report, so it takes a moment. nil where macOS doesn't give one.
+func reportedBatteryHealth() -> Int? { batteryHealth(inReport: sh("system_profiler SPPowerDataType -json").out) }
+
+func batteryHealth(inReport json: String) -> Int? {
+    guard let report = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+          let parts = report["SPPowerDataType"] as? [[String: Any]] else { return nil }
+    return parts.lazy.compactMap { $0["sppower_battery_health_info"] as? [String: Any] }.first
+        .flatMap { $0["sppower_battery_health_maximum_capacity"] as? String }
+        .flatMap { Int($0.filter(\.isNumber)) }
+}
+
 func sysctlString(_ name: String) -> String {
     var size = 0
     sysctlbyname(name, nil, &size, nil, 0)
@@ -198,16 +210,18 @@ final class SystemMonitor: ObservableObject {
     func start() {
         users += 1
         guard timer == nil else { return }
-        // Speeds and loads are measured between two moments, so the first reading waits a little:
-        // straight away it would cover almost no time and be wrong. The second follows quickly
-        // too, as a chart needs two to draw a line.
+        // Speeds are measured between two moments, so their first reading waits a little: straight away
+        // it would cover almost no time and be wrong. The processor's share then would be MacDoc's own
+        // work of opening this page, close to 100%, so its line starts from the reading the menu bar
+        // has already, taken before. Each line gets two points at once, as a chart needs two to draw.
         _ = coreReader.read()
         (lastNet, lastDisk, lastTime) = (networkTotals(), diskTotals(), Date())
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(0.4))
-            self?.refresh()
+        let before = SystemStats.shared.cpu / 100
+        if cpuHistory.isEmpty, before > 0 {
+            cpu = before
+            cpuHistory = [Sample(date: Date() - Self.interval, value: before), Sample(date: Date(), value: before)]
         }
-        let timer = Timer(fire: Date() + 0.8, interval: Self.interval, repeats: true) { [weak self] _ in
+        let timer = Timer(fire: Date() + Self.interval, interval: Self.interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
         RunLoop.main.add(timer, forMode: .default)
@@ -224,6 +238,7 @@ final class SystemMonitor: ObservableObject {
     func refresh() {
         let reader = coreReader
         let (oldNet, oldDisk, oldTime) = (lastNet, lastDisk, lastTime)
+        let interval = Self.interval
         Task.detached {
             let cores = reader.read()
             let mem = readMemoryMakeup()
@@ -235,6 +250,7 @@ final class SystemMonitor: ObservableObject {
                 let seconds = max(now.timeIntervalSince(oldTime), 0.1)
                 let cutoff = now.addingTimeInterval(-Self.window)
                 func push(_ list: inout [Sample], _ value: Double) {
+                    if list.isEmpty { list.append(Sample(date: now - interval, value: value)) }
                     list.append(Sample(date: now, value: value))
                     list.removeAll { $0.date < cutoff }
                 }

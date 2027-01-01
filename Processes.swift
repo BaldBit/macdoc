@@ -11,6 +11,14 @@ struct ProcSample {
     let footprint: UInt64   // the "Memory" column in Activity Monitor
     let cpuNanos: UInt64    // total processor time used so far
     var written: UInt64 = 0 // bytes written to disk so far
+    var age = 0.0           // seconds since it started, without sleep
+
+    /// What to count from: the last reading, or nothing for a process that started since. One that is
+    /// older but wasn't in the last reading counts from now, or its whole life would land in this moment.
+    func since(_ last: ProcSample?, seconds: Double) -> (cpuNanos: UInt64, written: UInt64) {
+        if let last, last.path == path, last.cpuNanos <= cpuNanos { return (last.cpuNanos, min(last.written, written)) }
+        return age <= seconds + 1 ? (0, 0) : (cpuNanos, written)
+    }
 }
 
 private let timebase: mach_timebase_info_data_t = {
@@ -46,10 +54,11 @@ func sampleProcesses() -> [pid_t: ProcSample] {
            proc_pidpath(owner, &pathBuffer, UInt32(pathBuffer.count)) > 0 {
             path = String(cString: pathBuffer)
         }
-        let ticks = usage.ri_user_time + usage.ri_system_time
+        let ticks = usage.ri_user_time + usage.ri_system_time, now = mach_absolute_time()
         samples[pid] = ProcSample(pid: pid, path: path, footprint: usage.ri_phys_footprint,
                                   cpuNanos: ticks * UInt64(timebase.numer) / UInt64(timebase.denom),
-                                  written: usage.ri_diskio_byteswritten)
+                                  written: usage.ri_diskio_byteswritten,
+                                  age: Double(now - min(usage.ri_proc_start_abstime, now)) * Double(timebase.numer) / Double(timebase.denom) / 1e9)
     }
     return samples
 }
@@ -124,9 +133,7 @@ func groupUsage(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], sec
     let args = commandLines()
     var groups: [String: AppUsage] = [:]
     for (pid, sample) in current {
-        // A new process (or a reused number) did everything it has done since the last reading.
-        let before = previous[pid].flatMap { $0.path == sample.path && $0.cpuNanos <= sample.cpuNanos ? $0.cpuNanos : nil } ?? 0
-        let used = sample.cpuNanos - before
+        let used = sample.cpuNanos - sample.since(previous[pid], seconds: seconds).cpuNanos
         let cpu = seconds > 0 ? Double(used) / (seconds * 1e9) / cores * 100 : 0
         let o = owner(of: sample.path)
         if groups[o.key] == nil {
@@ -256,6 +263,11 @@ func boostCandidates(_ apps: [AppUsage]) -> [BoostCandidate] {
         return BoostCandidate(app: app, lastUsed: last, idle: idle)
     }
     .sorted { $0.app.memory > $1.app.memory }
+}
+
+/// The new readings in the order already on screen, so a row never moves away just as it's clicked.
+func inSameOrder(_ new: [BoostCandidate], as old: [BoostCandidate]) -> [BoostCandidate] {
+    old.compactMap { o in new.first { $0.id == o.id } } + new.filter { n in !old.contains { $0.id == n.id } }
 }
 
 // MARK: - Monitor

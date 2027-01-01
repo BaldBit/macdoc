@@ -117,6 +117,19 @@ e = findEvents([reading(0, battery: 90, onPower: false), reading(480, battery: 6
 check(e.count == 1 && e[0].kind == .sleepBattery, "sleep drain: \(e)")
 check(findEvents([reading(0, battery: 90, onPower: false), reading(480, battery: 60, onPower: true, slept: 28800)]).isEmpty, "plugged in again, so unknown")
 
+/// A week, a reading every ten minutes; `minutes` of each day's start are spent off the cable.
+func cabled(days: Int = 7, percent: Int? = 100, unplugged minutes: Int = 0) -> [Reading] {
+    (0..<days * 144).map { reading(Double($0 * 10), battery: percent, onPower: $0 * 10 % 1440 >= minutes) }
+}
+check(staysFull(cabled()) && staysFull(cabled(unplugged: 120)), "always plugged in and full")
+check(!staysFull(cabled(unplugged: 180)), "used without the cable often enough")
+check(!staysFull(cabled(percent: 80)), "a charge limit is on")
+check(!staysFull(cabled(percent: nil)) && !staysFull([]), "no battery, or no history")
+check(!staysFull(cabled(days: 3)), "too few days to tell")
+
+check(batteryHealth(inReport: #"{"SPPowerDataType":[{"_name":"x"},{"sppower_battery_health_info":{"sppower_battery_health_maximum_capacity":"91%"}}]}"#) == 91, "health as macOS reports it")
+check(batteryHealth(inReport: #"{"SPPowerDataType":[{"sppower_battery_health_info":{"sppower_battery_cycle_count":60}}]}"#) == nil && batteryHealth(inReport: "") == nil, "no health reported")
+
 func sample(_ pid: pid_t, _ path: String, cpu: UInt64, written: UInt64) -> ProcSample {
     ProcSample(pid: pid, path: path, footprint: 1000, cpuNanos: cpu, written: written)
 }
@@ -276,6 +289,10 @@ let used = groupUsage(previous: [1: sample(1, "/opt/a", cpu: 5_000_000_000, writ
 func share(_ name: String) -> Double { (used.first { $0.name == name }?.cpu ?? -1) * cores }
 check(abs(share("a") - 50) < 0.01, "an app's share is of all cores over the time between readings")
 check(abs(share("c") - 25) < 0.01, "a program that just started counts from its start")
+var older = sample(3, "/opt/a", cpu: 600_000_000_000, written: 700)
+older.age = 3600
+check(groupUsage(previous: [:], current: [3: older], seconds: 2).first?.cpu == 0, "a process missed by the last reading doesn't count its whole life")
+check(appShares(previous: [:], current: [3: older], coreSeconds: 60 * cores).first.map { $0.c == 0 && $0.w == 0 } == true, "nor in the history")
 check(abs(unlistedShare(busy: 90, apps: used) + used.reduce(0) { $0 + $1.cpu } - 90) < 0.01, "the listed apps and the rest add up to the whole")
 func load(_ name: String, _ cpu: Double, system: Bool = false) -> AppUsage {
     AppUsage(id: name, name: name, subtitle: "", icon: NSImage(), isApp: true, isSystem: system, pids: [], memory: 0, cpu: cpu)
@@ -429,20 +446,6 @@ MainActor.assumeIsolated {
 
 // MARK: Camera and microphone
 
-check(resetCommand(.camera, bundleID: "us.zoom.xos") == "/usr/bin/tccutil reset Camera 'us.zoom.xos'", "removes one app's access")
-for bad in ["", " ", "-h", "a b", "x';ls'", "a\nb"] { check(resetCommand(.microphone, bundleID: bad) == nil, "never without one app's identifier: \(bad)") }
-check(removeAccess([.camera], bundleID: "") == [.camera], "reports what it couldn't remove")
-let permissions = "\(root)/TCC.db"
-check(allowedClients(permissions) == nil, "no list to read")
-sh("""
-sqlite3 \(q(permissions)) "create table access (service text, client text, client_type integer, auth_value integer);
-insert into access values ('kTCCServiceCamera','us.zoom.xos',0,2),('kTCCServiceMicrophone','us.zoom.xos',0,2),('kTCCServiceMicrophone','com.denied.app',0,0),
-('kTCCServiceMicrophone','/usr/local/bin/my tool',1,2),('kTCCServiceAccessibility','com.other.app',0,2);"
-""")
-let allowed = allowedClients(permissions)?.map { "\($0.client) \($0.isPath) \($0.kind)" }.sorted()
-check(allowed == ["/usr/local/bin/my tool true microphone", "us.zoom.xos false camera", "us.zoom.xos false microphone"], "only what was allowed: \(allowed ?? [])")
-try? Data("not a database".utf8).write(to: URL(fileURLWithPath: permissions))
-check(allowedClients(permissions) == nil, "an unreadable list isn't an empty one")
 check(CaptureUse(microphone: ["Zoom"], cameraOn: true).cameraText == "In use, probably by Zoom" && CaptureUse(cameraOn: true).cameraText == "In use", "the camera's app is only a guess")
 check(CaptureUse(microphone: ["FaceTime", "Zoom"]).microphoneText == "In use by FaceTime and Zoom" && CaptureUse().cameraText == "Not in use", "who is listening")
 check(CaptureUse(camera: .off).cameraText == "Turned off" && CaptureUse(cameraOn: true, camera: .off).cameraText == "In use", "a picture that was already running still shows as in use")
@@ -463,6 +466,53 @@ check(turnCamera(on: false, in: pretend) && cameraSwitch(in: pretend) == .off, "
 check(turnCamera(on: true, in: pretend) && cameraSwitch(in: pretend) == .on, "and comes back on")
 check(CFPreferencesCopyKeyList(pretend as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) == nil, "leaving nothing behind")
 
+// MARK: Menu bar items
+
+let both = MenuBarItems(wanted: true, anyGauge: true, utilities: true)
+check(both.gauges && both.utilities, "gauges and utilities each have an item")
+check(!MenuBarItems(wanted: true, anyGauge: false, utilities: true).gauges, "no gauge chosen: one item for both")
+check(MenuBarItems(wanted: true, anyGauge: false, utilities: false).gauges, "without utilities, MacDoc still has an item")
+check(!MenuBarItems(wanted: false, anyGauge: true, utilities: false).gauges, "nothing when both are off")
+
+// MARK: Volume per app
+
+check(AppVolume().isNormal && !AppVolume(level: 0.5).isNormal && !AppVolume(muted: true).isNormal, "only a changed app is touched")
+check(AppVolume().gain == 1 && AppVolume(level: 0.5).gain == 0.25 && AppVolume(level: 0.5, muted: true).gain == 0, "how loud a level is")
+let speaker = SoundOutput(id: "speaker", name: "Speaker")
+check(!AppVolume(output: speaker).isNormal && AppVolume(output: speaker).isFull && AppVolume(output: speaker).gain == 1, "a chosen output is a change, at full volume")
+check(try! JSONDecoder().decode([String: SoundOutput].self, from: JSONEncoder().encode(["/A.app": speaker])) == ["/A.app": speaker], "a chosen output is remembered")
+check(soundOutputs().values.allSatisfy { !$0.id.isEmpty && !$0.name.isEmpty }, "every output has a name")
+check(soundApps().values.allSatisfy { !$0.processes.isEmpty && !$0.id.hasPrefix("/System/Library/") }, "apps, not macOS's own parts")
+
+/// Reads once from a pipe into an output that was silent.
+func heard(_ pipe: SoundPipe, _ count: Int, channels: Int = 2) -> [Float] {
+    var output = [Float](repeating: 0, count: count * channels)
+    pipe.read(into: &output, frames: count, channels: channels)
+    return output
+}
+/// Left counts up from `from`, right is its negative.
+func sound(_ from: Int, _ count: Int) -> [Float] { (from..<from + count).flatMap { [Float($0), -Float($0)] } }
+let pipe = SoundPipe(gain: 1, cushion: 4, rate: 48000)
+pipe.write(sound(1, 4), frames: 4, channels: 2)
+check(heard(pipe, 4) == [Float](repeating: 0, count: 8), "silent until there's a little in reserve")
+pipe.write(sound(5, 4), frames: 4, channels: 2)
+check(heard(pipe, 4) == sound(1, 4), "at full volume the sound is unchanged")
+check(heard(pipe, 4) == sound(5, 4) && heard(pipe, 4).allSatisfy { $0 == 0 }, "an empty pipe is silent, not a repeat")
+pipe.write(sound(9, 12), frames: 12, channels: 2)
+check(heard(pipe, 4) == sound(13, 4), "and goes on with the newest sound")
+for start in stride(from: 21, to: 21 + 4000, by: 500) { pipe.write(sound(start, 500), frames: 500, channels: 2) }
+check(heard(pipe, 4) == sound(4013, 4), "sound that piled up is skipped, so it stays in time")
+let mono = SoundPipe(gain: 1, cushion: 0, rate: 48000)
+mono.write([1, 2], frames: 2, channels: 1)
+check(heard(mono, 2, channels: 4) == [1, 1, 0, 0, 2, 2, 0, 0], "one channel plays on both sides, and further channels stay silent")
+mono.write([3, 5, 4, 6], frames: 2, channels: 2)
+check(heard(mono, 2, channels: 1) == [4, 5], "a one-channel output gets both sides mixed")
+let fading = SoundPipe(gain: 1, cushion: 0, rate: 48000)
+fading.set(gain: 0)
+fading.write([Float](repeating: 1, count: 1000), frames: 1000, channels: 1)
+let fade = heard(fading, 1000, channels: 1)
+check(fade[0] > 0.99 && zip(fade, fade.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.002 } && abs(fade[999]) < 0.001, "a new volume fades in, without a click")
+
 // MARK: System values
 
 let bootText = sh("sysctl -n kern.boottime").out   // "{ sec = 1766912345, usec = 0 } ..."
@@ -471,6 +521,26 @@ check(abs(daysSinceBoot() - (Date().timeIntervalSince1970 - bootSeconds) / 86400
 let swapText = sh("sysctl -n vm.swapusage").out     // "total = 2048.00M  used = ..."
 let swapTotal = swapText.components(separatedBy: "total = ").dropFirst().first.flatMap { Double($0.prefix { $0 != "M" }) } ?? -1
 check(abs(Double(swapSpace().total) / 1_048_576 - swapTotal) < 1, "swap: \(swapText)")
+
+// The apps to quit keep their places while their sizes change.
+func candidate(_ id: String, _ memory: UInt64) -> BoostCandidate { BoostCandidate(app: usage(id, memory), lastUsed: nil, idle: false) }
+let inPlace = inSameOrder([candidate("c", 9), candidate("new", 5), candidate("a", 4)], as: [candidate("a", 3), candidate("b", 2), candidate("c", 1)])
+check(inPlace.map(\.id) == ["a", "c", "new"] && inPlace.map(\.app.memory) == [4, 9, 5], "same order, new sizes, closed apps gone, new ones last")
+
+// Lists, a page at a time.
+check(pageCount(82, size: 6) == 14 && pageCount(6, size: 6) == 1 && pageCount(0, size: 6) == 1, "how many pages")
+check(pageRange(0, size: 6, count: 82) == 0..<6 && pageRange(13, size: 6, count: 82) == 78..<82, "first and last page")
+check(pageRange(5, size: 6, count: 8) == 6..<8, "a list that got shorter shows its last page")
+check(pageRange(0, size: 6, count: 0).isEmpty, "an empty list")
+
+// The processor's graph starts from what the menu bar says now, not from MacDoc's own work of opening the page.
+MainActor.assumeIsolated {
+    SystemStats.shared.cpu = 18
+    let monitor = SystemMonitor()
+    monitor.start()
+    check(monitor.cpu == 0.18 && monitor.cpuHistory.map(\.value) == [0.18, 0.18], "graph starts at the current share: \(monitor.cpuHistory.map(\.value))")
+    monitor.stop()
+}
 
 try? FileManager.default.removeItem(atPath: root)
 print(failures == 0 ? "All checks passed" : "\(failures) failed")

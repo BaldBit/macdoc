@@ -84,7 +84,7 @@ final class AppsModel: ObservableObject {
 // MARK: - The tab
 
 struct AppsTab: View {
-    enum Part: String, CaseIterable { case running = "Running", installed = "Installed", startup = "Startup", privacy = "Camera & Mic" }
+    enum Part { case running, installed, startup }
     @ObservedObject var monitor: ProcessMonitor
     @ObservedObject var model: Model
     @StateObject private var library = AppsModel()
@@ -97,14 +97,17 @@ struct AppsTab: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Show", selection: $part) { ForEach(Part.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 440).padding(.top, 14)
-            switch part {
-            case .running: ProcessesView(monitor: monitor, swapGB: model.swapGB)
-            case .installed: InstalledView(library: library, model: model)
-            case .startup: StartupView(library: library, model: model)
-            case .privacy: PrivacyView(model: model)
+        Page(scrolls: false) {
+            TabPage(selection: $part, tabs: [
+                PageTab(value: .running, title: "Running", symbol: "waveform.path.ecg"),
+                PageTab(value: .installed, title: "Installed", symbol: "square.grid.2x2.fill"),
+                PageTab(value: .startup, title: "Startup", symbol: "power"),
+            ]) {
+                switch part {
+                case .running: ProcessesView(monitor: monitor, swapGB: model.swapGB)
+                case .installed: InstalledView(library: library, model: model)
+                case .startup: StartupView(library: library, model: model)
+                }
             }
         }
     }
@@ -124,57 +127,62 @@ struct InstalledView: View {
     @State private var search = ""
     @State private var bySize = true
     @State private var removal: Removal?
+    @State private var showGone = false
 
     var shown: [InstalledApp] {
         library.sorted(bySize: bySize).filter { canUninstall($0) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Installed apps").font(.title3.bold())
-                            Text("Uninstall one together with the caches, settings and helpers it would leave behind.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if library.loading { ProgressView().controlSize(.small) }
-                        TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(width: 150)
-                        SortMenu(selection: $bySize, options: [(true, "Size", "largest first"), (false, "Name", "A to Z")])
-                    }
-                    LazyVStack(spacing: 6) {
-                        ForEach(shown) { app in InstalledRow(app: app) { removal = .app(app) } }
-                    }
-                    .contentShape(Rectangle())   // the gaps between rows count too
-                    .onHover { library.pointerOnList = $0 }
-                    .onDisappear { library.pointerOnList = false }
-                    if library.loaded && shown.isEmpty {
-                        Text(search.isEmpty ? "No apps found." : "No app matches “\(search)”.").foregroundStyle(.secondary)
-                    }
-                }
-                if !library.gone.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Left behind by apps that are gone").font(.title3.bold())
-                            Text("MacDoc found no installed app for these. A command-line tool may still use them, so look before removing.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        LazyVStack(spacing: 6) {
-                            ForEach(library.gone) { orphan in
-                                ListRow(icon: Image(systemName: "questionmark.folder.fill"), title: orphan.id,
-                                        subtitle: "\(orphan.files.count) item\(orphan.files.count == 1 ? "" : "s")",
-                                        value: formatBytes(orphan.bytes), action: "Review") { removal = .gone(orphan) }
-                            }
-                        }
-                    }
-                }
+        VStack(alignment: .leading, spacing: Gap.cards) {
+            if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
+            SectionTitle(title: "Installed apps", detail: "Uninstall one together with the caches, settings and helpers it would leave behind.") {
+                if library.loading { ProgressView().controlSize(.small) }
+                TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
+                SortMenu(selection: $bySize, options: [(true, "Size", "largest first"), (false, "Name", "A to Z")])
             }
-            .padding(24)
-        }.themedScroll()
+            Paged(items: shown, size: model.hasFullDiskAccess ? 8 : 7, resetOn: [search, "\(bySize)"]) { app in InstalledRow(app: app) { removal = .app(app) } }
+                .contentShape(Rectangle())   // the gaps between rows count too
+                .onHover { library.pointerOnList = $0 }
+                .onDisappear { library.pointerOnList = false }
+            if library.loaded && shown.isEmpty {
+                Text(search.isEmpty ? "No apps found." : "No app matches “\(search)”.").foregroundStyle(.secondary)
+            }
+            if !library.gone.isEmpty {
+                HStack(spacing: Gap.medium) {
+                    Image(systemName: "questionmark.folder.fill").font(.symbolMedium).foregroundStyle(.orange)
+                    Text("Left behind by \(library.gone.count) app\(library.gone.count == 1 ? "" : "s") that \(library.gone.count == 1 ? "is" : "are") gone").font(.strong)
+                    Spacer()
+                    Text(formatBytes(library.gone.reduce(0) { $0 + $1.bytes })).font(.figure)
+                    Button("Review…") { showGone = true }
+                }
+                .panel()
+                .sheet(isPresented: $showGone) { GoneSheet(library: library, model: model) }
+            }
+        }
         .onAppear { library.load() }
+        .sheet(item: $removal) { RemovalSheet(removal: $0, model: model) { library.load() } }
+    }
+}
+
+/// What apps that are gone left behind, in a popup, so the list of apps keeps its room.
+struct GoneSheet: View {
+    @ObservedObject var library: AppsModel
+    @ObservedObject var model: Model
+    @State private var removal: Removal?
+
+    var body: some View {
+        ListSheet(title: "Left behind by apps that are gone", symbol: "questionmark.folder.fill", tint: .orange,
+                  bytes: library.gone.reduce(0) { $0 + $1.bytes }) {
+            Text("MacDoc found no installed app for these. A command-line tool may still use them, so look before removing.")
+                .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } rows: {
+            ForEach(library.gone) { orphan in
+                ListRow(icon: Image(systemName: "questionmark.folder.fill"), title: orphan.id,
+                        subtitle: "\(orphan.files.count) item\(orphan.files.count == 1 ? "" : "s")",
+                        value: formatBytes(orphan.bytes), action: "Review") { removal = .gone(orphan) }
+            }
+        }
         .sheet(item: $removal) { RemovalSheet(removal: $0, model: model) { library.load() } }
     }
 }
@@ -198,22 +206,19 @@ struct ListRow: View {
     let value: String
     let action: String
     let onAction: () -> Void
-    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            icon.resizable().aspectRatio(contentMode: .fit).frame(width: 32, height: 32).foregroundStyle(.secondary)
+        HStack(spacing: Gap.medium) {
+            icon.resizable().aspectRatio(contentMode: .fit).frame(width: 30, height: 30).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).lineLimit(1).truncationMode(.middle)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(title).font(.strong).lineLimit(1).truncationMode(.middle)
+                Text(subtitle).font(.note).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text(value).font(.subheadline.bold()).monospacedDigit()
-            Button(action, action: onAction).accessibilityLabel("\(action) \(title)")
+            Text(value).font(.figure)
+            Button(action, action: onAction).controlSize(.small).accessibilityLabel("\(action) \(title)")
         }
-        .padding(.vertical, 9).padding(.horizontal, 14)
-        .background(.white.opacity(hovering ? 0.08 : 0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onHover { hovering = $0 }
+        .rowCard()
     }
 }
 
@@ -242,8 +247,8 @@ struct RemovalSheet: View {
             HStack(spacing: 14) {
                 if let app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 48, height: 48) }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(app == nil ? "Remove what \(name) left behind?" : "Uninstall \(name)?").font(.title3.bold()).lineLimit(2)
-                    Text("It all goes to the Trash, so you can put it back until you empty it.").font(.callout).foregroundStyle(.secondary)
+                    Text(app == nil ? "Remove what \(name) left behind?" : "Uninstall \(name)?").font(.heading).lineLimit(2)
+                    Text("It all goes to the Trash, so you can put it back until you empty it.").font(.note).foregroundStyle(.secondary)
                 }
             }
             switch phase {
@@ -260,16 +265,14 @@ struct RemovalSheet: View {
                 case .looking, .choose:
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     Button("Move to Trash (\(formatBytes(total)))") { remove() }
-                        .buttonStyle(PrimaryButtonStyle(colors: [.orange, .red]))
+                        .buttonStyle(PrimaryButtonStyle(colors: .warning))
                         .disabled(phase == .looking || (app == nil && picked.isEmpty))
                 case .working: EmptyView()
                 default: Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
                 }
             }
         }
-        .padding(22)
-        .frame(width: 560)
-        .background(Backdrop())
+        .sheet(width: 560)
         .interactiveDismissDisabled({ if case .working = phase { true } else { false } }())
         .task { await look() }
     }
@@ -299,6 +302,7 @@ struct RemovalSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .themedScroll()
             .frame(maxHeight: 340)
             if sharedCopy { note("Another copy of \(name) is on this Mac, so its data stays.") }
             if !model.hasFullDiskAccess { note("Without Full Disk Access MacDoc can't look in every folder, so some files may be missing here.") }
@@ -306,13 +310,13 @@ struct RemovalSheet: View {
     }
 
     func note(_ text: String) -> some View {
-        Label(text, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Label(text, systemImage: "info.circle").font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     func group<Content: View>(_ title: String, _ explain: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            if !explain.isEmpty { Text(explain).font(.callout).foregroundStyle(.secondary) }
+            Text(title).font(.strong)
+            if !explain.isEmpty { Text(explain).font(.note).foregroundStyle(.secondary) }
             content()
         }
     }
@@ -330,11 +334,10 @@ struct RemovalSheet: View {
     func line<Lead: View>(_ path: String, _ bytes: Int64, @ViewBuilder lead: () -> Lead) -> some View {
         HStack(spacing: 8) {
             lead().frame(width: 18)
-            Text(short(path)).font(.callout).lineLimit(1).truncationMode(.middle).help(path)
+            Text(short(path)).font(.note).lineLimit(1).truncationMode(.middle).help(path)
             Spacer()
-            Text(formatBytes(bytes)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.bordered).controlSize(.small).help("Show in Finder").accessibilityLabel("Show \(short(path)) in Finder")
+            Text(formatBytes(bytes)).font(.note).monospacedDigit().foregroundStyle(.secondary)
+            FinderButton(path: path)
         }
     }
 
@@ -342,14 +345,14 @@ struct RemovalSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Moved \(formatBytes(bytes)) to the Trash", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             HStack {
-                Text("The space is free once the Trash is emptied.").font(.callout).foregroundStyle(.secondary)
+                Text("The space is free once the Trash is emptied.").font(.note).foregroundStyle(.secondary)
                 Spacer()
                 // MacDoc can only empty the Trash itself with Full Disk Access.
                 if model.hasFullDiskAccess { Button("Empty Trash…") { model.confirmEmptyTrash() } }
                 else { Button("Open Trash") { NSWorkspace.shared.open(URL(fileURLWithPath: "\(home)/.Trash")) } }
             }
             if !failed.isEmpty {
-                Text("macOS wouldn't let MacDoc move these:").font(.callout)
+                Text("macOS wouldn't let MacDoc move these:").font(.note)
                 ForEach(failed, id: \.self) { path in line(path, 0) { Image(systemName: "lock.fill").foregroundStyle(.secondary) } }
             }
         }
@@ -419,67 +422,62 @@ struct StartupView: View {
     @ObservedObject var model: Model
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 14) {
-                    Image(systemName: "power.circle.fill").font(.system(size: 28)).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Apps that open at login").font(.headline)
-                        Text("macOS keeps this list to itself, along with some newer background items. Change them in System Settings.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+        VStack(alignment: .leading, spacing: Gap.cards) {
+            HStack(spacing: Gap.cards) {
+                Image(systemName: "power.circle.fill").font(.symbolLarge).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Apps that open at login").font(.heading)
+                    Text("macOS keeps this list to itself, along with some newer background items. Change them in System Settings.")
+                        .font(.note).foregroundStyle(.secondary)
                 }
-                .panel()
-                if let trouble = library.trouble {
-                    Label(trouble, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                section("Background helpers", "Small programs apps start for themselves. Switching one off is safe to try: the app still opens, but may stop updating or syncing in the background.",
+                Spacer()
+                Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+            }
+            .panel()
+            if let trouble = library.trouble {
+                Label(trouble, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            HStack(alignment: .top, spacing: Gap.cards) {
+                section("Background helpers", "Small programs apps start for themselves. Switching one off is safe to try, but its app may stop updating or syncing in the background.",
                         library.startup.filter { !$0.isDaemon })
                 section("For the whole Mac", "These run for every user, so only an administrator can change them.", library.startup.filter(\.isDaemon))
             }
-            .padding(24)
-        }.themedScroll()
+        }
         .onAppear { library.loadStartup() }
     }
 
     @ViewBuilder func section(_ title: String, _ explain: String, _ items: [StartupItem]) -> some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title3.bold())
-                    Text(explain).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                VStack(spacing: 6) { ForEach(items) { row($0) } }
+            VStack(alignment: .leading, spacing: Gap.medium) {
+                SectionTitle(title: title, detail: explain) {}.frame(height: 52, alignment: .top)   // level with the one beside it
+                Paged(items: items, size: 6) { row($0) }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
     func row(_ item: StartupItem) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Gap.medium) {
             Group {
                 if let app = item.appPath, !item.missing { Image(nsImage: NSWorkspace.shared.icon(forFile: app)).resizable() }
                 else { Image(systemName: "gearshape.2.fill").resizable().foregroundStyle(.secondary) }
             }
             .aspectRatio(contentMode: .fit).frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.headline).lineLimit(1)
-                Text(item.name == item.label ? item.runs : "\(item.runs) · \(item.label)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if item.missing { Text("Its program is gone, so this does nothing").font(.caption).foregroundStyle(.orange) }
+                Text(item.name).font(.strong).lineLimit(1)
+                Text(item.missing ? "Its program is gone, so this does nothing" : item.name == item.label ? item.runs : "\(item.runs) · \(item.label)")
+                    .font(.note).foregroundStyle(item.missing ? .orange : .secondary).lineLimit(1).truncationMode(.middle).help(item.label)
             }
-            Spacer()
-            if item.running { Pill(text: "Running", symbol: "circle.fill", tint: .green) }
-            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)]) } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.borderless).help("Show in Finder")
+            Spacer(minLength: Gap.small)
+            if item.running { Text("Running").font(.noteStrong).foregroundStyle(.green).fixedSize() }
+            FinderButton(path: item.path)
             if item.isDaemon {
-                Image(systemName: "lock.fill").foregroundStyle(.tertiary).frame(width: 38).help("Only an administrator can change this")
+                Image(systemName: "lock.fill").foregroundStyle(.secondary).frame(width: 38).help("Only an administrator can change this")
             } else {
                 Toggle(item.name, isOn: Binding(get: { item.enabled }, set: { _ in library.toggle(item, log: model.log) }))
                     .toggleStyle(.macSwitch).labelsHidden().disabled(library.switching.contains(item.id))
             }
         }
-        .padding(.vertical, 9).padding(.horizontal, 14)
-        .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .rowCard()
     }
 }

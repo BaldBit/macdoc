@@ -63,6 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SURequireSignedFeed</key><true/>
   <key>SUVerifyUpdateBeforeExtraction</key><true/>
   <key>NSBluetoothAlwaysUsageDescription</key><string>MacDoc reads the battery level of your connected mouse, keyboard and headphones. Nothing else.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>MacDoc plays an app's sound at the volume and on the speaker you choose. The sound is never saved or sent.</string>
   <key>NSAppleEventsUsageDescription</key><string>MacDoc asks Finder to move an app to the Trash when macOS wants an administrator for it.</string>
 </dict>
 </plist>
