@@ -1,0 +1,33 @@
+/* The Privacy Policy and Terms of Use. Colours and type match index.html. */
+:root {
+  --bg: #0C0A1A; --ink: #F3F0FF; --muted: #A49DC2; --body: #CFC9E4; --line: rgb(255 255 255 / .09);
+  --magenta: #D33AF0; --blue: #3A86FF; --link: #8FB8FF;
+  --rounded: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--body); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+.wrap { width: min(720px, 100% - 40px); margin-inline: auto; }
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--ink); }
+h1, h2 { font-family: var(--rounded); letter-spacing: -0.025em; font-weight: 800; color: var(--ink); text-wrap: balance; }
+h1 { font-size: clamp(36px, 6vw, 54px); line-height: 1.05; margin: 0; }
+h2 { font-size: 24px; line-height: 1.2; margin: 48px 0 12px; }
+p, ul { margin: 0 0 16px; }
+ul { padding-left: 22px; }
+li { margin-bottom: 8px; }
+li::marker { color: var(--magenta); }
+strong { color: var(--ink); }
+code { font-size: .86em; color: var(--ink); overflow-wrap: anywhere; }
+
+.top { border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 800 19px/1 var(--rounded); color: var(--ink); text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 15px; }
+nav a, footer a { color: var(--muted); text-decoration: none; }
+nav [aria-current] { color: var(--ink); }
+main { padding: 72px 0 96px; }
+.date { color: var(--muted); font-size: 15px; margin: 14px 0 32px; }
+.short { font-size: 20px; line-height: 1.55; color: var(--ink); }
+footer { border-top: 1px solid var(--line); padding: 30px 0 50px; font-size: 14px; color: var(--muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }

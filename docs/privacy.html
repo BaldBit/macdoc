@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy · MacDoc</title>
+<meta name="description" content="What MacDoc keeps on your Mac, the few times it contacts GitHub, and how to delete what it saved.">
+<meta name="theme-color" content="#0C0A1A">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="images/icon.png" width="30" height="30" alt="">MacDoc</a>
+    <nav aria-label="Legal">
+      <a href="privacy.html" aria-current="page">Privacy</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>Privacy Policy</h1>
+  <p class="date">Last updated <time datetime="2027-01-02">2 January 2027</time></p>
+  <p class="short">MacDoc has no account, no analytics and no ads. What it reads and saves stays on your Mac. Its developer, BaldBit, receives none of it.</p>
+
+  <h2>What MacDoc saves on your Mac</h2>
+  <ul>
+    <li><strong>History.</strong> One reading a minute of processor, memory, disk space and battery, with the names of the busiest apps. Kept for about 7 days. You can switch it off, or delete it, in Settings.</li>
+    <li><strong>Clipboard history,</strong> only if you turn it on. The text, images and file locations you copy, and the app you were using. Kept for as long as you choose in Settings, 1 day unless you change it. Pinned items stay until you delete them. You can delete all of it in Settings. Copies that a password manager marks as private are skipped, but anything else you copy is saved, including a password copied from an app that doesn’t mark it.</li>
+    <li><strong>A log</strong> of what MacDoc cleaned, moved to the Trash or switched, with file and app names.</li>
+    <li><strong>Disk measurements:</strong> the names and sizes of folders and big files, so they show at once next time.</li>
+    <li><strong>Your settings,</strong> including the speaker you chose for an app.</li>
+  </ul>
+  <p>The history and the clipboard history are in folders only your account on the Mac can open. They aren’t encrypted by MacDoc. Your own backups, such as Time Machine, may include them.</p>
+
+  <h2>What it reads but doesn’t save</h2>
+  <ul>
+    <li><strong>Sound.</strong> When you change an app’s volume or speaker, its sound passes through MacDoc on the way to the speaker. It’s never recorded or sent.</li>
+    <li><strong>Camera and microphone.</strong> MacDoc sees whether they’re in use and by which apps, from macOS’s own status. It never sees the picture or hears the microphone.</li>
+    <li><strong>Bluetooth.</strong> The names and battery levels of your connected devices.</li>
+    <li><strong>Passwords.</strong> When something needs an administrator, macOS asks for the password. MacDoc never sees it.</li>
+  </ul>
+
+  <h2>Permissions</h2>
+  <p>Full Disk Access, Bluetooth, system audio and Accessibility are optional. Each is used only for the feature that asks for it, and you can take it back in System Settings, under Privacy &amp; Security.</p>
+
+  <h2>When MacDoc uses the internet</h2>
+  <p>MacDoc asks GitHub once a day whether there’s a new version, and downloads an update when you agree to it. As with any download, GitHub sees your IP address and the version of MacDoc that’s asking. Nothing about your files, apps or history is sent. You can switch off the daily check in Settings.</p>
+  <p>Cleaning some caches runs tools you installed yourself, such as Homebrew, npm or Docker. What those tools do is covered by their own policies.</p>
+
+  <h2>This website</h2>
+  <p>The site sets no cookies and has no analytics. GitHub hosts it and the downloads, and may log visitors’ IP addresses to keep its service secure. When you click Download, your browser also asks GitHub for the newest version. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. If you sponsor MacDoc or report an issue, you do that on GitHub, under the same statement.</p>
+
+  <h2>Deleting everything</h2>
+  <p>Deleting the app doesn’t delete what it saved. To remove that too, quit MacDoc and delete these from your home folder:</p>
+  <ul>
+    <li><code>Library/Application Support/local.diskhelper</code></li>
+    <li><code>Library/Caches/local.diskhelper</code></li>
+    <li><code>Library/Preferences/local.diskhelper.plist</code></li>
+    <li><code>Library/Logs/MacDoc.log</code></li>
+  </ul>
+  <p>BaldBit holds no copy, so there’s nothing to request or delete anywhere else.</p>
+
+  <h2>Changes and questions</h2>
+  <p>If MacDoc starts handling data differently, this page and its date change with it. <a href="https://github.com/BaldBit/macdoc/commits/main/docs/privacy.html">Every earlier version</a> is on GitHub. For questions, <a href="https://github.com/BaldBit/macdoc/issues">open an issue</a>. Issues are public, so leave out anything private.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 BaldBit. MacDoc is open source under the <a href="https://github.com/BaldBit/macdoc/blob/main/LICENSE"><u>MIT License</u></a>.</span>
+    <a href="./">Back to MacDoc</a>
+  </div>
+</footer>
+</body>
+</html>
