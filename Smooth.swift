@@ -60,11 +60,16 @@ func roundedFont(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
 // MARK: - Rolling text
 
 final class RollingField: NSTextField {
+    /// What it shows, and the size of what was last measured: a page is laid out many times between two values.
+    var shown: RollingText.Look?
+    var measured: (look: RollingText.Look, size: CGSize)?
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// Text that rolls to a new value: up when the number grows, down when it shrinks.
 struct RollingText: NSViewRepresentable {
+    struct Look: Equatable { let text: String, unit: String, size: CGFloat, weight: NSFont.Weight, color: Color?, unitColor: Color? }
     let text: String
     var unit = ""
     var size: CGFloat = 17
@@ -80,11 +85,15 @@ struct RollingText: NSViewRepresentable {
         field.lineBreakMode = .byClipping
         field.setContentCompressionResistancePriority(.required, for: .horizontal)
         field.attributedStringValue = attributed()
+        field.shown = look
         return field
     }
 
     func updateNSView(_ field: RollingField, context: Context) {
-        field.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        let appearance: NSAppearance.Name = scheme == .dark ? .darkAqua : .aqua
+        if field.appearance?.name != appearance { field.appearance = NSAppearance(named: appearance) }
+        guard field.shown != look else { return }
+        field.shown = look
         let new = attributed()
         guard field.attributedStringValue.string != new.string else {
             field.attributedStringValue = new
@@ -103,9 +112,19 @@ struct RollingText: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: RollingField, context: Context) -> CGSize? {
+        if let measured = nsView.measured, measured.look == look { return measured.size }
+        // Measured in the field itself, which keeps what it shows: only an update changes that, with a roll.
+        let shown = nsView.attributedStringValue
         nsView.attributedStringValue = attributed()
-        return nsView.intrinsicContentSize
+        var size = nsView.intrinsicContentSize
+        size.width = size.width.rounded(.up)
+        nsView.attributedStringValue = shown
+        // Before it's in the window it doesn't know the screen's pixels, and can come out slightly narrower.
+        if nsView.window != nil { nsView.measured = (look, size) }
+        return size
     }
+
+    private var look: Look { Look(text: text, unit: unit, size: size, weight: weight, color: color, unitColor: unitColor) }
 
     private func attributed() -> NSAttributedString {
         let main = color.map { NSColor($0) } ?? .labelColor
@@ -116,6 +135,10 @@ struct RollingText: NSViewRepresentable {
                 .foregroundColor: unitColor.map { NSColor($0) } ?? NSColor.secondaryLabelColor,
             ]))
         }
+        // A hair too little room must not push the unit to a second line, out of sight.
+        let oneLine = NSMutableParagraphStyle()
+        oneLine.lineBreakMode = .byClipping
+        result.addAttribute(.paragraphStyle, value: oneLine, range: NSRange(location: 0, length: result.length))
         return result
     }
 
@@ -130,8 +153,6 @@ final class BarLayerView: LayerView {
     let track = CALayer()
     let fill = CAGradientLayer()
     var fraction = 0.0
-    var vertical = false
-    var minLength: CGFloat = 0
     private var shownOnce = false
 
     override init(frame: NSRect) {
@@ -144,11 +165,7 @@ final class BarLayerView: LayerView {
 
     func fillFrame(_ f: Double) -> CGRect {
         let b = bounds
-        if vertical {
-            let h = f <= 0 ? 0 : max(b.height * f, minLength > 0 ? minLength : b.width)
-            return CGRect(x: 0, y: 0, width: b.width, height: min(h, b.height))
-        }
-        let w = f <= 0 ? 0 : max(b.width * f, minLength > 0 ? minLength : b.height)
+        let w = f <= 0 ? 0 : max(b.width * f, b.height)
         return CGRect(x: 0, y: 0, width: min(w, b.width), height: b.height)
     }
 
@@ -180,15 +197,11 @@ final class BarLayerView: LayerView {
 struct SmoothBar: NSViewRepresentable {
     let value: Double
     var colors: [Color]
-    var vertical = false
     var glow: Color? = nil
     var trackColor: Color = .white.opacity(0.07)
-    var minLength: CGFloat = 0
 
     func makeNSView(context: Context) -> BarLayerView {
         let view = BarLayerView()
-        view.vertical = vertical
-        view.minLength = minLength
         view.fraction = clamp(value)
         return view
     }
@@ -198,8 +211,8 @@ struct SmoothBar: NSViewRepresentable {
         CATransaction.setDisableActions(true)
         view.track.backgroundColor = trackColor.cg
         view.fill.colors = colors.map(\.cg)
-        view.fill.startPoint = vertical ? CGPoint(x: 0.5, y: 0) : CGPoint(x: 0, y: 0.5)
-        view.fill.endPoint = vertical ? CGPoint(x: 0.5, y: 1) : CGPoint(x: 1, y: 0.5)
+        view.fill.startPoint = CGPoint(x: 0, y: 0.5)
+        view.fill.endPoint = CGPoint(x: 1, y: 0.5)
         view.fill.shadowColor = glow?.cg
         view.fill.shadowOpacity = glow == nil ? 0 : 0.7
         view.fill.shadowRadius = 5

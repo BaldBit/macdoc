@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BluetoothMonitor.shared.start()
         SystemStats.shared.start()
         Recorder.shared.update()
+        VolumeMixer.shared.start()
         ClipboardPopup.shared.update()
         if launchedAtLogin {
             // Starting at login shouldn't pop a window; the menu bar icon opens it.
@@ -55,21 +56,36 @@ struct MacDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = Model()
     @AppStorage("menuBar") private var menuBar = true
+    @AppStorage("menuBarUtilities") private var utilities = true
+    @AppStorage("menuBarCPU") private var showCPU = false
+    @AppStorage("menuBarMemory") private var showMemory = true
+    @AppStorage("menuBarDisk") private var showDisk = true
 
     var body: some Scene {
         Window("MacDoc", id: "main") {
             MainWindow(model: model).themed()
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1080, height: 880)
+        .windowResizability(.contentSize)   // its one size comes from MainWindow
 
-        MenuBarExtra(isInserted: $menuBar) {
+        // Two items, so a click opens only that part. macOS puts a later one on the left of an earlier one.
+        MenuBarExtra(isInserted: $utilities) {
+            Group { if items.gauges { UtilitiesPanel(model: model) } else { CombinedPanel(model: model) } }.themed()
+        } label: {
+            UtilitiesLabel(model: model, besideGauges: items.gauges)
+        }
+        .menuBarExtraStyle(.window)
+
+        // Only a change made in the menu bar itself, by dragging the item out, changes the setting.
+        MenuBarExtra(isInserted: Binding(get: { items.gauges }, set: { if $0 != items.gauges { menuBar = $0 } })) {
             MenuPanel(model: model).themed()
         } label: {
             MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
     }
+
+    private var items: MenuBarItems { MenuBarItems(wanted: menuBar, anyGauge: showCPU || showMemory || showDisk, utilities: utilities) }
 }
 
 // Follows the live readings on its own, so a new reading redraws only the menu
@@ -81,11 +97,18 @@ struct MenuBarLabel: View {
     @AppStorage("menuBarCPU") private var showCPU = false
     @AppStorage("menuBarMemory") private var showMemory = true
     @AppStorage("menuBarDisk") private var showDisk = true
-    @AppStorage("menuBarVPN") private var showVPN = true
     @AppStorage("menuBarValues") private var showValues = true
 
     var body: some View {
         Image(nsImage: menuBarImage(model: model, stats: stats, choice: MenuBarChoice(
-            cpu: showCPU, memory: showMemory, disk: showDisk, vpn: showVPN, values: showValues)))
+            cpu: showCPU, memory: showMemory, disk: showDisk, values: showValues)))
     }
+}
+
+struct UtilitiesLabel: View {
+    @ObservedObject var model: Model
+    let besideGauges: Bool
+    @AppStorage("menuBarVPN") private var showVPN = true
+
+    var body: some View { Image(nsImage: utilitiesImage(vpnOn: showVPN && model.vpnConnected == true, besideGauges: besideGauges)) }
 }

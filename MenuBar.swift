@@ -43,10 +43,15 @@ final class SystemStats: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        // The processor's share is measured between two moments: straight away it would cover
+        // almost no time and could say 100%, so its first reading comes after a second.
+        memory = memorySummary()
+        ticks = cpuTicks()
+        let timer = Timer(fire: Date() + 1, interval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        RunLoop.main.add(timer, forMode: .default)
+        self.timer = timer
     }
 
     func stop() {
@@ -99,12 +104,12 @@ struct StatsBlock: View {
 
     func row(_ title: String, symbol: String, value: String, detail: String, share: Double, tint: Color) -> some View {
         VStack(spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).foregroundStyle(tint).frame(width: 16)
-                Text(title).font(.callout.weight(.semibold))
+            HStack(spacing: Gap.small) {
+                Image(systemName: symbol).foregroundStyle(tint).frame(width: 20)
+                Text(title).font(.strong)
                 Spacer()
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-                RollingText(text: value, size: 13, weight: .bold).frame(width: 42, alignment: .trailing)
+                Text(detail).font(.note).foregroundStyle(.secondary)
+                RollingText(text: value, size: FigureSize.small, weight: .bold).frame(width: 42, alignment: .trailing)
             }
             GlowBar(value: min(max(share, 0), 1), tint: tint, height: 6)
         }
@@ -118,14 +123,14 @@ struct VPNBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if showTitle { Label("VPN", systemImage: "lock.shield").font(.callout.weight(.semibold)) }
+            if showTitle { PanelTitle(title: "VPN", symbol: "lock.shield") }
             ForEach(model.vpns) { vpn in
                 HStack(spacing: 8) {
                     Circle().fill(vpn.status == "Connected" ? Color.green : vpn.busy ? .orange : .gray.opacity(0.5))
-                        .frame(width: 8, height: 8)
+                        .frame(width: 8, height: 8).frame(width: 20)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(vpn.name).font(.callout).lineLimit(1).truncationMode(.middle)
-                        Text(vpn.busy ? "\(vpn.status)…" : vpn.status).font(.caption2).foregroundStyle(.secondary)
+                        Text(vpn.name).lineLimit(1).truncationMode(.middle)
+                        Text(vpn.busy ? "\(vpn.status)…" : vpn.status).font(.note).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { vpn.isOn }, set: { _ in model.toggleVPN(vpn) }))
@@ -138,12 +143,12 @@ struct VPNBlock: View {
                     Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("“\(trouble.name)” didn't connect. It may need you to sign in in its own app.")
-                            .font(.caption).fixedSize(horizontal: false, vertical: true)
+                            .font(.note).fixedSize(horizontal: false, vertical: true)
                         if let id = trouble.appID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                             Button("Open \(FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""))") {
                                 NSWorkspace.shared.openApplication(at: url, configuration: .init())
                             }
-                            .buttonStyle(.borderless).font(.caption)
+                            .controlSize(.small)
                         }
                     }
                 }
@@ -157,14 +162,25 @@ struct VPNBlock: View {
 
 /// What the menu bar item shows, chosen in Settings. The defaults are registered in Model.
 struct MenuBarChoice {
-    var cpu = false, memory = true, disk = true, vpn = true
+    var cpu = false, memory = true, disk = true
     /// Percentages beside the rings, or the rings alone.
     var values = true
 }
 
+/// Which items MacDoc has in the menu bar.
+struct MenuBarItems: Equatable {
+    let gauges: Bool, utilities: Bool
+
+    /// Without a gauge to show, the utilities item stands for both, so MacDoc's icon isn't there twice.
+    init(wanted: Bool, anyGauge: Bool, utilities: Bool) {
+        self.utilities = utilities
+        gauges = wanted && (anyGauge || !utilities)
+    }
+}
+
 /// The menu bar item, in white: a small ring per chosen part (disk, processor, memory) with
 /// its icon inside, filled white for what's used over a dark track for what isn't, and its
-/// percentage beside it if chosen; then a green shield while a VPN is on (nothing while off).
+/// percentage beside it if chosen.
 /// A ring turns red when that part needs attention. With nothing to show, MacDoc's icon.
 @MainActor
 func menuBarImage(model: Model, stats: SystemStats, choice: MenuBarChoice) -> NSImage {
@@ -174,34 +190,55 @@ func menuBarImage(model: Model, stats: SystemStats, choice: MenuBarChoice) -> NS
     if choice.disk, model.total > 0 { rings.append(("internaldrive", model.used, model.free < warnBelow)) }
     if choice.cpu { rings.append(("cpu", stats.cpu / 100, stats.cpu > 90)) }
     if choice.memory { rings.append(("memorychip", memShare, mem.pressure >= 4)) }
-    let shield = choice.vpn && model.vpnConnected == true
-    if rings.isEmpty && !shield { return menuBarGlyph() }
+    if rings.isEmpty { return menuBarGlyph() }
 
     let view = HStack(spacing: choice.values ? 5 : 6) {
         ForEach(rings.indices, id: \.self) { i in
             MenuBarRing(icon: rings[i].icon, share: rings[i].share, alert: rings[i].alert)
             if choice.values {
                 Text("\(Int((rings[i].share * 100).rounded()))%")
-                    .padding(.trailing, i < rings.count - 1 || shield ? 2 : 0)
+                    .padding(.trailing, i < rings.count - 1 ? 2 : 0)
             }
         }
-        if shield {
+    }
+    return whiteMenuBarImage(view, says: "MacDoc")
+}
+
+/// The Utilities item: MacDoc's icon, a thin line before it when the gauges are on its left, and a green
+/// shield after it while a VPN is on.
+@MainActor
+func utilitiesImage(vpnOn: Bool, besideGauges: Bool) -> NSImage {
+    // On its own it's a template, so macOS colours it like the icons beside it.
+    if !vpnOn && !besideGauges {
+        let icon = menuBarGlyph()
+        icon.accessibilityDescription = utilitiesName
+        return icon
+    }
+    return whiteMenuBarImage(HStack(spacing: 6) {
+        if besideGauges { Capsule().fill(.white.opacity(0.55)).frame(width: 1, height: 15).padding(.trailing, 3) }
+        LogoMark().colorInvert()
+        if vpnOn {
             Image(systemName: "shield.fill")
                 .font(.system(size: 14))
                 .foregroundStyle(Color(red: 0.20, green: 0.80, blue: 0.40))
                 .overlay(Image(systemName: "shield").font(.system(size: 14, weight: .bold)).foregroundStyle(.white))
         }
-    }
-    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-    .foregroundStyle(.white)
-    // A soft edge so the white stays readable on light menu bars too.
-    .shadow(color: .black.opacity(0.45), radius: 0.8, y: 0.3)
-    .fixedSize()
-    .frame(height: 20)
-    let renderer = ImageRenderer(content: view)
+    }, says: vpnOn ? "\(utilitiesName), VPN on" : utilitiesName)
+}
+
+@MainActor
+private func whiteMenuBarImage(_ content: some View, says name: String) -> NSImage {
+    let renderer = ImageRenderer(content: content
+        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+        .foregroundStyle(.white)
+        // A soft edge so the white stays readable on light menu bars too.
+        .shadow(color: .black.opacity(0.45), radius: 0.8, y: 0.3)
+        .fixedSize()
+        .frame(height: 20))
     renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
     let image = renderer.nsImage ?? NSImage()
     image.isTemplate = false
+    image.accessibilityDescription = name
     return image
 }
 
@@ -284,7 +321,7 @@ private struct RingPiece: Shape {
 }
 
 extension Model {
-    /// The menu bar item's hover text: free space, and which VPNs are connected.
+    /// The menu bar item's hover text: free space, processor and memory.
     var menuBarToolTip: String {
         var lines = [String]()
         if total > 0 { lines.append("\(formatBytes(free)) free of \(formatBytes(total))") }
@@ -292,18 +329,21 @@ extension Model {
         let mem = stats.memory
         lines.append("Processor \(Int(stats.cpu.rounded()))% · Memory \(String(format: "%.1f of %.0f GB", Double(mem.used) / 1_073_741_824, Double(mem.total) / 1_073_741_824))")
         if isCleaning { lines.append("Cleaning…") }
-        if !vpns.isEmpty {
-            let on = vpns.filter { $0.status == "Connected" }.map(\.name)
-            lines.append(on.isEmpty ? "VPN: not connected" : "VPN: \(on.joined(separator: ", ")) connected")
-        }
         return lines.joined(separator: "\n")
+    }
+
+    /// The Utilities item's: what it's for, and which VPNs are connected.
+    var utilitiesToolTip: String {
+        guard !vpns.isEmpty else { return utilitiesName }
+        let on = vpns.filter { $0.status == "Connected" }.map(\.name)
+        return utilitiesName + "\n" + (on.isEmpty ? "VPN: not connected" : "VPN: \(on.joined(separator: ", ")) connected")
     }
 }
 
-/// SwiftUI's menu bar item has no tooltip of its own, so this sets it on the item's button.
-/// The button appears a moment after launch, so this tries again briefly until it's there.
+/// SwiftUI's menu bar items have no tooltip of their own, so this sets it on each item's button.
+/// The buttons appear a moment after launch, so this tries again briefly until they're there.
 @MainActor
-func setMenuBarToolTip(_ tip: String, attempt: Int = 0) {
+func setMenuBarToolTips(_ main: String, utilities: String, attempt: Int = 0) {
     func find(_ view: NSView) -> NSButton? {
         if let button = view as? NSButton { return button }
         return view.subviews.lazy.compactMap(find).first
@@ -311,8 +351,9 @@ func setMenuBarToolTip(_ tip: String, attempt: Int = 0) {
     let buttons = NSApp.windows
         .filter { String(describing: type(of: $0)).contains("StatusBar") }
         .compactMap { $0.contentView.flatMap(find) }
-    buttons.forEach { $0.toolTip = tip }
+    // The picture's description is all that tells the two apart.
+    for button in buttons { button.toolTip = button.image?.accessibilityDescription?.hasPrefix(utilitiesName) == true ? utilities : main }
     if buttons.isEmpty, attempt < 10 {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { setMenuBarToolTip(tip, attempt: attempt + 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { setMenuBarToolTips(main, utilities: utilities, attempt: attempt + 1) }
     }
 }

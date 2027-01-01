@@ -260,9 +260,7 @@ private struct ClipboardList: View {
                 TextField("Search the clipboard", text: $popup.query).textFieldStyle(.plain).focused($searching)
                 if clipboard.clips.contains(where: { !$0.pinned }) {
                     Button("Clear all") { popup.clear() }
-                        .buttonStyle(.plain).font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(.white.opacity(0.1), in: Capsule())
+                        .controlSize(.small)
                         .help("Delete everything except pinned items")
                 }
             }
@@ -308,10 +306,10 @@ private struct ClipboardList: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: "doc.on.clipboard").font(.system(size: 30)).foregroundStyle(palette.accent)
-            Text(popup.query.isEmpty ? "Nothing copied yet" : "No matches").font(.headline)
+            Image(systemName: "doc.on.clipboard").font(.symbolLarge).foregroundStyle(palette.accent)
+            Text(popup.query.isEmpty ? "Nothing copied yet" : "No matches").font(.strong)
             if popup.query.isEmpty {
-                Text("Text, images and files you copy show up here.").font(.caption).foregroundStyle(.secondary)
+                Text("Text, images and files you copy show up here.").font(.note).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -325,13 +323,13 @@ private struct ClipboardList: View {
                 HStack {
                     Text("macOS isn't letting MacDoc see what you copy.").foregroundStyle(.orange)
                     Spacer()
-                    Button("Allow…") { popup.close(); openPasteboardSettings() }.buttonStyle(.link)
+                    Button("Allow…") { popup.close(); openPasteboardSettings() }.controlSize(.small)
                 }
             } else if !popup.canPaste {
                 HStack {
                     Text("Choose an item, then press ⌘V.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Paste for me…") { popup.allowPasting() }.buttonStyle(.link)
+                    Button("Paste for me…") { popup.allowPasting() }.controlSize(.small)
                 }
             } else {
                 HStack(spacing: 12) {
@@ -343,7 +341,7 @@ private struct ClipboardList: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .font(.caption)
+        .font(.note)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14).padding(.vertical, 9)
         .background(.white.opacity(0.04))
@@ -371,11 +369,11 @@ private struct ClipRow: View {
                 }
                 HStack(spacing: 6) {
                     if let number {
-                        Text("⌘\(number)").font(.caption2.weight(.semibold).monospacedDigit())
+                        Text("⌘\(number)").font(.labelStrong.monospacedDigit())
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
                     }
-                    Text(caption).font(.caption2).lineLimit(1)
+                    Text(caption).font(.label).lineLimit(1)
                 }
                 .foregroundStyle(.secondary)
             }
@@ -403,7 +401,7 @@ private struct ClipRow: View {
     @ViewBuilder private var contents: some View {
         switch clip.kind {
         case .text:
-            Text(clip.preview.prefix(300)).font(.callout).lineLimit(3)
+            Text(clip.preview.prefix(300)).font(.note).lineLimit(3)
         case .image:
             if let picture { ClipThumbnail(clip: clip, url: picture) }
         case .files:
@@ -411,10 +409,10 @@ private struct ClipRow: View {
             ForEach(clip.files.prefix(3), id: \.self) { path in
                 HStack(spacing: 6) {
                     Image(nsImage: icon(path)).resizable().frame(width: 18, height: 18)
-                    Text((path as NSString).lastPathComponent).font(.callout).lineLimit(1).truncationMode(.middle)
+                    Text((path as NSString).lastPathComponent).font(.note).lineLimit(1).truncationMode(.middle)
                 }
             }
-            if clip.files.count > 3 { Text("and \(clip.files.count - 3) more").font(.caption).foregroundStyle(.secondary) }
+            if clip.files.count > 3 { Text("and \(clip.files.count - 3) more").font(.note).foregroundStyle(.secondary) }
         }
     }
 
@@ -443,7 +441,7 @@ private struct ClipRow: View {
     /// Always there for VoiceOver, seen when pointed at or selected.
     private func button(_ symbol: String, _ help: String, shown: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
+            Image(systemName: symbol).font(.symbol).foregroundStyle(tint)
                 .frame(width: 24, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -564,7 +562,7 @@ struct ClipboardSettings: View {
         if let uses, !uses.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(on && shortcut.held ? "MacDoc has ⌘⇧V. It replaces:" : "⌘⇧V is used by:").font(.subheadline).foregroundStyle(.secondary)
+                    Text(on && shortcut.held ? "MacDoc has ⌘⇧V. It replaces:" : "⌘⇧V is used by:").font(.note).foregroundStyle(.secondary)
                     Spacer()
                     if !on { Button("Use it for MacDoc") { set(true) } }
                 }
@@ -576,7 +574,7 @@ struct ClipboardSettings: View {
                         Text(use.app).fontWeight(.medium)
                         Text(use.action).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                     }
-                    .font(.subheadline)
+                    .font(.note)
                 }
                 if on && shortcut.held { note("To paste without formatting, press ⇧↩ in the clipboard. Turn this off to give ⌘⇧V back.") }
             }
@@ -586,12 +584,12 @@ struct ClipboardSettings: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ text: String, button: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            Text(text).font(.subheadline).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.note).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(button, action: action)
         }

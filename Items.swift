@@ -240,7 +240,6 @@ struct ReviewSpot: Identifiable {
     let tint: Color
     let explain: String
     var bytes: Int64?
-    var details: [String] = []
     /// Files listed one by one, each with a button to move it to the Trash.
     var files: [ReviewFile] = []
     /// Folder that the Open button shows in Finder.
@@ -313,12 +312,12 @@ func measureReviewSpots() -> [ReviewSpot] {
     func all(_ files: [ReviewFile]) -> Int64 { files.reduce(0) { $0 + $1.bytes } }
     if !apps.isEmpty {
         spots.append(ReviewSpot(id: "unusedApps", title: "Apps you may not need", symbol: "app.dashed", tint: .purple,
-                                explain: "No sign of use for 3 months. macOS doesn't record every use, so check before you uninstall. Apps that are running or work in the background aren't listed.",
+                                explain: "No sign of use for 3 months. macOS doesn't record every use, so check before you uninstall.",
                                 bytes: all(apps), files: apps))
     }
     if !installers.isEmpty {
         spots.append(ReviewSpot(id: "installers", title: "Old installers", symbol: "shippingbox.fill", tint: .orange,
-                                explain: "Downloaded over a month ago. Once an app is installed you rarely need its installer; keep any you can't download again.",
+                                explain: "Downloaded over a month ago. Keep any you can't download again.",
                                 bytes: all(installers), files: installers))
     }
     if !fullDiskAccess {
@@ -328,27 +327,26 @@ func measureReviewSpots() -> [ReviewSpot] {
         return spots
     }
     spots.append(ReviewSpot(id: "downloads", title: "Downloads", symbol: "arrow.down.circle.fill", tint: .cyan,
-                            explain: "Files you downloaded. Delete what you no longer need; the biggest are listed here. Delete all leaves folders and libraries, which you can delete one by one.",
+                            explain: "The biggest things in it. Delete all leaves folders, which you can delete one by one.",
                             bytes: sizeOf(["\(home)/Downloads"]), files: largestDownloads(except: Set(installers.map(\.path))), openPath: "\(home)/Downloads"))
     spots.append(ReviewSpot(id: "trash", title: "Trash", symbol: "trash.fill", tint: .gray,
-                            explain: "Deleted files still take space until the Trash is emptied. Emptying deletes them for good.",
+                            explain: "Deleted files still take space until you empty it, which deletes them for good.",
                             bytes: nil, openPath: "\(home)/.Trash"))
     if exists(deviceBackups) {
         spots.append(ReviewSpot(id: "backups", title: "iPhone & iPad backups", symbol: "iphone.and.arrow.forward", tint: .blue,
-                                explain: "Backups made by Finder. Delete old ones in Finder: select your device, then Manage Backups.",
+                                explain: "To delete old ones, select your device in Finder, then Manage Backups.",
                                 bytes: sizeOf([deviceBackups]), openPath: deviceBackups))
     }
     if exists(xcodeArchives) {
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: xcodeArchives)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
         spots.append(ReviewSpot(id: "archives", title: "Xcode archives", symbol: "archivebox.circle.fill", tint: .indigo,
-                                explain: "App builds you archived for the App Store. Keep the ones you may need to debug crash reports.",
-                                bytes: sizeOf([xcodeArchives]), details: names.suffix(5).map { $0 }, openPath: xcodeArchives))
+                                explain: "App builds for the App Store. Keep any you need to read crash reports.",
+                                bytes: sizeOf([xcodeArchives]), openPath: xcodeArchives))
     }
     let snapshots = sh("tmutil listlocalsnapshots / 2>/dev/null").out.split(separator: "\n").filter { $0.contains("com.apple") }
     if !snapshots.isEmpty {
-        spots.append(ReviewSpot(id: "snapshots", title: "Time Machine local snapshots", symbol: "clock.arrow.circlepath", tint: .green,
-                                explain: "macOS keeps these on your disk between backups and removes them by itself when space runs low.",
-                                bytes: nil, details: ["\(snapshots.count) snapshot\(snapshots.count == 1 ? "" : "s")"]))
+        spots.append(ReviewSpot(id: "snapshots", title: "\(snapshots.count) Time Machine snapshot\(snapshots.count == 1 ? "" : "s")", symbol: "clock.arrow.circlepath", tint: .green,
+                                explain: "Kept between backups. macOS removes them by itself when space runs low.",
+                                bytes: nil))
     }
     return spots
 }

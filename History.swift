@@ -62,6 +62,16 @@ func findEvents(_ readings: [Reading]) -> [HistoryEvent] {
     (slowdowns(readings) + spaceLosses(readings) + drains(readings)).sorted { $0.start > $1.start }
 }
 
+/// Whether the battery was kept full on the cable nearly all the time, on at least five days.
+/// That ages a battery faster than use does.
+func staysFull(_ readings: [Reading]) -> Bool {
+    let known = readings.filter { $0.battery != nil }
+    let days = Set(known.map { Calendar.current.startOfDay(for: $0.date) })
+    // Ten hours of readings at least, so a few short looks don't decide it.
+    guard days.count >= 5, known.count >= 600 else { return false }
+    return known.filter { $0.onPower && $0.battery! >= 95 }.count * 10 >= known.count * 9
+}
+
 /// Totals per app over some readings. Apps outside the busiest few of a reading count as 0 there.
 private func totals(_ readings: ArraySlice<Reading>) -> [String: (cpu: Double, memory: Double, written: Int64)] {
     var sums: [String: (cpu: Double, memory: Double, written: Int64)] = [:]
@@ -254,14 +264,14 @@ struct HistoryStore {
 /// `coreSeconds` is processor time that went by on all cores together.
 func appShares(previous: [pid_t: ProcSample], current: [pid_t: ProcSample], coreSeconds: Double) -> [AppShare] {
     var all: [String: AppShare] = [:]
+    let seconds = coreSeconds / Double(ProcessInfo.processInfo.activeProcessorCount)
     for (pid, now) in current {
-        // A new process (or a reused number) did everything it has done since the last reading.
-        let before = previous[pid].flatMap { $0.path == now.path && $0.cpuNanos <= now.cpuNanos ? $0 : nil }
+        let before = now.since(previous[pid], seconds: seconds)
         let key = owner(of: now.path).key
         var share = all[key] ?? AppShare(k: key, c: 0, m: 0, w: 0)
-        share.c += Double(now.cpuNanos - (before?.cpuNanos ?? 0)) / 1e9 / max(coreSeconds, 1) * 100
+        share.c += Double(now.cpuNanos - before.cpuNanos) / 1e9 / max(coreSeconds, 1) * 100
         share.m += Int64(clamping: now.footprint)
-        share.w += Int64(clamping: now.written - min(before?.written ?? 0, now.written))
+        share.w += Int64(clamping: now.written - before.written)
         all[key] = share
     }
     let list = Array(all.values)

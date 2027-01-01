@@ -25,21 +25,23 @@ struct OnboardingView: View {
             Backdrop().ignoresSafeArea()
             glow
             ScrollView {
-                VStack(spacing: 22) {
+                VStack(spacing: Gap.cards) {
                     header
                     progress
-                    VStack(spacing: 14) {
+                    // The long step beside the three short ones, so all four are in view.
+                    HStack(alignment: .top, spacing: Gap.cards) {
                         fullDiskAccessStep.stepAppear(appeared, delay: 0.1)
-                        loginStep.stepAppear(appeared, delay: 0.2)
-                        autoCleanStep.stepAppear(appeared, delay: 0.3)
-                        bluetoothStep.stepAppear(appeared, delay: 0.4)
+                        VStack(spacing: Gap.cards) {
+                            loginStep.stepAppear(appeared, delay: 0.2)
+                            autoCleanStep.stepAppear(appeared, delay: 0.3)
+                            bluetoothStep.stepAppear(appeared, delay: 0.4)
+                        }
                     }
                     footer.stepAppear(appeared, delay: 0.5)
                 }
-                .frame(maxWidth: 640)
-                .padding(.vertical, 36).padding(.horizontal, 24)
+                .padding(Gap.page)
                 .frame(maxWidth: .infinity)
-            }.themedScroll()
+            }.scrollBounceBehavior(.basedOnSize).themedScroll()
         }
         .onAppear { withAnimation(.spring(duration: 0.8)) { appeared = true } }
         .onReceive(poll) { _ in
@@ -70,13 +72,13 @@ struct OnboardingView: View {
     var header: some View {
         VStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage)
-                .resizable().frame(width: 104, height: 104)
+                .resizable().frame(width: 72, height: 72)
                 .shadow(color: palette.accent.opacity(0.6), radius: 24)
                 .scaleEffect(appeared ? 1 : 0.6)
                 .opacity(appeared ? 1 : 0)
-            Text("Welcome to MacDoc").font(.system(size: 30, weight: .bold, design: .rounded))
+            Text("Welcome to MacDoc").font(.figureLarge)
             Text("A few quick steps, once. After this macOS won't keep asking, and MacDoc can look after your space by itself.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.note).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -85,7 +87,7 @@ struct OnboardingView: View {
         VStack(spacing: 6) {
             GlowBar(value: Double(doneCount) / Double(stepCount), tint: doneCount == stepCount ? .green : palette.accent, height: 8)
             Text(doneCount == stepCount ? "All set" : "\(doneCount) of \(stepCount) done")
-                .font(.caption.bold()).foregroundStyle(.secondary)
+                .font(.noteStrong).foregroundStyle(.secondary)
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: 320)
@@ -99,18 +101,18 @@ struct OnboardingView: View {
                  title: "Let MacDoc see every folder",
                  text: "macOS guards folders like Downloads, Documents, the Trash, Music and other apps' data, and asks about each one separately. Full Disk Access is one switch that covers them all, so there are no more pop-ups. MacDoc only measures sizes; it never reads what's inside your files.") {
             if model.hasFullDiskAccess {
-                Label("Full Disk Access is on", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
+                Label("Full Disk Access is on", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.strong)
             } else {
-                HStack(alignment: .center, spacing: 14) {
+                HStack(alignment: .top, spacing: Gap.medium) {
                     if !accessNeedsReview && inApplications { DragAppTile() }
                     VStack(alignment: .leading, spacing: 8) {
                         AccessSteps(steps: accessSteps(review: accessNeedsReview, inApplications: inApplications, canDrag: true))
-                        if !inApplications { Button("Quit MacDoc") { NSApp.terminate(nil) }.buttonStyle(.borderedProminent).tint(.orange) }
+                        if !inApplications { Button("Quit MacDoc") { NSApp.terminate(nil) }.buttonStyle(PrimaryButtonStyle(colors: .warning)) }
                         else { HStack {
                             Button { openFullDiskAccessSettings(); withAnimation { openedSettings = true } } label: {
                                 Label("Open Settings", systemImage: "gearshape.fill")
                             }
-                            .buttonStyle(.borderedProminent).tint(.orange)
+                            .buttonStyle(PrimaryButtonStyle(colors: .warning))
                             if openedSettings {
                                 Button { relaunch() } label: { Label("Restart MacDoc", systemImage: "arrow.clockwise") }
                                     .help("macOS sometimes only applies the switch after a restart")
@@ -119,7 +121,7 @@ struct OnboardingView: View {
                         } }
                         if openedSettings {
                             Text("This ticks itself when it's on. If it doesn't after a few seconds, click Restart MacDoc.")
-                                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                .font(.label).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -148,13 +150,13 @@ struct OnboardingView: View {
                  title: "Battery levels of your devices",
                  text: "Many mice, keyboards and headphones share their battery level over Bluetooth. MacDoc only reads that level; it never connects to anything new.") {
             if bt.bluetoothAllowed {
-                Label("Bluetooth is allowed", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.callout.bold())
+                Label("Bluetooth is allowed", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.strong)
             } else if bt.permissionDenied {
                 Text("Bluetooth was turned off for MacDoc. Switch it on in System Settings → Privacy & Security → Bluetooth.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Button { bt.allowBluetooth() } label: { Label("Allow Bluetooth", systemImage: "dot.radiowaves.left.and.right") }
-                    .buttonStyle(.borderedProminent).tint(.cyan)
+                    .buttonStyle(PrimaryButtonStyle())
             }
         }
     }
@@ -172,13 +174,13 @@ struct OnboardingView: View {
         VStack(spacing: 8) {
             Button(action: finish) {
                 Text(doneCount == stepCount ? "Start using MacDoc" : "Continue")
-                    .font(.headline).frame(minWidth: 240).padding(.vertical, 4)
+                    .frame(minWidth: 240)
             }
-            .buttonStyle(PrimaryButtonStyle(colors: doneCount == stepCount ? [.green, .teal] : nil, large: true))
+            .buttonStyle(PrimaryButtonStyle(colors: doneCount == stepCount ? .success : nil))
             .keyboardShortcut(.defaultAction)
             if !model.hasFullDiskAccess {
                 Text("You can skip Full Disk Access: protected folders are then left out, without pop-ups. The orange card in the app brings you back here.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.note).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -197,28 +199,28 @@ struct StepCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: Gap.medium) {
             ZStack {
-                Circle().fill(done ? Color.green : tint.opacity(0.18)).frame(width: 40, height: 40)
+                Circle().fill(done ? Color.green : tint.opacity(0.18)).frame(width: 32, height: 32)
                 if done {
-                    Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.symbolMedium).foregroundStyle(.white)
                         .transition(.scale.combined(with: .opacity))
                 } else {
-                    Text("\(number)").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(tint)
+                    Text("\(number)").font(.figureMedium).foregroundStyle(tint)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
             .shadow(color: done ? .green.opacity(0.6) : .clear, radius: 10)
             VStack(alignment: .leading, spacing: 10) {
-                Label(title, systemImage: symbol).font(.title3.bold()).foregroundStyle(done ? .primary : tint)
-                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Label(title, systemImage: symbol).font(.heading).foregroundStyle(done ? .primary : tint)
+                Text(text).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 content
             }
             Spacer(minLength: 0)
         }
-        .padding(20)
-        .background(.white.opacity(done ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+        .padding(Gap.cards)
+        .background(.white.opacity(done ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: Corner.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Corner.card, style: .continuous)
             .strokeBorder(done ? Color.green.opacity(0.5) : .white.opacity(0.1), lineWidth: done ? 1.5 : 1))
         .animation(.spring(duration: 0.6, bounce: 0.4), value: done)
     }
@@ -260,14 +262,14 @@ struct AccessSteps: View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.orange).frame(width: 18, height: 18)
+                    Text("\(i + 1)").font(.noteStrong).foregroundStyle(.orange).frame(width: 18, height: 18)
                         .background(.orange.opacity(0.16), in: Circle())
-                    Text(LocalizedStringKey(step)).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(LocalizedStringKey(step)).font(.note).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if accessNeedsReview && inApplications {
                 Text("macOS lists everything an app with this permission could do. MacDoc uses it to measure sizes and to clean what you allow. It's optional.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -281,9 +283,9 @@ struct AccessSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(inApplications ? "Turn on Full Disk Access" : "Move MacDoc to Applications first").font(.title3.bold())
+                Text(inApplications ? "Turn on Full Disk Access" : "Move MacDoc to Applications first").font(.heading)
                 Text("macOS guards some folders and asks about each one. This one permission covers them all.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.note).foregroundStyle(.secondary)
             }
             if inApplications { SettingsPicture(review: accessNeedsReview) } else { MovePicture() }
             AccessSteps(steps: accessSteps(review: accessNeedsReview, inApplications: inApplications))
@@ -293,15 +295,13 @@ struct AccessSheet: View {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 if inApplications {
                     Button("Restart MacDoc") { relaunch() }
-                    Button("Open Settings") { openFullDiskAccessSettings() }.buttonStyle(PrimaryButtonStyle(colors: [.orange, .red]))
+                    Button("Open Settings") { openFullDiskAccessSettings() }.buttonStyle(PrimaryButtonStyle(colors: .warning))
                 } else {
-                    Button("Quit MacDoc") { NSApp.terminate(nil) }.buttonStyle(PrimaryButtonStyle(colors: [.orange, .red]))
+                    Button("Quit MacDoc") { NSApp.terminate(nil) }.buttonStyle(PrimaryButtonStyle(colors: .warning))
                 }
             }
         }
-        .padding(22)
-        .frame(width: 600)
-        .background(Backdrop())
+        .sheet(width: 600)
         .task {
             while !Task.isCancelled, !model.hasFullDiskAccess {
                 try? await Task.sleep(for: .seconds(2))
@@ -333,8 +333,8 @@ struct SettingsPicture: View {
             .padding(12).frame(width: 178).background(.white.opacity(0.05))
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(.secondary)
-                    Text("Full Disk Access").font(.callout.bold())
+                    Image(systemName: "chevron.left").font(.noteStrong).foregroundStyle(.secondary)
+                    Text("Full Disk Access").font(.strong)
                     badge(review ? 2 : 1)
                 }
                 VStack(spacing: 0) {
@@ -347,9 +347,9 @@ struct SettingsPicture: View {
                     row("Another app", on: false)
                     Divider()
                     HStack(spacing: 10) {
-                        Image(systemName: "plus").font(.caption.bold()).foregroundStyle(.orange).frame(width: 20, height: 18)
+                        Image(systemName: "plus").font(.noteStrong).foregroundStyle(.orange).frame(width: 20, height: 18)
                             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.orange, lineWidth: 1.5))
-                        Image(systemName: "minus").font(.caption.bold()).foregroundStyle(.secondary)
+                        Image(systemName: "minus").font(.noteStrong).foregroundStyle(.secondary)
                         badge(review ? 3 : 4)
                         Spacer()
                     }
@@ -372,9 +372,9 @@ struct SettingsPicture: View {
 
     func side(_ name: String, _ symbol: String, _ color: Color, on: Bool = false) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: symbol).font(.system(size: 9)).foregroundStyle(.white).frame(width: 17, height: 17)
+            Image(systemName: symbol).font(.label).foregroundStyle(.white).frame(width: 17, height: 17)
                 .background(color, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            Text(name).font(.caption).foregroundStyle(on ? .white : .secondary)
+            Text(name).font(.note).foregroundStyle(on ? .white : .secondary)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6).padding(.vertical, 3)
@@ -385,7 +385,7 @@ struct SettingsPicture: View {
         HStack(spacing: 8) {
             if icon { Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 18, height: 18) }
             else { RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.15)).frame(width: 18, height: 18) }
-            Text(name).font(.caption.weight(icon ? .bold : .regular)).foregroundStyle(icon ? .primary : .secondary)
+            Text(name).font(icon ? .noteStrong : .note).foregroundStyle(icon ? .primary : .secondary)
             Spacer()
             Capsule().fill(on ? Color.blue : .white.opacity(0.18)).frame(width: 28, height: 15)
                 .overlay(alignment: on ? .trailing : .leading) { Circle().fill(.white).padding(2) }
@@ -395,7 +395,7 @@ struct SettingsPicture: View {
     }
 
     func badge(_ n: Int) -> some View {
-        Text("\(n)").font(.caption2.bold()).foregroundStyle(.black).frame(width: 18, height: 18).background(.orange, in: Circle())
+        Text("\(n)").font(.labelStrong).foregroundStyle(.black).frame(width: 18, height: 18).background(.orange, in: Circle())
     }
 }
 
@@ -405,12 +405,12 @@ struct MovePicture: View {
         HStack(spacing: 26) {
             VStack(spacing: 6) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 60, height: 60)
-                Text("MacDoc").font(.caption.bold())
+                Text("MacDoc").font(.noteStrong)
             }
-            Image(systemName: "arrow.right").font(.title.bold()).foregroundStyle(.orange)
+            Image(systemName: "arrow.right").font(.pageTitle).foregroundStyle(.orange)
             VStack(spacing: 6) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: "/Applications")).resizable().frame(width: 60, height: 60)
-                Text("Applications").font(.caption.bold())
+                Text("Applications").font(.noteStrong)
             }
         }
         .frame(maxWidth: .infinity).padding(.vertical, 18)
@@ -427,8 +427,8 @@ struct DragAppTile: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 58, height: 58)
-            Text("MacDoc").font(.caption.bold())
-            Label("Drag me", systemImage: "hand.draw.fill").font(.caption2).foregroundStyle(.secondary)
+            Text("MacDoc").font(.noteStrong)
+            Label("Drag me", systemImage: "hand.draw.fill").font(.label).foregroundStyle(.secondary)
         }
         .padding(12)
         .background(.white.opacity(hovering ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

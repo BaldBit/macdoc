@@ -36,29 +36,25 @@ func memoryTips(_ apps: [AppUsage], bundleID: (String) -> String? = { Bundle(pat
         .compactMap { app in bundleID(app.id).flatMap { memorySteps[$0] }.map { MemoryTip(app: app, steps: $0) } }
 }
 
-struct MemoryTipList: View {
-    let tips: [MemoryTip]
+struct MemoryTipRow: View {
+    let tip: MemoryTip
 
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(tips) { tip in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(nsImage: tip.app.icon).resizable().frame(width: 30, height: 30)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tip.app.name).font(.headline)
-                        ForEach(tip.steps, id: \.self) { step in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text("•")
-                                Text(step).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .font(.callout).foregroundStyle(.secondary)
-                        }
+        HStack(alignment: .top, spacing: Gap.medium) {
+            Image(nsImage: tip.app.icon).resizable().frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tip.app.name).font(.strong)
+                ForEach(tip.steps, id: \.self) { step in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•")
+                        Text(step).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 0)
+                    .font(.note).foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 10).padding(.horizontal, 14)
-                .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            Spacer(minLength: 0)
         }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .rowCard()
     }
 }

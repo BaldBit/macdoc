@@ -407,7 +407,7 @@ final class SpaceModel: ObservableObject {
                     explain: fullDiskAccess ? "Everything in your home folder: projects, downloads, app data and caches."
                         : "Your home folder, except the locked folders.", pending: !p.homeDone),
             Segment(id: "apps", name: "Applications", bytes: apps, symbol: "square.grid.2x2.fill",
-                    explain: "What the Applications folder takes on disk. System Settings can show more, as it also counts macOS's own apps and others kept elsewhere.", pending: p.apps == nil),
+                    explain: "The Applications folder. System Settings can show more, as it also counts macOS's own apps.", pending: p.apps == nil),
             Segment(id: "macos", name: "macOS", bytes: macOS, symbol: "apple.logo",
                     explain: "macOS itself, its startup and recovery areas, and its working files. Normal; can't be removed.",
                     pending: p.macOS == nil || p.working == nil),
@@ -752,18 +752,18 @@ struct RingChart: View {
             // Centre: the hovered slice, or the folder itself.
             VStack(spacing: 4) {
                 if let focus {
-                    Text(focus.name).font(.headline).lineLimit(2).multilineTextAlignment(.center)
-                    Text(formatBytes(focus.bytes)).font(.system(size: 22, weight: .bold, design: .rounded))
-                    Text("\(percent(focus.bytes))% of \(space.atRoot ? "the disk" : "this folder")").font(.caption).foregroundStyle(.secondary)
-                    if focus.path != nil { Text("Click to open").font(.caption2).foregroundStyle(.tertiary) }
+                    Text(focus.name).font(.strong).lineLimit(2).multilineTextAlignment(.center)
+                    Text(formatBytes(focus.bytes)).font(.figureMedium)
+                    Text("\(percent(focus.bytes))% of \(space.atRoot ? "the disk" : "this folder")").font(.note).foregroundStyle(.secondary)
+                    if focus.path != nil { Text("Click to open").font(.label).foregroundStyle(.secondary) }
                 } else {
-                    Text(space.crumbs.last?.name ?? "").font(.headline).lineLimit(1)
-                    Text(formatBytes(space.total)).font(.system(size: 26, weight: .bold, design: .rounded))
+                    Text(space.crumbs.last?.name ?? "").font(.strong).lineLimit(1)
+                    Text(formatBytes(space.total)).font(.figureMedium)
                         .contentTransition(.numericText())
                     if space.measuring {
                         ProgressView().controlSize(.small)
                     } else if space.canGoUp {
-                        Label("Back", systemImage: "arrow.uturn.left").font(.caption).foregroundStyle(.secondary)
+                        Label("Back", systemImage: "arrow.uturn.left").font(.note).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -829,22 +829,26 @@ struct RingChart: View {
 // MARK: - Views
 
 struct SpaceView: View {
+    enum Part { case overview, files }
     @ObservedObject var space: SpaceModel
     @ObservedObject var model: Model
+    @State var part = Part.overview
+    /// What's pointed at, in the bar, the ring or the list: all three show it.
     @State private var hovered: String?
-    /// The part of the bar being pointed at, in the bar or its legend.
-    @State private var hoveredSegment: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
-                overview
-                folderPanel
-                bigFilesPanel
+        Page(scrolls: false) {
+            if !model.hasFullDiskAccess { FullDiskAccessCard(model: model) }
+            TabPage(selection: $part, tabs: [
+                PageTab(value: .overview, title: "Where it goes", symbol: "chart.pie.fill"),
+                PageTab(value: .files, title: "Biggest files", symbol: "doc.fill"),
+            ]) {
+                switch part {
+                case .overview: overview
+                case .files: bigFilesPanel
+                }
             }
-            .padding(24)
-        }.themedScroll()
+        }
         .onAppear { space.start(); keepCurrent() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in keepCurrent() }
         .onChange(of: model.free) { keepCurrent() }
@@ -876,7 +880,7 @@ struct SpaceView: View {
         return AnyShapeStyle(LinearGradient(colors: [s.color.opacity(0.75), s.color], startPoint: .top, endPoint: .bottom))
     }
 
-    private func segmentBar(_ s: Segment, width: CGFloat, lit: String?) -> some View {
+    private func segmentBar(_ s: Segment, width: CGFloat?, lit: String?) -> some View {
         let isLit = lit == s.id
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return shape
@@ -888,31 +892,37 @@ struct SpaceView: View {
             .scaleEffect(y: isLit ? 1.25 : 1)
             .shadow(color: isLit ? s.color.opacity(0.8) : .clear, radius: 8)
             .onHover { inside in
-                if inside { hoveredSegment = s.id } else if hoveredSegment == s.id { hoveredSegment = nil }
+                let id = SpaceModel.rootPath(s.id)
+                if inside { hovered = id } else if hovered == id { hovered = nil }
             }
+            .onTapGesture { open(s) }
             .help("\(s.name): \(formatBytes(s.bytes))")
+    }
+
+    /// Opens that part of the disk in the ring, where there is something to open.
+    private func open(_ s: Segment) {
+        let path = SpaceModel.rootPath(s.id)
+        if !path.hasPrefix("segment:") { hovered = nil; space.open(path) }
     }
 
     var overview: some View {
         let total = max(space.segments.reduce(Int64(0)) { $0 + $1.bytes }, 1)
         let free = space.segments.first { $0.id == "free" }?.bytes ?? 0
         let capacity = currentDiskSpace().total
-        // Pointing at a top-level slice of the ring lights up the same part of the bar.
-        let lit = hoveredSegment ?? (space.atRoot ? space.segments.first { SpaceModel.rootPath($0.id) == hovered }?.id : nil)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Where your disk space goes").font(.title3.bold())
-                Spacer()
+        let lit = space.segments.first { SpaceModel.rootPath($0.id) == hovered }?.id
+        let biggest = space.segments.max { $0.bytes < $1.bytes }?.id
+        return VStack(alignment: .leading, spacing: Gap.medium) {
+            SectionTitle(title: "Where your disk space goes") {
                 if let at = space.measuredAt, !space.measuring {
-                    Text("Measured \(at.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                    Text("Measured \(at.formatted(.relative(presentation: .named)))").font(.note).foregroundStyle(.secondary)
                 }
                 if space.updating || space.overviewMeasuring && !space.segments.isEmpty {
                     ProgressView().controlSize(.small)
                     Text(space.updating ? "Updating… \(Int(space.updateShare * 100))%" : "Measuring…")
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .font(.note).monospacedDigit().foregroundStyle(.secondary)
                 }
                 Button { space.refresh() } label: { Label("Measure again", systemImage: "arrow.clockwise") }
-                    .buttonStyle(.bordered).disabled(space.busy)
+                    .disabled(space.busy)
             }
             if space.segments.isEmpty {
                 HStack(spacing: 10) {
@@ -923,126 +933,129 @@ struct SpaceView: View {
             } else {
                 // The sum, so you never have to add it up yourself.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(formatBytes((capacity > 0 ? capacity : total) - free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
+                    Text(formatBytes((capacity > 0 ? capacity : total) - free)).font(.figureMedium).monospacedDigit()
                     Text("used").foregroundStyle(.secondary)
                     Text("+").foregroundStyle(.tertiary)
-                    Text(formatBytes(free)).font(.system(.title2, design: .rounded).bold()).monospacedDigit().foregroundStyle(.green)
+                    Text(formatBytes(free)).font(.figureMedium).monospacedDigit().foregroundStyle(.green)
                     Text("free").foregroundStyle(.secondary)
                     Text("=").foregroundStyle(.tertiary)
-                    Text(formatBytes(capacity > 0 ? capacity : total)).font(.system(.title2, design: .rounded).bold()).monospacedDigit()
+                    Text(formatBytes(capacity > 0 ? capacity : total)).font(.figureMedium).monospacedDigit()
                     Text("disk capacity").foregroundStyle(.secondary)
                 }
-                Text("Free includes space macOS can clear by itself when it needs room, as in System Settings. Settings groups files by kind and MacDoc by where they are, so the parts below won't match its list.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 5) {
-                    GeometryReader { geo in
-                        HStack(spacing: 3) {
-                            ForEach(space.segments) { s in
-                                segmentBar(s, width: segmentWidth(s, in: geo.size.width), lit: lit)
-                            }
+                // The notes make room while the card about locked folders is above.
+                if model.hasFullDiskAccess {
+                    Text("Free includes space macOS can clear when it needs room. System Settings groups files by kind, not by place, so its list looks different.")
+                        .font(.note).foregroundStyle(.secondary)
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 3) {
+                        ForEach(space.segments) { s in
+                            // The biggest gives up the room that small ones need to stay visible.
+                            segmentBar(s, width: s.id == biggest ? nil : segmentWidth(s, in: geo.size.width), lit: lit)
                         }
                     }
-                    .frame(height: 26)
-                    // A scale under the bar: 0 to the full disk.
-                    HStack {
-                        Text("0").font(.caption2).foregroundStyle(.tertiary)
-                        Spacer()
-                        Text("\(formatBytes(capacity > 0 ? capacity : total))").font(.caption2).foregroundStyle(.tertiary)
-                    }
                 }
+                .frame(height: 26)
                 .animation(.spring(duration: 0.35), value: lit)
                 .transition(.opacity)
-
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .topLeading), count: 4),
-                          alignment: .leading, spacing: 10) {
-                    ForEach(space.segments) { s in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Label(s.name, systemImage: s.symbol).font(.caption.bold()).foregroundStyle(s.color)
-                                Spacer(minLength: 4)
-                                Text("\(Int((Double(s.bytes) / Double(total) * 100).rounded()))%")
-                                    .font(.caption.bold()).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                            HStack(spacing: 6) {
-                                Text(s.isPending && s.bytes == 0 ? "Measuring…" : formatBytes(s.bytes))
-                                    .font(.system(.headline, design: .rounded)).monospacedDigit()
-                                    .contentTransition(.numericText())
-                                    .foregroundStyle(s.isPending ? .secondary : .primary)
-                                if s.isPending && s.id != "measuring" {
-                                    if s.bytes > 0 { Text("so far").font(.caption).foregroundStyle(.secondary) }
-                                    ProgressView().controlSize(.mini)
-                                }
-                            }
-                            Text(s.explain).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .background(s.color.opacity(lit == s.id ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(s.color.opacity(lit == s.id ? 0.5 : 0)))
-                        .contentShape(Rectangle())
-                        .onHover { inside in hoveredSegment = inside ? s.id : (hoveredSegment == s.id ? nil : hoveredSegment) }
-                        .onTapGesture {
-                            // Opens that part in the ring below, where it can be opened.
-                            let path = SpaceModel.rootPath(s.id)
-                            if path.hasPrefix("segment:") { space.open(diskRoot) } else { space.open(path) }
-                        }
-                    }
-                }
-                .animation(.easeOut(duration: 0.2), value: lit)
+                inside.padding(.top, model.hasFullDiskAccess ? Gap.medium : 4)
             }
         }
-        .panel()
     }
 
     // MARK: Folder ring
 
-    var folderPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("What's taking space").font(.title3.bold())
-                if space.measuring { ProgressView().controlSize(.small) }
-                Spacer()
-            }
-
-            HStack(spacing: 4) {
-                ForEach(Array(space.crumbs.enumerated()), id: \.offset) { index, crumb in
-                    if index > 0 { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
-                    Button(crumb.name) { space.open(crumb.path) }
-                        .buttonStyle(.borderless)
-                        .font(index == space.crumbs.count - 1 ? .callout.bold() : .callout)
+    var inside: some View {
+        HStack(spacing: Gap.page) {
+            VStack(alignment: .leading, spacing: Gap.medium) {
+                HStack(spacing: 4) {
+                    ForEach(Array(space.crumbs.enumerated()), id: \.offset) { index, crumb in
+                        if index > 0 { Image(systemName: "chevron.right").font(.label).foregroundStyle(.secondary) }
+                        Button(crumb.name) { space.open(crumb.path) }.controlSize(.small)
+                            .disabled(index == space.crumbs.count - 1 && index > 0)
+                    }
+                    if space.measuring { ProgressView().controlSize(.small).padding(.leading, 4) }
                 }
-                Spacer()
-            }
-
-            HStack(alignment: .top, spacing: 24) {
                 RingChart(space: space, hovered: $hovered)
+                if model.hasFullDiskAccess {
+                    Text("Outer ring: biggest items. Click one to go inside, the middle to go back.")
+                        .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(width: 424, alignment: .leading)
+            if space.atRoot { parts } else {
                 // As tall as the ring; scrolls, and follows what you point at on the ring.
                 ScrollViewReader { proxy in
                     ScrollView {
-                        legend.padding(.trailing, 12)
+                        legend.padding(.trailing, 12).frame(minHeight: Self.listHeight)   // a short one sits in the middle
                     }.themedScroll()
                     .onChange(of: hovered) { _, id in
                         if let id { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id) } }
                     }
                 }
-                .frame(height: 440)
+                .frame(height: Self.listHeight)
             }
-            Text("Starts with the whole disk, split like the bar above. Inner ring: what's in this place. Outer ring: the biggest items inside each of those; the faded part is everything else. Hover to see details, click to go inside, click the middle to go back.")
-                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
         }
-        .panel()
+    }
+
+    /// As high as the ring and its way back.
+    private static let listHeight: CGFloat = 460
+
+    /// The parts of the whole disk, and what each one is.
+    var parts: some View {
+        let total = max(space.segments.reduce(Int64(0)) { $0 + $1.bytes }, 1)
+        return VStack(spacing: model.hasFullDiskAccess ? 10 : 7) {   // closer while the card about locked folders is above
+            ForEach(space.segments) { s in
+                let path = SpaceModel.rootPath(s.id), opens = !path.hasPrefix("segment:")
+                HStack(spacing: Gap.medium) {
+                    Image(systemName: s.symbol).font(.symbol).foregroundStyle(s.color).frame(width: 20)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.name).font(.strong)
+                        Text(s.explain).font(.note).foregroundStyle(.secondary).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        HStack(spacing: 6) {
+                            if s.isPending && s.id != "measuring" { ProgressView().controlSize(.mini) }
+                            Text(s.isPending && s.bytes == 0 ? "Measuring…" : formatBytes(s.bytes)).font(.figure)
+                                .contentTransition(.numericText())
+                                .foregroundStyle(s.isPending ? .secondary : .primary)
+                        }
+                        Text("\(Int((Double(s.bytes) / Double(total) * 100).rounded()))%").font(.note).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .fixedSize()
+                    Image(systemName: "chevron.right").font(.label).foregroundStyle(.secondary).opacity(opens ? 1 : 0)
+                }
+                .padding(.vertical, 5).padding(.horizontal, 10)
+                .background(hovered == path ? s.color.opacity(0.18) : .white.opacity(0.03), in: RoundedRectangle(cornerRadius: Corner.row))
+                .contentShape(Rectangle())
+                .onHover { inside in hovered = inside ? path : (hovered == path ? nil : hovered) }
+                .onTapGesture { open(s) }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(opens ? .isButton : [])
+                .accessibilityAction { open(s) }
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: hovered)
     }
 
     var legend: some View {
         let slices = makeSlices(space.nodes, color: space.color(for:)).filter { $0.ring == 1 }
-        return VStack(alignment: .leading, spacing: 4) {
+        let inside = slices.reduce(into: [String: [Node]]()) { found, s in
+            found[s.id] = Array((space.nodes.first { $0.path == s.id }?.children ?? [])
+                .filter { Double($0.bytes ?? 0) / Double(max(space.total, 1)) >= 0.004 }.prefix(3))
+        }
+        // What's inside each is left out when the list would need scrolling for it; the ring has it too.
+        let roomy = (slices.count + space.lockedNodes.count) * 34 + inside.values.reduce(0) { $0 + $1.count } * 23 <= Int(Self.listHeight)
+        return VStack(alignment: .leading, spacing: 8) {
             ForEach(slices) { s in
                 HStack(spacing: 10) {
                     Circle().fill(s.color).frame(width: 10, height: 10)
-                    Text(s.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    Text(s.name).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Text(formatBytes(s.bytes)).font(.subheadline.bold()).monospacedDigit()
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary).opacity(s.path == nil ? 0 : 1)
+                    Text(formatBytes(s.bytes)).font(.figure)
+                    Image(systemName: "chevron.right").font(.label).foregroundStyle(.secondary).opacity(s.path == nil ? 0 : 1)
                 }
                 .padding(.vertical, 5).padding(.horizontal, 10)
                 .background(hovered == s.id ? s.color.opacity(0.18) : .white.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
@@ -1055,14 +1068,12 @@ struct SpaceView: View {
                     }
                 }
                 // The biggest items inside, matching the outer ring.
-                let inside = (space.nodes.first { $0.path == s.id }?.children ?? [])
-                    .filter { Double($0.bytes ?? 0) / Double(max(space.total, 1)) >= 0.004 }.prefix(3)
-                ForEach(Array(inside)) { child in
+                ForEach(roomy ? inside[s.id] ?? [] : []) { child in
                     HStack(spacing: 8) {
                         Rectangle().fill(s.color.opacity(0.6)).frame(width: 2, height: 14)
-                        Text(child.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(child.name).font(.note).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Text(formatBytes(child.bytes ?? 0)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Text(formatBytes(child.bytes ?? 0)).font(.note).monospacedDigit().foregroundStyle(.secondary)
                     }
                     .padding(.leading, 26).padding(.trailing, 30)
                     .background(hovered == child.id ? s.color.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
@@ -1073,15 +1084,15 @@ struct SpaceView: View {
             }
             ForEach(space.lockedNodes) { node in
                 HStack(spacing: 10) {
-                    Image(systemName: "lock.fill").font(.caption).foregroundStyle(.orange).frame(width: 10)
-                    Text(node.name).font(.subheadline).foregroundStyle(.secondary)
+                    Image(systemName: "lock.fill").font(.note).foregroundStyle(.orange).frame(width: 10)
+                    Text(node.name).foregroundStyle(.secondary)
                     Spacer()
-                    Text("Needs Full Disk Access").font(.caption).foregroundStyle(.orange)
+                    Text("Needs Full Disk Access").font(.note).foregroundStyle(.orange)
                 }
                 .padding(.vertical, 5).padding(.horizontal, 10)
             }
             if slices.isEmpty && space.lockedNodes.isEmpty && !space.measuring {
-                Text("This folder is empty.").font(.caption).foregroundStyle(.secondary)
+                Text("This folder is empty.").font(.note).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1091,31 +1102,22 @@ struct SpaceView: View {
     // MARK: Big files
 
     var bigFilesPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Biggest files").font(.title3.bold())
+        VStack(alignment: .leading, spacing: Gap.medium) {
+            SectionTitle(title: "Biggest files", detail: "Single files and app copies over 100 MB that are really on this Mac (online-only cloud files are left out).") {
                 if space.findingFiles { ProgressView().controlSize(.small) }
-                Spacer()
             }
-            Text("Single files and app copies over 100 MB that are really on this Mac (online-only cloud files are left out).")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             let mine = space.bigFiles.filter(\.canTrash).count
             if mine > 0 {
                 ListCount(text: mine == space.bigFiles.count ? "\(mine) files" : "\(space.bigFiles.count) files, \(mine) you can delete here",
                           button: "Delete all…", disabled: space.trashing) { space.confirmTrashAll() }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 6) {
-                ForEach(space.bigFiles) { file in
-                    BigFileRow(file: file) { space.confirmTrash(path: file.path, bytes: file.bytes) }
-                        .transition(.listRow)
-                }
+            Paged(items: space.bigFiles, size: 14, columns: 2) { file in
+                BigFileRow(file: file) { space.confirmTrash(path: file.path, bytes: file.bytes) }
             }
-            .rowsStayInside()
             if space.bigFiles.isEmpty && !space.findingFiles {
-                Text("No big files found.").font(.caption).foregroundStyle(.secondary)
+                Text("No big files found.").font(.note).foregroundStyle(.secondary)
             }
         }
-        .panel()
     }
 }
 
@@ -1125,15 +1127,15 @@ struct FullDiskAccessCard: View {
     @State private var showSteps = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "lock.shield.fill").font(.system(size: 26)).foregroundStyle(.orange)
+        HStack(spacing: Gap.cards) {
+            Image(systemName: "lock.shield.fill").font(.symbolLarge).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Some folders are locked").font(.headline)
+                Text("Some folders are locked").font(.strong)
                 Text("Turn on Full Disk Access once, and MacDoc can measure Downloads, Documents and the rest.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
-            Button("Show me how") { showSteps = true }.buttonStyle(.borderedProminent).tint(.orange)
+            Button("Show me how") { showSteps = true }.buttonStyle(PrimaryButtonStyle(colors: .warning))
         }
         .panel(highlight: .orange)
         .sheet(isPresented: $showSteps) { AccessSheet(model: model) }
@@ -1159,35 +1161,29 @@ func relaunch() {
 struct BigFileRow: View {
     let file: BigFile
     let trash: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 10) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: file.path))
                 .resizable().frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                Text(file.folder).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                Text(file.name).font(.strong).lineLimit(1).truncationMode(.middle)
+                Text(file.folder).font(.note).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 if let hint = file.hint {
-                    Text(hint).font(.caption2).foregroundStyle(.yellow.opacity(0.8)).lineLimit(1)
+                    Text(hint).font(.note).foregroundStyle(.yellow.opacity(0.8)).lineLimit(1)
                 } else if let modified = file.modified {
-                    Text("Changed \(modified.formatted(.relative(presentation: .named)))").font(.caption2).foregroundStyle(.tertiary)
+                    Text("Changed \(modified.formatted(.relative(presentation: .named)))").font(.note).foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            Text(formatBytes(file.bytes)).font(.subheadline.bold()).monospacedDigit()
-            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)]) } label: {
-                Image(systemName: "magnifyingglass")
-            }
-            .buttonStyle(.bordered).controlSize(.small).help("Show in Finder")
+            Text(formatBytes(file.bytes)).font(.figure)
+            FinderButton(path: file.path)
             if file.canTrash {
                 Button(action: trash) { Image(systemName: "trash") }
-                    .buttonStyle(.bordered).controlSize(.small).help("Move to Trash")
+                    .controlSize(.small).help("Move to Trash")
             }
         }
-        .padding(.vertical, 6).padding(.horizontal, 10)
-        .background(.white.opacity(hovering ? 0.08 : 0.03), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .onHover { hovering = $0 }
+        .rowCard()
     }
 }
 

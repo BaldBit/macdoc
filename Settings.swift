@@ -14,7 +14,7 @@ struct SettingsButton: View {
     var body: some View {
         Button { open.toggle() } label: {
             Image(systemName: "gearshape.fill")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.symbol)
                 .foregroundStyle(open ? .primary : .secondary)
                 .frame(width: Self.size, height: Self.size)
                 .background(.white.opacity(open ? 0.14 : 0.06), in: Circle())
@@ -46,7 +46,7 @@ struct SponsorButton: View {
     var body: some View {
         Button { NSWorkspace.shared.open(URL(string: Self.page)!) } label: {
             Image(systemName: "heart.fill")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.symbol)
                 .foregroundStyle(Self.pink)
                 .frame(width: SettingsButton.size, height: SettingsButton.size)
                 .background(.white.opacity(0.06), in: Circle())
@@ -73,37 +73,29 @@ struct SettingsPage: View {
     @AppStorage("menuBarDisk") private var showDisk = true
     @AppStorage("menuBarVPN") private var showVPN = true
     @AppStorage("menuBarValues") private var showValues = true
+    @AppStorage("menuBarUtilities") private var utilities = true
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @Environment(\.palette) private var palette
-
-    /// Lines stay readable in a very wide window.
-    private let maxWidth: CGFloat = 1180
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Settings").font(.system(.largeTitle, design: .rounded).bold())
+                Text("Settings").font(.pageTitle)
                 Spacer()
                 Button("Done", action: close)
-                    .buttonStyle(PrimaryButtonStyle(large: true))
+                    .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 16)
-            .frame(maxWidth: maxWidth)
+            .padding(.horizontal, Gap.page).padding(.top, Gap.cards)
 
-            ScrollView {
-                VStack(spacing: 16) {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { general; clipboard; updating }.frame(maxWidth: .infinity)
-                        VStack(spacing: 16) { appearance; menuBarItem; camera }.frame(maxWidth: .infinity)
-                    }
-                    about
+            Page {
+                HStack(alignment: .top, spacing: Gap.cards) {
+                    VStack(spacing: Gap.cards) { general; updating }
+                    VStack(spacing: Gap.cards) { menuBarItem; appearance }
+                    VStack(spacing: Gap.cards) { clipboard; camera }
                 }
-                .padding(.horizontal, 24).padding(.bottom, 24)
-                .frame(maxWidth: maxWidth)
-                .frame(maxWidth: .infinity)
+                about
             }
-            .themedScroll()
         }
         .onAppear { openAtLogin = SMAppService.mainApp.status == .enabled }
     }
@@ -142,21 +134,24 @@ struct SettingsPage: View {
 
     private var menuBarItem: some View {
         SettingsGroup("Menu bar", symbol: "menubar.rectangle") {
-            SettingSwitch("Show MacDoc in the menu bar",
-                          !menuBar ? "To open MacDoc again, use your Applications folder."
-                              : showCPU || showMemory || showDisk || showVPN ? "Choose what it shows:" : "With nothing chosen, it shows MacDoc's icon:",
+            SettingSwitch("Show gauges in the menu bar",
+                          !menuBar ? utilities ? "The utilities icon opens both." : "To open MacDoc again, use your Applications folder."
+                              : showCPU || showMemory || showDisk ? "Choose what it shows:" : (utilities ? "With nothing chosen, the utilities icon opens both:" : "With nothing chosen, it shows MacDoc's icon:"),
                           isOn: $menuBar)
             Group {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     tile("Processor", symbol: "cpu", isOn: $showCPU)
                     tile("Memory", symbol: "memorychip", isOn: $showMemory)
                     tile("Disk space", symbol: "internaldrive", isOn: $showDisk)
-                    tile("VPN", symbol: "checkmark.shield", isOn: $showVPN)
                 }
                 Divider()
                 SettingSwitch("Show percentages", "The number beside each ring.", isOn: $showValues)
             }
             .disabled(!menuBar).opacity(menuBar ? 1 : 0.45)
+            Divider()
+            SettingSwitch("Show utilities in the menu bar", "MacDoc's icon, for volume, VPN, batteries, camera and keep awake.", isOn: $utilities)
+            SettingSwitch("Show a shield while a VPN is on", "Green, beside the utilities icon.", isOn: $showVPN)
+                .disabled(!utilities).opacity(utilities ? 1 : 0.45)
         }
     }
 
@@ -169,7 +164,7 @@ struct SettingsPage: View {
                     Label("MacDoc \(version) is ready", systemImage: "arrow.down.circle.fill")
                         .fontWeight(.semibold).foregroundStyle(.red)
                 } else {
-                    Text(lastChecked).font(.subheadline).foregroundStyle(.secondary)
+                    Text(lastChecked).font(.note).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(updates.available == nil ? "Check now" : "Update…") { updates.checkNow() }.disabled(!updates.canCheck)
@@ -181,8 +176,8 @@ struct SettingsPage: View {
         HStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text("MacDoc \(appVersion)").font(.headline)
-                Text("Made by BaldBit. MIT licensed, as is Sparkle, which installs updates.").font(.subheadline).foregroundStyle(.secondary)
+                Text("MacDoc \(appVersion)").font(.strong)
+                Text("Made by BaldBit. MIT licensed, as is Sparkle, which installs updates.").font(.note).foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
             Group {
@@ -206,8 +201,8 @@ struct SettingsPage: View {
     private func tile(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
         Button { isOn.wrappedValue.toggle() } label: {
             VStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 17)).frame(height: 20)
-                Text(title).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
+                Image(systemName: symbol).font(.symbolMedium).frame(height: 20)
+                Text(title).font(.note).lineLimit(1).minimumScaleFactor(0.85)
             }
             .foregroundStyle(isOn.wrappedValue ? .primary : .secondary)
             .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -215,7 +210,7 @@ struct SettingsPage: View {
                 Image(systemName: isOn.wrappedValue ? "checkmark.circle.fill" : "circle")
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(isOn.wrappedValue ? .white : .secondary, palette.accent)
-                    .font(.system(size: 13)).padding(6)
+                    .font(.symbol).padding(6)
             }
             .contentShape(Rectangle())
         }
@@ -231,7 +226,7 @@ struct SettingsPage: View {
                     .symbolRenderingMode(.palette).foregroundStyle(chosen ? .white : .secondary, palette.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(method.title)
-                    Text(method.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(method.detail).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -246,21 +241,21 @@ struct SettingsPage: View {
         return Button { withAnimation(.snappy) { theme = p.id } } label: {
             VStack(spacing: 6) {
                 ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                         .fill(LinearGradient(colors: p.background, startPoint: .topLeading, endPoint: .bottomTrailing))
                     Capsule().fill(p.gradient).frame(width: 34, height: 9).padding(8)
                 }
                 .frame(maxWidth: .infinity).frame(height: 52)
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .overlay(RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
                     .strokeBorder(chosen ? .white : .white.opacity(0.15), lineWidth: chosen ? 2 : 1))
                 .overlay(alignment: .topTrailing) {
                     if chosen {
                         Image(systemName: "checkmark.circle.fill")
                             .symbolRenderingMode(.palette).foregroundStyle(.white, p.accent)
-                            .font(.system(size: 14)).padding(5)
+                            .font(.symbol).padding(5)
                     }
                 }
-                Text(p.name).font(.subheadline).foregroundStyle(chosen ? .primary : .secondary)
+                Text(p.name).font(.note).foregroundStyle(chosen ? .primary : .secondary)
             }
             .contentShape(Rectangle())
         }
@@ -303,7 +298,6 @@ struct SettingsPage: View {
 struct SettingsGroup<Content: View>: View {
     let title: String, symbol: String
     let content: Content
-    @Environment(\.palette) private var palette
 
     init(_ title: String, symbol: String, @ViewBuilder content: () -> Content) {
         (self.title, self.symbol, self.content) = (title, symbol, content())
@@ -311,11 +305,7 @@ struct SettingsGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).foregroundStyle(palette.accent).frame(width: 20)
-                Text(title).font(.headline)
-            }
-            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            CardTitle(title: title, symbol: symbol)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -336,7 +326,7 @@ struct SettingSwitch: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -349,7 +339,7 @@ private struct TileStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Corner.row, style: .continuous)
         configuration.label
             .background(chosen ? tint.opacity(0.18) : .white.opacity(hovering ? 0.10 : 0.05), in: shape)
             .overlay(shape.strokeBorder(chosen ? tint.opacity(0.7) : .white.opacity(0.14), lineWidth: 1))

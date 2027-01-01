@@ -223,22 +223,24 @@ final class Model: ObservableObject {
     @Published var vpns: [VPNService] = []
     /// A VPN that didn't connect from MacDoc (it may need its own app to sign in).
     @Published var vpnTrouble: VPNService?
+    /// The tab a menu bar panel wants the window to open on.
+    @Published var askedTab: Tab?
     /// nil when no VPN is set up; otherwise whether at least one is connected.
     var vpnConnected: Bool? { vpns.isEmpty ? nil : vpns.contains { $0.status == "Connected" } }
 
     var defaults: UserDefaults { .standard }
 
-    /// Keeps the menu bar item's hover text up to date.
+    /// Keeps the menu bar items' hover texts up to date.
     private var toolTipWatch: AnyCancellable?
 
     init() {
         defaults.register(defaults: ["autoClean": true, "menuBar": true, "menuBarCPU": false,
                                      "menuBarMemory": true, "menuBarDisk": true, "menuBarVPN": true,
-                                     "menuBarValues": true])
+                                     "menuBarValues": true, "menuBarUtilities": true])
         toolTipWatch = objectWillChange
             .debounce(for: .seconds(0.5), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                MainActor.assumeIsolated { if let self { setMenuBarToolTip(self.menuBarToolTip) } }
+                MainActor.assumeIsolated { if let self { setMenuBarToolTips(self.menuBarToolTip, utilities: self.utilitiesToolTip) } }
             }
         recent = Array(((try? String(contentsOfFile: logFile, encoding: .utf8)) ?? "")
             .split(separator: "\n").suffix(8).reversed().map(String.init))

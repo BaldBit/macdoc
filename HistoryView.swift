@@ -38,6 +38,7 @@ private struct Lane: Shape {
 }
 
 struct HistoryView: View {
+    enum Part { case events, apps }
     enum Span: String, CaseIterable {
         case hours = "6 hours", day = "24 hours", week = "7 days"
         var seconds: TimeInterval { switch self { case .hours: 6 * 3600; case .day: 86400; case .week: 7 * 86400 } }
@@ -46,6 +47,7 @@ struct HistoryView: View {
     @ObservedObject var recorder: Recorder
     @AppStorage(Recorder.setting) private var recording = true
     @State private var span = Span.day
+    @State private var part = Part.events
     @State private var selected: HistoryEvent?
     @State private var hoverX: CGFloat?
     @State private var cells: [[Double?]] = []
@@ -56,28 +58,28 @@ struct HistoryView: View {
     var events: [HistoryEvent] { recorder.events.filter { $0.end >= range.lowerBound } }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("What your Mac has been doing").font(.title3.bold())
-                        Text("One reading a minute, kept for 7 days on this Mac only.").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Picker("Show", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                        .pickerStyle(.segmented).labelsHidden().frame(width: 260)
-                }
-                if !recording { paused }
-                if !recorder.loaded { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                else if recorder.readings.count < 2 { waiting }
-                else {
-                    timeline
-                    happened
-                    summary
-                }
+        Page(scrolls: false) {
+            SectionTitle(title: "What your Mac has been doing", detail: "One reading a minute, kept for 7 days on this Mac only.") {
+                Picker("Show", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 260)
             }
-            .padding(24)
-        }.themedScroll()
+            if !recording { paused }
+            if !recorder.loaded { ProgressView().frame(maxWidth: .infinity).padding(40) }
+            else if recorder.readings.count < 2 { waiting }
+            else {
+                timeline
+                TabPage(selection: $part, tabs: [
+                    PageTab(value: .events, title: "What happened", symbol: "exclamationmark.bubble.fill", detail: events.isEmpty ? "" : "\(events.count)"),
+                    PageTab(value: .apps, title: "Busiest apps", symbol: "list.number"),
+                ]) {
+                    switch part {
+                    case .events: happened
+                    case .apps: summary
+                    }
+                }
+                .padding(.top, Gap.small)
+            }
+        }
         .onAppear { recorder.load() }
         .onDisappear { recorder.unload() }
         .onChange(of: span) { selected = nil; arrange() }
@@ -95,10 +97,10 @@ struct HistoryView: View {
 
     var waiting: some View {
         VStack(spacing: 8) {
-            Image(systemName: "clock.arrow.circlepath").font(.system(size: 34)).foregroundStyle(palette.accent)
-            Text("MacDoc has just started keeping history").font(.headline)
+            Image(systemName: "clock.arrow.circlepath").font(.symbolLarge).foregroundStyle(palette.accent)
+            Text("MacDoc has just started keeping history").font(.strong)
             Text("Come back in a few minutes for the first readings. Slowdowns, lost space and battery drains show up here as they happen, while MacDoc is running.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+                .font(.note).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 30).panel()
     }
@@ -123,16 +125,16 @@ struct HistoryView: View {
     var timeline: some View {
         VStack(alignment: .leading, spacing: 10) {
             GeometryReader { geo in readout(width: geo.size.width) }.frame(height: 34)
-            VStack(spacing: 10) {
+            VStack(spacing: 6) {
                 ForEach(cells.indices.filter { i in cells[i].contains { $0 != nil } }, id: \.self) { i in
                     ZStack(alignment: .topLeading) {
                         Lane(values: cells[i], filled: true).fill(lanes[i].tint.opacity(0.16))
                         Lane(values: cells[i], filled: false).stroke(lanes[i].tint, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-                        Text(lanes[i].title).font(.caption2.weight(.semibold)).foregroundStyle(lanes[i].tint)
+                        Text(lanes[i].title).font(.labelStrong).foregroundStyle(lanes[i].tint)
                             .padding(.horizontal, 4).background(.black.opacity(0.35), in: Capsule())
                     }
-                    .frame(height: 62)
-                    .background(.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 6))
+                    .frame(height: 46)
+                    .background(.white.opacity(0.025), in: RoundedRectangle(cornerRadius: Corner.small))
                     .accessibilityElement().accessibilityLabel("\(lanes[i].title) over the last \(span.rawValue)")
                 }
             }
@@ -140,7 +142,7 @@ struct HistoryView: View {
             HStack {
                 ForEach(0..<5) { i in
                     if i > 0 { Spacer() }
-                    Text(label(range.lowerBound.addingTimeInterval(span.seconds * Double(i) / 4), last: i == 4)).font(.caption2).foregroundStyle(.tertiary)
+                    Text(label(range.lowerBound.addingTimeInterval(span.seconds * Double(i) / 4), last: i == 4)).font(.label).foregroundStyle(.secondary)
                 }
             }
         }
@@ -184,12 +186,12 @@ struct HistoryView: View {
                     Text("\(formatBytes(r.free)) free").foregroundStyle(lanes[2].tint)
                     if let b = r.battery { Text("Battery \(b)%").foregroundStyle(lanes[3].tint) }
                 }
-                .font(.callout).monospacedDigit().lineLimit(1)
+                .font(.note).monospacedDigit().lineLimit(1)
                 Text("Busiest: " + r.apps.sorted { $0.c > $1.c }.prefix(3).map { "\($0.name) \(String(format: "%.0f%%", $0.c))" }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.note).foregroundStyle(.secondary).lineLimit(1)
             } else {
-                Text("No reading here").font(.callout).foregroundStyle(.secondary)
-                Text("The Mac was asleep or MacDoc wasn't running.").font(.caption).foregroundStyle(.tertiary)
+                Text("No reading here").font(.note).foregroundStyle(.secondary)
+                Text("The Mac was asleep or MacDoc wasn't running.").font(.note).foregroundStyle(.secondary)
             }
         }
     }
@@ -208,31 +210,32 @@ struct HistoryView: View {
     }
 
     var happened: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("What happened").font(.title3.bold())
+        Group {
             if events.isEmpty {
                 Label("Nothing out of the ordinary: no slowdowns, sudden space loss or fast battery drain.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green).frame(maxWidth: .infinity, alignment: .leading).panel()
             }
-            LazyVStack(spacing: 6) { ForEach(events) { row($0) } }
+            Paged(items: events, size: 4, resetOn: span) { row($0) }
         }
     }
 
     func row(_ event: HistoryEvent) -> some View {
         let times = event.culprit == nil ? 1 : recorder.events.filter { $0.kind == event.kind && $0.culprit == event.culprit }.count
         return Button { selected = selected == event ? nil : event } label: {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: symbol(event.kind)).font(.title3).foregroundStyle(color(event.kind)).frame(width: 30)
+            HStack(spacing: Gap.medium) {
+                Image(systemName: symbol(event.kind)).font(.symbolMedium).foregroundStyle(color(event.kind)).frame(width: 30)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(event.title).font(.headline)
-                    Text(event.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if times > 1 { Text("This has happened \(times) times in the last 7 days.").font(.caption).foregroundStyle(.orange) }
+                    HStack(spacing: Gap.small) {
+                        Text(event.title).font(.strong)
+                        if times > 1 { Text("\(times) times in the last 7 days").font(.note).foregroundStyle(.orange) }
+                    }
+                    .lineLimit(1)
+                    Text(event.detail).font(.note).foregroundStyle(.secondary).lineLimit(1).help(event.detail)
                 }
                 Spacer()
-                Text(when(event)).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                Text(when(event)).font(.note).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
             }
-            .padding(12)
-            .background(.white.opacity(selected == event ? 0.10 : 0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .rowCard(chosen: selected == event)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -253,15 +256,15 @@ struct HistoryView: View {
         let cores = Double(ProcessInfo.processInfo.activeProcessorCount)
         let cpu = busiest(list) { $0.c / 100 * cores }
         let written = busiest(list) { Double($0.w) }
-        return HStack(alignment: .top, spacing: 16) {
-            ranking("Used the processor most", cpu) { $0 < 60 ? "\(max(Int($0), 1)) core min" : String(format: "%.1f core hours", $0 / 60) }
-            ranking("Wrote the most to disk", written) { formatBytes(Int64($0)) }
+        return HStack(alignment: .top, spacing: Gap.cards) {
+            ranking("Used the processor most", "cpu", cpu) { $0 < 60 ? "\(max(Int($0), 1)) core min" : String(format: "%.1f core hours", $0 / 60) }
+            ranking("Wrote the most to disk", "internaldrive", written) { formatBytes(Int64($0)) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    func ranking(_ title: String, _ list: [(key: String, total: Double)], _ text: @escaping (Double) -> String) -> some View {
-        Card(title: title, symbol: "list.number") {
+    func ranking(_ title: String, _ symbol: String, _ list: [(key: String, total: Double)], _ text: @escaping (Double) -> String) -> some View {
+        Card(title: title, symbol: symbol) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(list, id: \.key) { entry in
                     HStack(spacing: 10) {
@@ -274,7 +277,6 @@ struct HistoryView: View {
                         Spacer()
                         Text(text(entry.total)).monospacedDigit().foregroundStyle(.secondary)
                     }
-                    .font(.callout)
                 }
                 if list.isEmpty { Text("Nothing yet").foregroundStyle(.secondary) }
             }

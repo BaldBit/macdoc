@@ -1,25 +1,17 @@
-// Who uses the camera and microphone right now, which apps may, and taking that back.
-// macOS has no way to block one app from outside: MacDoc clears the app's permission with
-// macOS's own tccutil, so the app has to ask you again.
+// Who uses the camera and microphone right now, and the switch that turns the camera off for every app.
 
 import AppKit
 import CoreAudio
 import CoreMediaIO
 
-enum CaptureKind: String, CaseIterable {
+enum CaptureKind: String {
     case camera = "Camera", microphone = "Microphone"
 
     var symbol: String { self == .camera ? "video.fill" : "mic.fill" }
-    var usageKey: String { self == .camera ? "NSCameraUsageDescription" : "NSMicrophoneUsageDescription" }
 
     func openSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_\(rawValue)")!)
     }
-}
-
-/// "camera", "microphone" or "camera and microphone".
-func captureText(_ kinds: Set<CaptureKind>) -> String {
-    CaptureKind.allCases.filter(kinds.contains).map { $0.rawValue.lowercased() }.joined(separator: " and ")
 }
 
 // MARK: - In use now
@@ -46,7 +38,7 @@ func captureUse() -> CaptureUse {
     return CaptureUse(microphone: microphoneUsers(), cameraOn: cameras.on, camera: cameraSwitch(), cameraFound: cameras.found)
 }
 
-private func audioAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+func audioAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
 }
 
@@ -64,6 +56,8 @@ private func microphoneUsers() -> [String] {
     var names: Set<String> = []
     for process in processes where number(process, kAudioProcessPropertyIsRunningInput) == 1 {
         let pid = pid_t(bitPattern: number(process, kAudioProcessPropertyPID))
+        // MacDoc's own volume control counts as listening for macOS, but it only takes an app's sound, never a microphone's.
+        if pid == getpid() { continue }
         // A web page records through a macOS helper, and a command through its terminal: name the app behind it.
         guard pid > 0, let path = programPath(responsiblePid?(pid) ?? pid) ?? programPath(pid) else { continue }
         // Always listening for "Siri". macOS shows no orange dot for it either.
@@ -73,7 +67,7 @@ private func microphoneUsers() -> [String] {
     return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 }
 
-private func programPath(_ pid: pid_t) -> String? {
+func programPath(_ pid: pid_t) -> String? {
     var buffer = [CChar](repeating: 0, count: 4096)
     return pid > 0 && proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : nil
 }
@@ -111,80 +105,6 @@ func cameraUsers(lastMinutes: Int) -> [String]? {
     subsystem == "com.apple.controlcenter" AND category == "sensor-indicators" AND \
     eventMessage BEGINSWITH "Active activity attributions changed to"' 2>/dev/null
     """).out)
-}
-
-// MARK: - Who may
-
-struct CaptureApp: Identifiable, Equatable {
-    let path: String
-    let name: String
-    /// Nil for a command-line program, which only System Settings can switch off.
-    let bundleID: String?
-    var kinds: Set<CaptureKind>
-    var id: String { path }
-}
-
-/// The apps to show, and whether they are known to have access (`certain`) or only able to ask for it.
-struct CaptureAccess: Equatable {
-    var apps: [CaptureApp] = []
-    var certain = false
-}
-
-let permissionsFile = "\(home)/Library/Application Support/com.apple.TCC/TCC.db"
-
-/// What was allowed, from macOS's own list: readable with Full Disk Access up to macOS 26.
-/// From macOS 27 on no app can read it, so nil.
-func allowedClients(_ file: String = permissionsFile) -> [(client: String, isPath: Bool, kind: CaptureKind)]? {
-    guard FileManager.default.isReadableFile(atPath: file) else { return nil }
-    // 2 is allowed, 3 is allowed in part. A client is an identifier (0) or a program's path (1).
-    let query = "select service, client_type, client from access where auth_value in (2, 3) and service in ('kTCCServiceCamera', 'kTCCServiceMicrophone')"
-    let result = sh("sqlite3 -readonly -separator '|' \(q(file)) \(q(query))")
-    guard result.code == 0 else { return nil }
-    return result.out.split(separator: "\n").compactMap { line in
-        let parts = line.split(separator: "|", maxSplits: 2).map(String.init)
-        guard parts.count == 3 else { return nil }
-        return (parts[2], parts[1] == "1", parts[0] == "kTCCServiceCamera" ? .camera : .microphone)
-    }
-}
-
-func captureAccess() -> CaptureAccess {
-    var found: [String: CaptureApp] = [:]
-    func add(_ path: String, _ name: String, _ bundleID: String?, _ kinds: Set<CaptureKind>) {
-        found[path, default: CaptureApp(path: path, name: name, bundleID: bundleID, kinds: [])].kinds.formUnion(kinds)
-    }
-    let allowed = allowedClients()
-    if let allowed {
-        for (client, isPath, kind) in allowed {
-            if isPath {
-                // Kept apart from an app of the same path: its permission is under the path, not the identifier.
-                if FileManager.default.fileExists(atPath: client) { add(client, (client as NSString).lastPathComponent, nil, [kind]) }
-            } else if let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: client)?.path {
-                add(path, owner(of: path + "/").name, client, [kind])
-            }   // an app that's gone can't use anything
-        }
-    } else {
-        // An app must say in its Info.plist why it wants them, or macOS won't let it ask.
-        for app in installedApps() where canUninstall(app) {
-            let info = Bundle(path: app.path)?.infoDictionary ?? [:]
-            let kinds = Set(CaptureKind.allCases.filter { info[$0.usageKey] != nil })
-            if !kinds.isEmpty { add(app.path, app.name, app.bundleID, kinds) }
-        }
-    }
-    return CaptureAccess(apps: found.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
-                         certain: allowed != nil)
-}
-
-// MARK: - Taking it back
-
-/// Nil unless it names one app: without an identifier, tccutil clears the permission of every app.
-func resetCommand(_ kind: CaptureKind, bundleID: String) -> String? {
-    guard bundleID.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil else { return nil }
-    return "/usr/bin/tccutil reset \(kind.rawValue) \(q(bundleID))"
-}
-
-/// Clears the permissions and returns those macOS wouldn't clear.
-func removeAccess(_ kinds: Set<CaptureKind>, bundleID: String) -> Set<CaptureKind> {
-    kinds.filter { kind in resetCommand(kind, bundleID: bundleID).map { sh($0).code != 0 } ?? true }
 }
 
 // MARK: - The camera off for every app
