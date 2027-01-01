@@ -92,7 +92,7 @@
   .hero { position: relative; padding: 136px 0 0; text-align: center; isolation: isolate; overflow: clip; }
   .hero::before { content: ""; position: absolute; inset: 0; z-index: -2; background:
     radial-gradient(48% 40% at 22% 24%, color-mix(in srgb, var(--magenta) 26%, transparent), transparent 70%), radial-gradient(46% 42% at 80% 30%, color-mix(in srgb, var(--blue) 24%, transparent), transparent 70%); }
-  #water { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+  #dots { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
   h1 { font-size: clamp(42px, 6.5vw, 92px); line-height: 1.02; margin: 0 auto; max-width: 14em; text-wrap: balance; }
   .hero .sub { margin: 24px auto 0; font-size: 20px; max-width: 54ch; text-wrap: balance; color: #C4BEDC; }
   .hero .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 32px; }
@@ -228,7 +228,7 @@
   .sw span { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(90deg, var(--a), var(--b)); }
   .sw:hover { color: var(--ink); } .sw.on { border-color: #fff; color: var(--ink); }
 
-  /* The features' names. The canvas draws them on the water; this list is for screen readers, and for browsers that can't draw it. */
+  /* What MacDoc does, in a list for screen readers. */
   /* Camera: the switch works, and behaves as MacDoc's does. "held" is a picture that was on before the switch. */
   .camera { display: grid; grid-template-columns: 1.05fr 1fr; gap: 64px; align-items: center; }
   .camdemo { position: relative; padding-bottom: 76px; }
@@ -252,10 +252,7 @@
   .facts { margin: 28px 0 0; padding: 0; list-style: none; display: grid; gap: 18px; color: var(--muted); }
   .facts b { display: block; font: 700 18px/1.3 var(--rounded); color: #fff; margin-bottom: 4px; }
 
-  .cloud { list-style: none; margin: 40px auto 0; padding: 0 20px; max-width: 1000px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; color: var(--muted); font-size: 15px; }
-  .cloud.drawn, .cloud .def { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-  #tip { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(190px, 100vw - 40px); text-align: center; text-wrap: balance; font-size: 12px; line-height: 1.45; color: #E4DFF5; opacity: 0; pointer-events: none; transition: opacity .15s; }
-  #tip.on { opacity: 1; transition: opacity .35s .3s; }
+  .cloud { list-style: none; padding: 0; position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
   /* The cleaning moment */
   .clean-demo { margin-top: 56px; padding: 40px; border-radius: 28px; background: linear-gradient(180deg, rgb(255 255 255 / .05), rgb(255 255 255 / .02)); border: 1px solid var(--line); }
@@ -388,7 +385,6 @@
     .bezel { height: 760px; }
   }
   @media (max-width: 640px) {
-    #tip { font-size: 13px; }
     body { font-size: 16px; }
     .block { padding-top: 110px; }
     .hero { padding-top: 112px; } .hero .sub { font-size: 18px; }
@@ -440,7 +436,7 @@
 
 <main id="top">
   <section class="hero">
-    <canvas id="water" aria-hidden="true"></canvas>
+    <canvas id="dots" aria-hidden="true"></canvas>
     <div class="wrap">
       <h1 class="up">See what filled your Mac. Take the space back.</h1>
       <p class="sub up" style="--d:.12s">MacDoc shows where every gigabyte went and clears what’s safe to delete. Its utilities put each app’s volume, your camera, VPNs, batteries and clipboard one click away.</p>
@@ -451,8 +447,7 @@
       <p class="note fine up" style="--d:.3s">Free and open source. macOS 15 or later, Apple silicon or Intel.</p>
       <div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>MacDoc</b><span>Edit</span><span>Window</span><span>Help</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><span class="sep"></span><svg class="logo" viewBox="0 0 20 20"><path d="M11.07 2.48A7.6 7.6 0 0 1 15.93 14.75" opacity="1"/><path d="M14.37 16.22A7.6 7.6 0 0 1 6.44 16.72" opacity="0.72"/><path d="M4.71 15.46A7.6 7.6 0 0 1 2.42 10.60" opacity="0.5"/><path d="M2.56 8.46A7.6 7.6 0 0 1 3.78 5.63" opacity="0.85"/><path d="M5.25 4.07A7.6 7.6 0 0 1 8.93 2.48" opacity="0.25"/><path class="plus" d="M10 5.9v8.2M5.9 10h8.2"/></svg><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><img class="appwin" src="images/overview.webp" width="2160" height="1716" alt="MacDoc open on a MacBook: processor, memory, storage, top apps, network and a checkup on one screen."></div></div><div class="base"></div></div>
     </div>
-    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li data-g="0" data-f="3.3"><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li data-g="2" data-f="3.3"><span>Volume per app</span><span class="def">: Turn one app down, or mute it, and leave the others alone.</span></li><li data-g="2" data-f="2.6"><span>Pick a speaker</span><span class="def">: Send each app’s sound to the speaker or headphones you choose.</span></li><li data-g="1" data-f="2.3"><span>Old installers</span><span class="def">: Finds installers you downloaded over a month ago.</span></li><li data-g="0" data-f="2.3"><span>Unused apps</span><span class="def">: Lists apps with no sign of use for three months.</span></li><li data-g="5" data-f="3.3"><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li data-g="1" data-f="3.3"><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li data-g="3" data-f="2.9"><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li data-g="2" data-f="2.9"><span>Menu bar</span><span class="def">: Gauges for your disk and memory, and an icon with every utility.</span></li><li data-g="4" data-f="2.9"><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li data-g="3" data-f="2.6"><span>Free up memory</span><span class="def">: Quits apps you haven’t used for a while, and shows how big ones can use less.</span></li><li data-g="2" data-f="2.6"><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li data-g="2" data-f="2.6"><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li data-g="2" data-f="2.6"><span>Camera switch</span><span class="def">: Turns the camera off for every app, no tape needed.</span></li><li data-g="3" data-f="2.3"><span>Camera &amp; mic use</span><span class="def">: See when your camera is on, and which apps are listening.</span></li><li data-g="2" data-f="2.6"><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li data-g="1" data-f="2.6"><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li data-g="0" data-f="2.6"><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li data-g="0" data-f="2.6"><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li data-g="0" data-f="2.6"><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li data-g="5" data-f="2.3"><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li data-g="5" data-f="2.3"><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li data-g="5" data-f="2.3"><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li data-g="5" data-f="2.3"><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li data-g="0" data-f="2.3"><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li data-g="0" data-f="2.3"><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li data-g="3" data-f="2.3"><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li data-g="3" data-f="2.3"><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li data-g="4" data-f="2.3"><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li data-g="4" data-f="2.3"><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li data-g="2" data-f="2.3"><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li data-g="6" data-f="2.3"><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li data-g="6" data-f="2.3"><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li data-g="6" data-f="2.6"><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li data-g="6" data-f="2.3"><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li data-g="0" data-f="2.1"><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li data-g="1" data-f="2.1"><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li data-g="1" data-f="2.1"><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li data-g="6" data-f="2.1"><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
-    <p id="tip" aria-hidden="true"></p>
+    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li><span>Volume per app</span><span class="def">: Turn one app down, or mute it, and leave the others alone.</span></li><li><span>Pick a speaker</span><span class="def">: Send each app’s sound to the speaker or headphones you choose.</span></li><li><span>Old installers</span><span class="def">: Finds installers you downloaded over a month ago.</span></li><li><span>Unused apps</span><span class="def">: Lists apps with no sign of use for three months.</span></li><li><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li><span>Menu bar</span><span class="def">: Gauges for your disk and memory, and an icon with every utility.</span></li><li><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li><span>Free up memory</span><span class="def">: Quits apps you haven’t used for a while, and shows how big ones can use less.</span></li><li><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li><span>Camera switch</span><span class="def">: Turns the camera off for every app, no tape needed.</span></li><li><span>Camera &amp; mic use</span><span class="def">: See when your camera is on, and which apps are listening.</span></li><li><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
   </section>
 
   <section class="wrap block" id="parts">
@@ -853,162 +848,131 @@
     new IntersectionObserver(([e]) => { near = e.isIntersecting; tell(near); }, { threshold: .05 }).observe(el);
     document.addEventListener('visibilitychange', () => tell(near)); };
 
-  // Hero: a sheet of water whose particles are the features' names. Hundreds of tiny names float on it; drops, and
-  // the pointer, send ripples through them. Around the pointer the water works like a lens: names spread and grow
-  // until the nearest can be read, with what it does. The graphics chip moves every name; the processor only says
-  // where the ripples and the lens are.
-  const water = (() => {
-    const hero = $('.hero'), list = $('#cloud'), tip = $('#tip'), canvas = $('#water'), none = { colours() {} };
-    const names = $$('#cloud li').map((li) => ({ text: li.firstElementChild.textContent, say: li.lastElementChild.textContent.slice(2), group: +li.dataset.g, font: +li.dataset.f }));
+  // Hero: a field of dots, and a ring in MacDoc's colours that spins among them, tilted like Saturn's. It stirs the dots
+  // around it and takes them along for a while; once it has moved on, they float back to their places.
+  // The ring follows the pointer; until there is one, it drifts between places that are clear of the text.
+  const dots = (() => {
+    const hero = $('.hero'), canvas = $('#dots'), COLOURS = 6, TURN = Math.PI * 2;
     const gl = canvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' });
-    if (!gl) return none;   // the names stay as plain text under the buttons
-    const DROPS = 12, CLEAR = 8;
-    const vs = `attribute vec2 home, corner, uv; attribute vec4 k; uniform float t, born, picked, R, S, T; uniform vec2 size; uniform vec4 drop[${DROPS}]; uniform vec4 lens; uniform float D; uniform vec3 pal[7]; uniform vec4 clear[${CLEAR}];
-      varying vec2 at; varying vec4 c;
-      void main() {
-        // The water: a slow swell, and rings running out from every drop.
-        vec2 move = 5. * vec2(sin(home.y * .011 + t * .55) + .6 * sin(home.x * .007 - t * .4), sin(home.x * .010 + t * .5) + .6 * cos(home.y * .013 - t * .35));
-        float up = .16 * sin(home.x * .008 + home.y * .011 + t * .7);
-        for (int i = 0; i < ${DROPS}; i++) {
-          float age = t - drop[i].z; if (age < 0. || drop[i].w <= 0.) continue;
-          vec2 from = home - drop[i].xy; float d = length(from), x = d - age * 210.;
-          float wave = drop[i].w * exp(-x * x / 7000.) * exp(-age * .62) * smoothstep(0., 40., d);
-          move += from / max(d, 1.) * sin(x * .042) * wave * 20.; up += cos(x * .042) * wave;
-        }
-        // The lens: full size in the middle, then smaller and smaller out to the size of dust, with the names in
-        // between pushed along like a stretched sheet, which is slack again by the distance R.
-        vec2 off = home - lens.xy; float d = length(off), e = exp(-2. * d / S), rise = 4. * e / ((1. + e) * (1. + e)), grow = max(1. + D * (T / k.w - 1.) * rise, .45);   // k.w is the name's own size, T the size in the middle
-        float me = 1. - step(.5, abs(k.x - picked)), on = clamp(D, 0., 1.);
-        vec2 p = home + off / max(d, .01) * D * 2.1 * S * (1. - e) / (1. + e) * (1. - smoothstep(S, R, d)) + lens.zw * exp(-d / 150.) + move * (1. - on * exp(-d * d / 6000.));
-        vec2 half_ = corner * grow * max(1. + 1.3 * up * (1. - on * rise), .5), pos = p + half_;
-        gl_Position = vec4(pos.x / size.x * 2. - 1., 1. - pos.y / size.y * 2., 0., 1.); at = uv;
-        float shown = smoothstep(0., 260., t * 520. - length(home - vec2(size.x * .5, born)));   // the first ring uncovers them
-        float light = (.24 + .5 * k.z * k.z + 1.1 * max(up, 0.) - .1 * max(-up, 0.)) + .5 * on * rise;
-        // Names fade out before they reach the menu, the headline, the buttons, or the explanation of the picked one.
-        light *= smoothstep(56., 92., p.y);
-        for (int i = 0; i < ${CLEAR}; i++) if (clear[i].z > 0.) light *= smoothstep(0., 26., length(max(abs(p - clear[i].xy) - clear[i].zw - abs(half_), 0.)));
-        light = mix(light, 1., me * on);
-        c = vec4(mix(pal[int(k.y)], vec3(1.), clamp(.55 * up, 0., .4) * (1. - me) + .25 * me * on), clamp(light, 0., 1.) * shown);
-      }`;
-    const fs = `precision mediump float; uniform sampler2D ink; varying vec2 at; varying vec4 c; void main() { float a = texture2D(ink, at, -.8).a * c.a; gl_FragColor = vec4(c.rgb * a, a); }`;
+    if (!gl) return { colours() {} };
+    const vs = `attribute vec2 at; attribute float r; attribute vec4 c; uniform vec2 size; uniform float dpr; varying vec4 ink; varying float px;
+      void main() { gl_Position = vec4(at.x / size.x * 2. - 1., 1. - at.y / size.y * 2., 0., 1.); px = r * 2. * dpr + 1.; gl_PointSize = px; ink = c; }`;
+    const fs = `precision mediump float; varying vec4 ink; varying float px;
+      void main() { float a = clamp((.5 - length(gl_PointCoord - .5)) * px, 0., 1.) * ink.a; gl_FragColor = vec4(ink.rgb * a, a); }`;
     const prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); }
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); return none; }
-    gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); list.classList.add('drawn');
-    const u = {}; for (const n of ['t', 'born', 'picked', 'R', 'S', 'T', 'size', 'drop', 'lens', 'D', 'pal', 'clear']) u[n] = gl.getUniformLocation(prog, n);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); return { colours() {} }; }
+    gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    for (const [n, len, off] of [['home', 2, 0], ['corner', 2, 8], ['uv', 2, 16], ['k', 4, 24]]) { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, len, gl.FLOAT, false, 40, off); }
+    for (const [n, len, off] of [['at', 2, 0], ['r', 1, 8], ['c', 4, 12]]) { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, len, gl.FLOAT, false, 28, off); }
+    const u = {}; for (const n of ['size', 'dpr']) u[n] = gl.getUniformLocation(prog, n);
 
-    // Every name is drawn once, large, on one sheet; the particles are pieces of it.
-    const sheet = document.createElement('canvas'), ctx = sheet.getContext('2d'), BIG = 72, TALL = 100, face = getComputedStyle($('h1')).fontFamily;
-    sheet.width = 2048; sheet.height = 1024; ctx.font = `700 ${BIG}px ${face}`; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-    let sx = 0, sy = 0;
-    names.forEach((n) => { const w = Math.ceil(ctx.measureText(n.text).width) + 16; if (sx + w > 2048) { sx = 0; sy += TALL; }
-      ctx.fillText(n.text, sx + 8, sy + TALL / 2); n.uv = [sx / 2048, sy / 1024, (sx + w) / 2048, (sy + TALL) / 1024]; n.wide = w / BIG; sx += w; });
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
-    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-
-    let w = 0, h = 0, count = 0, running = false, clock = 0, last = 0, R = 300, floats = [], solid = [], picked = null, want = null, lastPicked = -9;
-    const lens = { x: 0, y: 0, sx: 0, sy: 0, D: 0 }, speed = { x: 0, y: 0, sx: 0, sy: 0, D: 0 }, clear = new Float32Array(CLEAR * 4), drops = new Float32Array(DROPS * 4); let nextDrop = 0;
-    const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    let w = 0, h = 0, field = [], beads = [], data = new Float32Array(0), pal = [], texts = [], solid = [], running = false, clock = 0, last = 0, drops = [];
+    let pointer = null, goal = null, moveOn = 0, rain = 3, trail = null;
+    const ring = { x: 0, y: 0, vx: 0, vy: 0, shown: 0, r: 60 }, ROWS = 5, GAP = 8.5, FLAT = .42, COS = .954, SIN = .3;
+    const outer = () => ring.r + (ROWS - 1) * GAP, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+    // From the ring's own flat circle to its tilted place on the page, and back.
+    const tilt = (u, v) => [u * COS + v * FLAT * SIN, v * FLAT * COS - u * SIN], level = (x, y) => [x * COS - y * SIN, (x * SIN + y * COS) / FLAT];
+    // Dots fade out before they reach the menu, the headline, the text and the buttons.
+    const clearOf = (x, y) => texts.reduce((l, b) => l * smooth(2, 28, Math.hypot(Math.max(b.x - x, x - b.x - b.w, 0), Math.max(b.y - y, y - b.y - b.h, 0))), smooth(56, 92, y));
+    const roomAt = (x, y, rx, ry) => x > rx && x < w - rx && y > ry + 64 && y < h - ry && !solid.some((b) => x + rx > b.x && x - rx < b.x + b.w && y + ry > b.y && y - ry < b.y + b.h);
 
     function layout() {
-      const dpr = Math.min(devicePixelRatio || 1, 2), o = hero.getBoundingClientRect(); w = hero.clientWidth; h = hero.clientHeight; R = w < 700 ? 380 : 620;
-      // What has to stay readable: each line of the headline, then the text, the buttons and the laptop.
-      const rects = $$('.hero .up').flatMap((el) => {
+      const dpr = Math.min(devicePixelRatio || 1, 2), o = hero.getBoundingClientRect(); w = hero.clientWidth; h = hero.clientHeight; ring.r = w < 700 ? 42 : 60;
+      // What has to stay readable: each line of the headline, then the text and the buttons. The laptop hides what's behind it.
+      texts = $$('.hero .up').flatMap((el) => {
         const dy = new DOMMatrix(getComputedStyle(el).transform).m42, range = document.createRange(); range.selectNodeContents(el);   // where it will be, not where it slides from
-        const at = (r) => ({ x: r.left - o.left, y: r.top - o.top - dy, w: r.width, h: r.height });
-        return el.matches('h1') ? [...range.getClientRects()].map(at) : [at(range.getBoundingClientRect())];
-      }).filter((r) => r.w).slice(0, CLEAR - 1);
-      clear.fill(0); rects.forEach((r, i) => clear.set([r.x + r.w / 2, r.y + r.h / 2, r.w / 2 + 4, r.h / 2 - (i < rects.length - 3 ? 8 : 0)], i * 4));
-      const m = $('.hero .laptop').getBoundingClientRect(), lid = m.width * .08;
-      solid = [{ x: 0, y: 0, w, h: 70 }, ...rects.map((r) => ({ x: r.x - 12, y: r.y - 6, w: r.w + 24, h: r.h + 12 })), { x: m.left - o.left + lid, y: m.top - o.top - 8, w: m.width - lid * 2, h: m.height + 8 }];
-      // Scatter the names in loose rows, dealt like a shuffled pack so the same one never sits next to itself.
-      floats = []; let pack = []; const data = [], small = w < 700 ? 1.05 : 1;
-      for (let y = 14, row = 0; y < h; y += 14, row++) for (let x = -60 * Math.random(); x < w;) {
-        if (!pack.length) pack = names.map((n, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
-        const i = pack.pop(), n = names[i], font = n.font * small, nw = n.wide * font, nh = TALL / BIG * font;
-        const f = { n, font, w: nw, h: nh, x: x + nw / 2, y: y + (Math.random() - .5) * 11 }, id = floats.push(f) - 1, z = Math.random(), [a, b, c, d] = n.uv;
-        for (const [cx, cy, tu, tv] of [[-1, -1, a, b], [1, -1, c, b], [-1, 1, a, d], [-1, 1, a, d], [1, -1, c, b], [1, 1, c, d]]) data.push(f.x, f.y, cx * nw / 2, cy * nh / 2, tu, tv, id, n.group, z, font);
-        x += nw + 12 + Math.random() * 30;
+        return (el.matches('h1') ? [...range.getClientRects()] : [range.getBoundingClientRect()]).map((r) => ({ x: r.left - o.left, y: r.top - o.top - dy, w: r.width, h: r.height }));
+      }).filter((r) => r.w);
+      const m = $('.hero .laptop').getBoundingClientRect(), lid = m.width * .08, laptop = { x: m.left - o.left + lid, y: m.top - o.top, w: m.width - lid * 2, h: m.height };
+      solid = [...texts, laptop]; field = []; beads = [];
+      const cell = 23;
+      for (let cy = 0; cy < h; cy += cell) for (let cx = 0; cx < w; cx += cell) {
+        const x = cx + Math.random() * cell, y = cy + Math.random() * cell;
+        if (x > laptop.x + 90 && x < laptop.x + laptop.w - 90 && y > laptop.y + 90) continue;
+        field.push({ x, y, colour: Math.floor(Math.random() * COLOURS), z: Math.random(), light: clearOf(x, y), dx: 0, dy: 0, vx: 0, vy: 0, near: 0 });
       }
-      count = data.length / 10; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-      canvas.width = w * dpr; canvas.height = h * dpr; gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(u.size, w, h); gl.uniform1f(u.R, R); gl.uniform1f(u.S, w < 700 ? 34 : 44); gl.uniform1f(u.born, rects[0] ? rects[0].y + 120 : 200);
-      pick(null); lens.D = speed.D = 0; lastPicked = -9; if (!running) draw(0);
+      for (let row = 0; row < ROWS; row++) { const r = ring.r + row * GAP, n = Math.round(TURN * r / 7.5); for (let i = 0; i < n; i++) beads.push({ r, row, a: (i + row % 2 / 2) / n }); }
+      data = new Float32Array((field.length + beads.length) * 7);
+      canvas.width = w * dpr; canvas.height = h * dpr; gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(u.size, w, h); gl.uniform1f(u.dpr, dpr);
+      goal = place(); if (goal) Object.assign(ring, goal, { vx: 0, vy: 0, shown: reduce ? 1 : 0 });
+      if (!running) draw(0);
     }
 
-    // How big the picked name can get, and the nearest spot where it and its explanation are clear of everything.
-    function fit(f) {
-      const wide = Math.min(190, w - 32);
-      for (let s = (w < 700 ? 14 : 12) / f.font; s > 2; s *= .92) {
-        let best = null, near = 1e9; const bw = Math.max(f.w * s, wide), bh = f.h * s + 56;
-        for (let x = -320; x <= 320; x += 10) for (let y = -160; y <= 160; y += 10) {
-          const far = Math.hypot(x, y), a = { x: f.x + x - bw / 2, y: f.y + y - f.h * s / 2, w: bw, h: bh };
-          if (far < near && a.x > 10 && a.x + bw < w - 10 && a.y + bh < h - 10 && !solid.some((b) => hits(a, b))) { near = far; best = { s, x, y }; }
-        }
-        if (best) return best;
+    // A spot on screen with room for the ring, some way from where it is.
+    function place() {
+      let best = null, far = -1; const top = Math.max(scrollY, 0), tall = Math.min(innerHeight, h - top);
+      for (let i = 0; i < 60; i++) {
+        const x = Math.random() * w, y = top + Math.random() * tall; if (!roomAt(x, y, outer() + 14, outer() * .55 + 14)) continue;
+        const d = Math.min(Math.hypot(x - ring.x, y - ring.y), w * .45) + Math.random() * 60; if (d > far) { far = d; best = { x, y }; }
       }
-      return null;
+      return best;
     }
-    let telling;
-    function pick(f) {
-      if (f === picked) return;
-      picked = f; clearTimeout(telling); tip.classList.remove('on'); clear.fill(0, CLEAR * 4 - 4);
-      want = f && (f.fit ||= fit(f)); if (f && !want) picked = null;
-      if (want) {
-        if (Math.abs(lens.D) < .04) { Object.assign(lens, { x: f.x, y: f.y, sx: want.x, sy: want.y }); Object.assign(speed, { x: 0, y: 0, sx: 0, sy: 0 }); }
-        lastPicked = floats.indexOf(f); gl.uniform1f(u.T, want.s * f.font);
-        telling = setTimeout(() => {   // explain it once the pointer has settled
-          const x = f.x + want.x, y = f.y + want.y + f.h * want.s / 2 - 2; tip.textContent = f.n.say; tip.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`; tip.classList.add('on');
-          clear.set([x, y + tip.offsetHeight / 2, tip.offsetWidth / 2, tip.offsetHeight / 2], CLEAR * 4 - 4); if (!running) draw(0);
-        }, reduce ? 0 : 320);
+
+    function step(dt) {
+      clock += dt;
+      if (!pointer && clock > moveOn) { moveOn = clock + 3.4; goal = place(); }
+      const to = pointer || goal, pull = pointer ? 60 : 3.2, drag = pointer ? 13 : 3.1;
+      if (to) for (const [p, v] of [['x', 'vx'], ['y', 'vy']]) { ring[v] += ((to[p] - ring[p]) * pull - ring[v] * drag) * dt; ring[p] += ring[v] * dt; }
+      ring.shown += ((to && clock > 1.2 ? 1 : 0) - ring.shown) * Math.min(dt * 3, 1);
+      if (clock > rain) { rain = clock + 2 + Math.random() * 2; ripple(Math.random() * w, scrollY + Math.random() * innerHeight, .7); }
+      drops = drops.filter((d) => clock - d.t < 5);
+
+      const wide = ring.r * 1.55;
+      for (const d of field) {
+        // How firmly the ring has hold of this dot, by how near it is in the ring's own plane.
+        const [u, v] = level(d.x + d.dx - ring.x, d.y + d.dy - ring.y), far = u * u + v * v, near = d.near = far < wide * wide * 7 ? ring.shown * Math.exp(-far / (wide * wide)) : 0;
+        if (!near && !d.dx && !d.dy) continue;
+        const [sx, sy] = near ? tilt(-v * 1.5, u * 1.5) : [0, 0], home = 9 * (1 - near) ** 2, hold = 9 * near, drag = 3.6 * (1 - near);
+        d.vx += ((sx + ring.vx * .55 - d.vx) * hold - d.dx * home - d.vx * drag) * dt; d.vy += ((sy + ring.vy * .55 - d.vy) * hold - d.dy * home - d.vy * drag) * dt;
+        d.dx += d.vx * dt; d.dy += d.vy * dt;
+        if (!near && Math.abs(d.dx) + Math.abs(d.dy) + Math.abs(d.vx) + Math.abs(d.vy) < .05) d.dx = d.dy = d.vx = d.vy = 0;
       }
-      if (!running && count) draw(0);
     }
-    const ripple = (x, y, power) => { drops.set([x, y, clock, power], nextDrop * 4); nextDrop = (nextDrop + 1) % DROPS; };
+
     function draw(dt) {
-      // Springs, so the lens glides to the next name and everything it stretched bounces a little on its way back.
-      const spring = (n, to, pull, drag) => { if (reduce) { lens[n] = to; return; }
-        for (let left = dt; left > 0; left -= 1 / 120) { const s = Math.min(left, 1 / 120); speed[n] += ((to - lens[n]) * pull - speed[n] * drag) * s; lens[n] += speed[n] * s; } };
-      if (picked) { spring('x', picked.x, 130, 17); spring('y', picked.y, 130, 17); spring('sx', want.x, 130, 17); spring('sy', want.y, 130, 17); }
-      spring('D', picked ? 1 : 0, picked ? 130 : 70, picked ? 13 : 7);
-      gl.uniform1f(u.t, reduce ? 99 : clock); gl.uniform1f(u.picked, lastPicked); gl.uniform1f(u.D, lens.D);
-      gl.uniform4f(u.lens, lens.x, lens.y, lens.sx, lens.sy); gl.uniform4fv(u.drop, drops); gl.uniform4fv(u.clear, clear);
-      gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, count);
+      if (dt) step(dt);
+      let n = 0; const put = (x, y, r, [R, G, B], a) => { data.set([x, y, r, R, G, B, a], n); n += 7; };
+      for (const d of field) {
+        const moved = Math.abs(d.dx) + Math.abs(d.dy) > 3, light = moved ? clearOf(d.x + d.dx, d.y + d.dy) : d.light; if (!light) continue;
+        let x = d.x + d.dx + 4 * Math.sin(d.y * .011 + clock * .55), y = d.y + d.dy + 4 * Math.sin(d.x * .01 + clock * .5), up = 0;
+        for (const q of drops) {
+          const age = clock - q.t, dx = d.x - q.x, dy = d.y - q.y, far = Math.hypot(dx, dy), k = far - age * 210; if (k > 200 || k < -200) continue;
+          const wave = q.power * Math.exp(-k * k / 7000 - age * .62) * smooth(0, 40, far); up += Math.cos(k * .042) * wave; const push = Math.sin(k * .042) * wave * 16 / Math.max(far, 1); x += dx * push; y += dy * push;
+        }
+        put(x, y, (1 + d.z * .9) * (1 + .6 * Math.max(up, 0)) + d.near * .6, pal[d.colour], Math.min(.26 + .5 * d.z * d.z + .9 * Math.max(up, 0) + .4 * d.near, 1) * light);
+      }
+      if (ring.shown > .01) {
+        for (const b of beads) {
+          const part = b.a * COLOURS % 1, edge = Math.min(part, 1 - part) / COLOURS * TURN * b.r;
+          // The outer rows trail behind the inner ones, so the colours bend into arms; nearer dots are bigger and brighter.
+          const angle = b.a * TURN + clock * 1.25 - b.row * (.2 + .12 * Math.sin(clock * .4)), r = b.r * (.7 + .3 * ring.shown), [dx, dy] = tilt(Math.cos(angle) * r, Math.sin(angle) * r), front = (Math.sin(angle) + 1) / 2, x = ring.x + dx, y = ring.y + dy;
+          put(x, y, 1.2 + front * 1.2, pal[Math.floor(b.a * COLOURS)], ring.shown * smooth(.5, 4, edge) * (.38 + .62 * front) * Math.max(clearOf(x, y), .06));
+        }
+      }
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n), gl.DYNAMIC_DRAW); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.POINTS, 0, n / 7);
     }
-    let rain = 2.6;
-    const frame = (now) => { if (!running) return; const dt = Math.min((now - last) / 1000, .1); clock += dt; last = now;
-      if (clock > rain) { rain = clock + 1.7 + Math.random() * 1.6; ripple(Math.random() * w, scrollY + Math.random() * innerHeight, .8 + Math.random() * .4); }
-      draw(dt); requestAnimationFrame(frame); };
+    const ripple = (x, y, power) => { drops.push({ x, y, t: clock, power }); if (drops.length > 10) drops.shift(); };
+    const frame = (now) => { if (!running) return; const dt = Math.min((now - last) / 1000, .04); last = now; if (dt > 0) draw(dt); requestAnimationFrame(frame); };
 
-    let taken = false, trail = null;
+    let letGo;
     const point = (e) => {
-      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; taken = true;
-      if (solid.some((b) => hits({ x, y, w: 1, h: 1 }, b))) return pick(null);
-      if (!trail || Math.hypot(x - trail[0], y - trail[1]) > 80) { trail = [x, y]; ripple(x, y, .55); }
-      // Stay with the picked name while the pointer is on it, though it has moved from where it floats.
-      if (picked && Math.abs(x - picked.x - want.x) < picked.w * want.s / 2 && Math.abs(y - picked.y - want.y) < picked.h * want.s / 2.6) return;
-      let best = null, near = 1e9;
-      for (const f of floats) { const d = Math.hypot(Math.max(Math.abs(f.x - x) - f.w / 2, 0), (f.y - y) * 1.3); if (d < near) { near = d; best = f; } }
-      pick(best);
+      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, laptop = solid[solid.length - 1]; clearTimeout(letGo);
+      if (y < 64 || (x > laptop.x && x < laptop.x + laptop.w && y > laptop.y)) { leave(); return; }   // nothing of the ring would be seen there
+      pointer = { x, y }; if (e.pointerType === 'touch') letGo = setTimeout(leave, 2500);
+      if (!trail || Math.hypot(x - trail[0], y - trail[1]) > 140) { trail = [x, y]; ripple(x, y, .35); }
     };
-    hero.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') point(e); }, { passive: true });
-    hero.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') pick(null); });
-    hero.addEventListener('click', (e) => { if (e.target.closest('a')) return; const r = canvas.getBoundingClientRect(); ripple(e.clientX - r.left, e.clientY - r.top, 1.5); point(e); });
-
-    // Until someone points at the water, bring one of the main names up now and then, so it's clear they can be read.
-    const wander = () => {
-      if (taken || !running || clock < 4) return;
-      const seen = floats.filter((f) => f.n.font > 2.5 && f.y > scrollY + 90 && f.y < scrollY + innerHeight - 110 && f.x > 60 && f.x < w - 60 && !solid.some((b) => hits({ x: f.x - f.w / 2, y: f.y - 8, w: f.w, h: 16 }, b)));
-      if (seen.length) { const f = seen[Math.floor(Math.random() * seen.length)]; ripple(f.x, f.y, 1); pick(f); setTimeout(() => { if (!taken) pick(null); }, 3200); }
-    };
-    const colours = (a, b) => { const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
-      gl.uniform3fv(u.pal, ['#34D27B', a, b, '#FFB057', '#3FD3E0', '#FF7EB6', '#B9B2D9'].flatMap(rgb)); if (!running && count) draw(0); };
+    const leave = () => { if (pointer) { pointer = null; moveOn = clock + 1; goal = { x: ring.x, y: ring.y }; } };
+    const colours = (a, b) => { pal = ['#34D27B', a, b, '#FFB057', '#3FD3E0', '#FF7EB6'].map((x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255)); if (!running && field.length) draw(0); };
     colours('#D978F5', '#6BA5FF'); layout();
     let size = [w, h]; new ResizeObserver(() => { if (hero.clientWidth !== size[0] || hero.clientHeight !== size[1]) { size = [hero.clientWidth, hero.clientHeight]; layout(); } }).observe(hero, { box: 'border-box' });
-    if (!reduce) { showing(canvas, (on) => { running = on; if (on) { last = performance.now(); requestAnimationFrame(frame); } }); setInterval(wander, 5000); }
+    if (!reduce) {
+      hero.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') point(e); }, { passive: true });
+      hero.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') leave(); });
+      hero.addEventListener('click', (e) => { if (e.target.closest('a')) return; const r = canvas.getBoundingClientRect(); ripple(e.clientX - r.left, e.clientY - r.top, 1.3); point(e); });
+      showing(canvas, (on) => { running = on; if (on) { last = performance.now(); requestAnimationFrame(frame); } });
+    }
     return { colours };
   })();
 
@@ -1099,7 +1063,7 @@
     $$('.sw').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', o === b); });
     document.documentElement.style.setProperty('--magenta', b.dataset.a);
     document.documentElement.style.setProperty('--blue', b.dataset.b);
-    water.colours(b.dataset.a, b.dataset.b);
+    dots.colours(b.dataset.a, b.dataset.b);
     const frame = $('#themeFrame'), t = b.dataset.t;
     let img = frame.querySelector(`[data-t="${t}"]`);
     if (!img) { img = Object.assign(new Image(), { src: `images/theme-${t}.webp`, alt: '' }); img.dataset.t = t; frame.append(img); }
