@@ -177,18 +177,24 @@ struct SettingsPage: View {
             Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text("MacDoc \(appVersion)").font(.strong)
-                Text("Made by BaldBit. MIT licensed, as is Sparkle, which installs updates.").font(.note).foregroundStyle(.secondary)
+                Text("© 2026 BaldBit. MIT licensed, as is Sparkle, which installs updates.").font(.note).foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
-            Group {
-                Button { open(SponsorButton.page) } label: {
-                    Label { Text("Sponsor") } icon: { Image(systemName: "heart.fill").foregroundStyle(SponsorButton.pink) }
+            VStack(alignment: .trailing, spacing: Gap.small) {
+                HStack(spacing: Gap.small) {
+                    Button { open(SponsorButton.page) } label: {
+                        Label { Text("Sponsor") } icon: { Image(systemName: "heart.fill").foregroundStyle(SponsorButton.pink) }
+                    }
+                    .help("Sponsor MacDoc on GitHub")
+                    Button("Source code") { open("https://github.com/BaldBit/macdoc") }
+                    Button("GitHub profile") { open("https://github.com/BaldBit") }
+                    Button("Portfolio") { open("https://www.roshanind.dev/") }
                 }
-                .help("Sponsor MacDoc on GitHub")
-                Button("Source code") { open("https://github.com/BaldBit/macdoc") }
-                Button("GitHub profile") { open("https://github.com/BaldBit") }
-                Button("Portfolio") { open("https://www.roshanind.dev/") }
-                Button("Licences") { openLicences() }
+                HStack(spacing: Gap.small) {
+                    Button("Privacy Policy") { open("https://baldbit.github.io/macdoc/privacy.html") }
+                    Button("Terms of Use") { open("https://baldbit.github.io/macdoc/terms.html") }
+                    Button("Licences") { openLicences() }
+                }
             }
             .fixedSize()
         }

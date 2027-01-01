@@ -265,4 +265,4 @@ To try an update before releasing it, build a copy that reads a local feed: `FEE
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Updates use [Sparkle](https://github.com/sparkle-project/Sparkle), also MIT licensed; its licence ships inside the app.
+© 2026 BaldBit. MIT. See [LICENSE](LICENSE), the [Privacy Policy](https://baldbit.github.io/macdoc/privacy.html) and the [Terms of Use](https://baldbit.github.io/macdoc/terms.html). Updates use [Sparkle](https://github.com/sparkle-project/Sparkle), also MIT licensed; its licence ships inside the app.
