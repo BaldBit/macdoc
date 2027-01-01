@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MacDoc: see what filled your Mac, and get the space back</title>
-<meta name="description" content="MacDoc shows what filled your disk, clears caches that are safe to delete, uninstalls apps completely, explains slowdowns, keeps a clipboard history and switches the camera off for every app. Free and open source, for macOS 15 and later.">
+<meta name="description" content="MacDoc shows what filled your disk, clears caches that are safe to delete, uninstalls apps completely and frees memory. Its utilities set the volume of each app, switch VPNs and the camera, show every battery and keep a clipboard history. Free and open source, for macOS 15 and later.">
 <meta name="theme-color" content="#0C0A1A">
 <meta property="og:title" content="MacDoc">
 <meta property="og:description" content="See what filled your Mac. Take the space back. Free and open source.">
@@ -83,6 +83,8 @@
   .mbar .md, .mbar .mr { display: flex; align-items: center; gap: .4em; font-variant-numeric: tabular-nums; }
   .mbar .md { gap: .75em; }
   .mbar svg { width: 1.5em; height: 1.5em; }
+  .mbar .sep { width: 1px; height: 1.3em; margin-left: .15em; background: rgb(255 255 255 / .55); }
+  .mbar .logo path { fill: none; stroke: #fff; stroke-width: 2.8; } .mbar .logo .plus { stroke-width: 2.2; }
   .mbar .trk { fill: none; stroke: rgb(0 0 0 / .45); stroke-width: 2.4; }
   .mbar .use { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 10px 10px; stroke-dasharray: 50.27; stroke-dashoffset: calc(50.27 * (1 - var(--p) / 100)); }
 
@@ -113,7 +115,7 @@
   .head .sub { margin-inline: auto; text-wrap: balance; }
 
   /* Tour: scrolling asks one question at a time, and the picture moves to the answer */
-  .tour { margin-top: 20px; height: calc(100vh + 15 * 38vh); }
+  .tour { margin-top: 20px; height: calc(100vh + 18 * 38vh); }
   .pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: minmax(290px, 3.4fr) 8.6fr; gap: 52px; align-items: center; width: min(1400px, 100% - 64px); margin-inline: auto; padding-top: 56px; }
   .scene { border-top: 1px solid var(--line); }
   .scene:last-child { border-bottom: 1px solid var(--line); }
@@ -132,12 +134,46 @@
   .beats li.on::before { background: var(--tint); }
   .beats p { margin: 0; }
   .shot { display: none; }
-  .stage { position: relative; aspect-ratio: 1180 / 900; max-height: calc(100vh - 130px); width: 100%; margin-inline: auto; border-radius: 14px; overflow: hidden; background: #14122A;
+  .stage { position: relative; aspect-ratio: 2160 / 1716; max-height: calc(100vh - 130px); width: 100%; margin-inline: auto; border-radius: 14px; overflow: hidden; background: #14122A;
     box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 40px 110px rgb(0 0 0 / .6); }
   .cam { position: absolute; inset: 0 0 auto; transform-origin: 0 0; opacity: 0; transition: transform .9s cubic-bezier(.45, .05, .15, 1), opacity .45s; }
   .cam.on { opacity: 1; }
   .cam img { width: 100%; }
   .lit { position: absolute; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 200vmax rgb(8 6 20 / .42), inset 0 0 0 2px var(--tint); transition: left .9s cubic-bezier(.45, .05, .15, 1), top .9s cubic-bezier(.45, .05, .15, 1), width .9s cubic-bezier(.45, .05, .15, 1), height .9s cubic-bezier(.45, .05, .15, 1); }
+
+  /* The two parts of the app */
+  .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 56px; }
+  .part { --c: var(--magenta); display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; text-decoration: none; background: rgb(255 255 255 / .04); border: 1px solid var(--line); transition: transform .3s var(--ease), border-color .3s; }
+  .part:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--c) 55%, transparent); }
+  .part .pic { aspect-ratio: 16 / 10; overflow: hidden; margin: 26px 26px 0; border-radius: 14px 14px 0 0; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+  .part .pic img { width: 100%; }
+  .part .txt { display: flex; flex-direction: column; flex: 1; padding: 10px 32px 30px; }
+  .part h3 { font-size: 30px; } .part p { margin: 8px 0 18px; color: var(--muted); }
+  .part ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; padding: 0; list-style: none; }
+  .part li { padding: 7px 13px; border-radius: 99px; font-size: 14px; line-height: 1.3; background: color-mix(in srgb, var(--c) 15%, transparent); color: #E9E4FA; }
+  .part .go { display: flex; align-items: center; gap: 8px; margin-top: auto; font: 700 17px/1 var(--rounded); color: var(--ink); }
+  .part .go svg { width: 18px; height: 18px; transition: transform .25s var(--ease); } .part:hover .go svg { transform: translateY(3px); }
+  .kicker.tag { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 22px; padding: 11px 18px 11px 14px; border-radius: 99px; font-size: 17px; color: #fff; background: color-mix(in srgb, var(--tint) 24%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 55%, transparent); }
+  .kicker.tag svg { width: 20px; height: 20px; }
+  .block.start { padding-top: 190px; }
+
+  /* Volume: each app has its own, and its own way out */
+  .mixer { display: grid; grid-template-columns: 1fr 1.05fr; gap: 64px; align-items: center; }
+  .mix { padding: 24px 26px 26px; border-radius: 22px; background: #1C1737; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 30px 60px rgb(0 0 0 / .45); }
+  .mix .row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 44px 44px; gap: 4px 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .mix .row:first-child { padding-top: 0; }
+  .mix .tile { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--c); } .mix .tile svg { width: 19px; height: 19px; color: #fff; }
+  .mix b { font: 700 17px/1.3 var(--rounded); }
+  .mix output { text-align: right; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mix button { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: rgb(255 255 255 / .1); color: var(--ink); cursor: pointer; }
+  .mix button:hover { background: rgb(255 255 255 / .18); } .mix button svg { width: 18px; height: 18px; }
+  .mix button .x { display: none; } .mix button[aria-pressed=true] { color: var(--orange); } .mix button[aria-pressed=true] .x { display: block; } .mix button[aria-pressed=true] .w { display: none; }
+  .mix .set { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+  .mix input { width: 100%; height: 44px; margin: 0; accent-color: #3A86FF; color-scheme: dark; cursor: pointer; }
+  .mix select { height: 40px; max-width: 170px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: #2B2549; color: var(--ink); font: 600 14px/1 var(--text); cursor: pointer; }
+  .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0 0; padding: 0; list-style: none; }
+  .ways li { min-height: 92px; padding: 14px 16px; border-radius: 14px; background: rgb(255 255 255 / .05); font-size: 14px; line-height: 1.5; color: var(--muted); }
+  .ways strong { display: block; color: var(--ink); font: 700 15px/1.4 var(--rounded); }
 
   /* Clipboard demo */
   .clipdemo { margin-top: 48px; }
@@ -172,10 +208,11 @@
 
   /* Menu bar: the corner of the screen, close up */
   .corner { display: grid; grid-template-columns: 7fr 5fr; gap: 64px; align-items: center; }
-  .bezel { position: relative; height: 884px; padding: 14px 14px 0 0; border-radius: 0 34px 0 0; background: #05040A; box-shadow: inset -1px 1px 0 rgb(255 255 255 / .2); -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .bezel { position: relative; height: 800px; padding: 14px 14px 0 0; border-radius: 0 34px 0 0; background: #05040A; box-shadow: inset -1px 1px 0 rgb(255 255 255 / .2); -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
   .bezel .in { position: relative; height: 100%; overflow: hidden; border-radius: 0 22px 0 0; background: url(images/wallpaper.webp) 70% 30% / auto 130%; }
   .bezel .mbar { height: 38px; font-size: 15px; padding: 0 20px; gap: 20px; } .bezel .mbar .right { gap: 20px; }
-  .panel { position: absolute; top: 46px; right: 74px; width: 312px; border-radius: 14px; box-shadow: 0 30px 70px rgb(0 0 0 / .6); }
+  .panel { position: absolute; top: 46px; right: 74px; width: 312px; border-radius: 14px; box-shadow: 0 30px 70px rgb(0 0 0 / .6); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+  .panel img { border-radius: 14px; } .panel.on { opacity: 1; visibility: visible; } .panel.gauges { right: 128px; }
   .panel .lit { border-radius: 10px; box-shadow: 0 0 0 100vmax rgb(8 6 20 / .45), inset 0 0 0 2px var(--green); clip-path: none; }
   .panel .clip { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; }
   .points { list-style: none; margin: 34px 0 0; padding: 0; }
@@ -323,7 +360,7 @@
   .guide footer { flex: none; display: flex; align-items: center; gap: 18px; padding: 16px 30px; border-top: 1px solid var(--line); background: #1C1737; }
   .guide footer .button { padding: 14px 24px; }
 
-  @media (max-width: 960px), (max-height: 640px) {
+  @media (max-width: 960px), (max-height: 700px) {
     .tour { height: auto; }
     .pin { position: static; height: auto; display: block; padding: 0; width: min(640px, 100% - 40px); }
     .stage { display: none; }
@@ -340,15 +377,15 @@
   }
   @media (max-width: 899px) {
     .hero .laptop { margin-top: 270px; }
-    .promises, .corner, .camera { grid-template-columns: 1fr; gap: 40px; }
+    .promises, .corner, .camera, .mixer, .parts { grid-template-columns: 1fr; gap: 40px; } .parts { gap: 20px; }
     .camrow { right: 12px; }
     .promises { gap: 18px; }
     .install-steps { grid-template-columns: 1fr 1fr; }
     .install-steps::before { display: none; }
-    .nav nav a:not(.pill) { display: none; }
+    .nav nav a:not(.pill):not(.keep) { display: none; } .nav nav { gap: 16px; }
     .picks { grid-template-columns: 1fr; gap: 0; }
     .picks button { border-top: 0; border-left: 3px solid rgb(255 255 255 / .12); padding: 12px 0 12px 18px; }
-    .bezel { height: 804px; }
+    .bezel { height: 760px; }
   }
   @media (max-width: 640px) {
     #tip { font-size: 13px; }
@@ -366,11 +403,15 @@
     .dbar > span { border-radius: 8px; }
     .freed { text-align: left; }
     .install-steps { grid-template-columns: 1fr; }
-    .bezel { margin-inline: -20px; border-radius: 0 26px 0 0; } .bezel .mbar > b, .bezel .mbar > span:not(.right) { display: none; } .panel { right: 20px; }
+    .bezel { margin-inline: -20px; border-radius: 0 26px 0 0; } .bezel .mbar > b, .bezel .mbar > span:not(.right) { display: none; } .panel, .panel.gauges { right: 20px; }
+    .part .txt { padding: 8px 22px 26px; } .part .pic { margin: 18px 18px 0; } .mix { padding: 18px; } .mix .set { grid-column: 1 / -1; }
     .themes .frame { aspect-ratio: 1 / 1; } .themes .frame img { width: 160%; max-width: none; }
     .guide header { padding: 20px 16px 16px 20px; } .guide .scroll { padding: 18px 20px 22px; }
     .guide footer { padding: 14px 20px; } .guide footer .button { flex: 1; justify-content: center; } .guide footer .note { display: none; }
     .guide li { padding-left: 44px; }
+  }
+  @media (max-width: 380px) {
+    .nav .wrap { width: calc(100% - 28px); } .nav nav { gap: 12px; } .brand { font-size: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -387,9 +428,8 @@
   <div class="wrap">
     <a class="brand" href="#top"><img src="images/icon.png" alt="">MacDoc</a>
     <nav aria-label="Main">
-      <a href="#tour">Tour</a>
-      <a href="#clipboard">Clipboard</a>
-      <a href="#camera">Camera</a>
+      <a class="keep" href="#cleaning">Cleaning</a>
+      <a class="keep" href="#utilities">Utilities</a>
       <a href="#privacy">Privacy</a>
       <a href="https://github.com/BaldBit/macdoc">GitHub</a>
       <a class="sponsor" href="https://github.com/sponsors/BaldBit"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-8.5-5.3-8.5-11.6A4.9 4.9 0 0 1 12 6.3a4.9 4.9 0 0 1 8.5 3.1C20.5 15.7 12 21 12 21z"/></svg>Sponsor</a>
@@ -403,20 +443,38 @@
     <canvas id="water" aria-hidden="true"></canvas>
     <div class="wrap">
       <h1 class="up">See what filled your Mac. Take the space back.</h1>
-      <p class="sub up" style="--d:.12s">MacDoc shows where every gigabyte went, clears the caches that are safe to delete, tells you what slowed your Mac down, and remembers what you copied.</p>
+      <p class="sub up" style="--d:.12s">MacDoc shows where every gigabyte went and clears what’s safe to delete. Its utilities put each app’s volume, your camera, VPNs, batteries and clipboard one click away.</p>
       <div class="actions up" style="--d:.24s">
         <a class="button primary" data-guide href="https://github.com/BaldBit/macdoc/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Mac</a>
-        <a class="button ghost" href="#tour">Take the tour</a>
+        <a class="button ghost" href="#parts">See what it does</a>
       </div>
       <p class="note fine up" style="--d:.3s">Free and open source. macOS 15 or later, Apple silicon or Intel.</p>
-      <div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>MacDoc</b><span>Edit</span><span>Window</span><span>Help</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><img class="appwin" src="images/overview.webp" width="2360" height="2084" alt="MacDoc open on a MacBook: processor, memory, network, storage, VPN, batteries, top apps and a checkup on one screen."></div></div><div class="base"></div></div>
+      <div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>MacDoc</b><span>Edit</span><span>Window</span><span>Help</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><span class="sep"></span><svg class="logo" viewBox="0 0 20 20"><path d="M11.07 2.48A7.6 7.6 0 0 1 15.93 14.75" opacity="1"/><path d="M14.37 16.22A7.6 7.6 0 0 1 6.44 16.72" opacity="0.72"/><path d="M4.71 15.46A7.6 7.6 0 0 1 2.42 10.60" opacity="0.5"/><path d="M2.56 8.46A7.6 7.6 0 0 1 3.78 5.63" opacity="0.85"/><path d="M5.25 4.07A7.6 7.6 0 0 1 8.93 2.48" opacity="0.25"/><path class="plus" d="M10 5.9v8.2M5.9 10h8.2"/></svg><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><img class="appwin" src="images/overview.webp" width="2160" height="1716" alt="MacDoc open on a MacBook: processor, memory, storage, top apps, network and a checkup on one screen."></div></div><div class="base"></div></div>
     </div>
-    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li data-g="0" data-f="3.3"><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li data-g="5" data-f="3.3"><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li data-g="1" data-f="3.3"><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li data-g="3" data-f="2.9"><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li data-g="2" data-f="2.9"><span>Menu bar</span><span class="def">: Small rings show disk and memory at a glance, whatever you’re doing.</span></li><li data-g="4" data-f="2.9"><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li data-g="3" data-f="2.6"><span>Free up memory</span><span class="def">: Quits the apps you haven’t used for a while. You choose which.</span></li><li data-g="2" data-f="2.6"><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li data-g="2" data-f="2.6"><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li data-g="2" data-f="2.6"><span>Camera switch</span><span class="def">: Turns the camera off for every app, no tape needed.</span></li><li data-g="3" data-f="2.3"><span>Camera &amp; mic access</span><span class="def">: See which apps use them, and take back access you gave.</span></li><li data-g="2" data-f="2.6"><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li data-g="1" data-f="2.6"><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li data-g="0" data-f="2.6"><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li data-g="0" data-f="2.6"><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li data-g="0" data-f="2.6"><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li data-g="5" data-f="2.3"><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li data-g="5" data-f="2.3"><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li data-g="5" data-f="2.3"><span>⌘1 to ⌘9</span><span class="def">: Paste any of the first nine items with one key press.</span></li><li data-g="5" data-f="2.3"><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li data-g="5" data-f="2.3"><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li data-g="0" data-f="2.3"><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li data-g="0" data-f="2.3"><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li data-g="3" data-f="2.3"><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li data-g="3" data-f="2.3"><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li data-g="4" data-f="2.3"><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li data-g="4" data-f="2.3"><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li data-g="2" data-f="2.3"><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li data-g="2" data-f="2.3"><span>Network speed</span><span class="def">: Download and upload speed, as it happens.</span></li><li data-g="2" data-f="2.1"><span>Every core</span><span class="def">: A bar for each processor core.</span></li><li data-g="6" data-f="2.3"><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li data-g="6" data-f="2.3"><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li data-g="6" data-f="2.6"><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li data-g="6" data-f="2.3"><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li data-g="0" data-f="2.1"><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li data-g="1" data-f="2.1"><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li data-g="1" data-f="2.1"><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li data-g="3" data-f="2.1"><span>Swap</span><span class="def">: Explains memory moved to disk, and how to get the space back.</span></li><li data-g="6" data-f="2.1"><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
+    <ul class="cloud" id="cloud" aria-label="What MacDoc does"><li data-g="0" data-f="3.3"><span>Clean Up</span><span class="def">: Clears caches that rebuild themselves, after you’ve seen the list.</span></li><li data-g="2" data-f="3.3"><span>Volume per app</span><span class="def">: Turn one app down, or mute it, and leave the others alone.</span></li><li data-g="2" data-f="2.6"><span>Pick a speaker</span><span class="def">: Send each app’s sound to the speaker or headphones you choose.</span></li><li data-g="1" data-f="2.3"><span>Old installers</span><span class="def">: Finds installers you downloaded over a month ago.</span></li><li data-g="0" data-f="2.3"><span>Unused apps</span><span class="def">: Lists apps with no sign of use for three months.</span></li><li data-g="5" data-f="3.3"><span>Clipboard history</span><span class="def">: Press ⌘⇧V in any app to see and paste what you copied before.</span></li><li data-g="1" data-f="3.3"><span>Disk Space</span><span class="def">: One bar and one ring where used plus free adds up to your whole disk.</span></li><li data-g="3" data-f="2.9"><span>Uninstaller</span><span class="def">: Removes an app together with the files it would leave behind.</span></li><li data-g="2" data-f="2.9"><span>Menu bar</span><span class="def">: Gauges for your disk and memory, and an icon with every utility.</span></li><li data-g="4" data-f="2.9"><span>7-day history</span><span class="def">: A reading a minute, so you can see what went wrong and when.</span></li><li data-g="3" data-f="2.6"><span>Free up memory</span><span class="def">: Quits apps you haven’t used for a while, and shows how big ones can use less.</span></li><li data-g="2" data-f="2.6"><span>Keep awake</span><span class="def">: Stops the Mac and its screen from sleeping until you turn it off.</span></li><li data-g="2" data-f="2.6"><span>VPN switches</span><span class="def">: Turn each VPN on or off without opening System Settings.</span></li><li data-g="2" data-f="2.6"><span>Camera switch</span><span class="def">: Turns the camera off for every app, no tape needed.</span></li><li data-g="3" data-f="2.3"><span>Camera &amp; mic use</span><span class="def">: See when your camera is on, and which apps are listening.</span></li><li data-g="2" data-f="2.6"><span>AirPods battery</span><span class="def">: Battery levels for the Mac, earbuds, keyboards and mice.</span></li><li data-g="1" data-f="2.6"><span>Biggest files</span><span class="def">: The largest files on your Mac, each saying what it is.</span></li><li data-g="0" data-f="2.6"><span>Automatic cleaning</span><span class="def">: Clears the safe items by itself when space runs low, at most once a day.</span></li><li data-g="0" data-f="2.6"><span>Docker</span><span class="def">: Unused images and build cache, often several gigabytes.</span></li><li data-g="0" data-f="2.6"><span>Xcode</span><span class="def">: Build data and old device files that Xcode makes again when needed.</span></li><li data-g="5" data-f="2.3"><span>Image viewer</span><span class="def">: Zoom and move around a copied image before you paste it.</span></li><li data-g="5" data-f="2.3"><span>Pinned items</span><span class="def">: Keep an address or a snippet on top until you delete it.</span></li><li data-g="5" data-f="2.3"><span>Plain text paste</span><span class="def">: Press ⇧Return to paste without the formatting.</span></li><li data-g="5" data-f="2.3"><span>Hidden while sharing</span><span class="def">: Clipboard items hide what they say while your screen is shared or recorded.</span></li><li data-g="0" data-f="2.3"><span>Homebrew</span><span class="def">: Old versions Homebrew keeps after an upgrade.</span></li><li data-g="0" data-f="2.3"><span>npm and pnpm</span><span class="def">: Package caches, and packages no project uses any more.</span></li><li data-g="3" data-f="2.3"><span>Startup items</span><span class="def">: See the background helpers apps install, and switch yours off.</span></li><li data-g="3" data-f="2.3"><span>Leftovers</span><span class="def">: Finds files from apps you removed long ago.</span></li><li data-g="4" data-f="2.3"><span>Slowdowns explained</span><span class="def">: Says when the Mac slowed down and which app was likely behind it.</span></li><li data-g="4" data-f="2.3"><span>Battery drain</span><span class="def">: Spots fast drain, in use or asleep.</span></li><li data-g="2" data-f="2.3"><span>Temperature</span><span class="def">: Shows whether your Mac is cool or running hot.</span></li><li data-g="6" data-f="2.3"><span>Five themes</span><span class="def">: MacDoc, Sunset, Ocean, Forest and Graphite.</span></li><li data-g="6" data-f="2.3"><span>No account</span><span class="def">: Nothing to sign up for, and nothing about you sent anywhere.</span></li><li data-g="6" data-f="2.6"><span>Open source</span><span class="def">: MIT licensed. Read it, build it, change it.</span></li><li data-g="6" data-f="2.3"><span>Updates itself</span><span class="def">: Offers each new version and checks its signature before installing.</span></li><li data-g="0" data-f="2.1"><span>Flutter</span><span class="def">: Build caches of your Flutter projects.</span></li><li data-g="1" data-f="2.1"><span>Time Machine snapshots</span><span class="def">: Shows the snapshots macOS keeps on your disk.</span></li><li data-g="1" data-f="2.1"><span>iPhone backups</span><span class="def">: Lists backups for you to review. MacDoc never deletes them.</span></li><li data-g="6" data-f="2.1"><span>Restart reminders</span><span class="def">: A nudge when a restart is what your Mac needs.</span></li></ul>
     <p id="tip" aria-hidden="true"></p>
   </section>
 
-  <section class="wrap block" id="clean">
+  <section class="wrap block" id="parts">
     <div class="head reveal">
+      <h2>Two jobs, one small app.</h2>
+      <p class="sub">MacDoc cleans your Mac, and keeps the small controls you use every day close by.</p>
+    </div>
+    <div class="parts">
+      <a class="part reveal" href="#cleaning" style="--c:var(--magenta)">
+        <div class="pic"><img src="images/cleanup.webp" width="2160" height="1716" loading="lazy" alt="The Clean Up tab, with what MacDoc can clean and what to check first."></div>
+        <div class="txt"><h3>Cleaning</h3><p>Find what fills your disk and memory, and get the room back.</p><ul><li>Caches</li><li>Disk space map</li><li>Unused apps</li><li>Old installers</li><li>Free up memory</li><li>Uninstaller</li><li>7-day history</li></ul><span class="go">See the cleaning <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></div>
+      </a>
+      <a class="part reveal" href="#utilities" style="--c:var(--blue)">
+        <div class="pic"><img src="images/utilities.webp" width="2160" height="1716" loading="lazy" alt="The Utilities tab, with volume, keep awake, clipboard, batteries, VPN, camera and microphone."></div>
+        <div class="txt"><h3>Utilities</h3><p>The switches you reach for, in one tab and one menu bar icon.</p><ul><li>Volume per app</li><li>A speaker per app</li><li>Keep awake</li><li>Camera switch</li><li>VPN switches</li><li>Batteries</li><li>Clipboard history</li></ul><span class="go">See the utilities <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></div>
+      </a>
+    </div>
+  </section>
+
+  <section class="wrap block start" id="cleaning">
+    <div class="head reveal">
+      <p class="kicker tag" style="--tint:var(--magenta)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.7 4.8L16.5 9.5l-4.8 1.7L10 16l-1.7-4.8L3.5 9.5l4.8-1.7zM18 13l1 2.8 2.8 1-2.8 1L18 20.6l-1-2.8-2.8-1 2.8-1z"/></svg>Cleaning</p>
       <h2>Watch the free space come back.</h2>
       <p class="sub">MacDoc clears caches and leftovers you don’t need, shows you each one first, and counts the space as the disk reports it.</p>
     </div>
@@ -466,7 +524,7 @@
   <section class="block" id="tour">
     <div class="wrap head reveal">
       <h2>Ask your Mac what’s going on.</h2>
-      <p class="sub">Five questions every Mac owner asks, and where MacDoc shows the answer.</p>
+      <p class="sub">Six questions every Mac owner asks, and where MacDoc shows the answer.</p>
     </div>
     <div class="tour" id="tourTrack">
       <div class="pin">
@@ -474,121 +532,156 @@
         <article class="scene on" style="--tint:var(--magenta)">
           <h3><button type="button">Where did my space go?</button></h3>
           <div class="beats"><ol>
-            <li data-box="0.028,0.137,0.942,0.1" data-z="1">
-              <div class="shot"><img src="images/space.webp" width="2360" height="2132" loading="lazy" alt="The Disk Space tab: Used plus free adds up to your whole disk, so nothing hides as “System Data”." style="--z:1.35; --cx:0.376; --cy:0.187"></div>
+            <li data-box="0.028,0.175,0.944,0.095" data-z="1">
+              <div class="shot"><img src="images/space.webp" width="2160" height="1716" loading="lazy" alt="The Disk Space tab: Used plus free adds up to your whole disk, so nothing hides as “System Data”." style="--z:1.35; --cx:0.378; --cy:0.222"></div>
               <p>Used plus free adds up to your whole disk, so nothing hides as “System Data”.</p>
             </li>
-            <li data-box="0.03,0.247,0.94,0.155" data-z="1">
-              <div class="shot"><img src="images/space.webp" width="2360" height="2132" loading="lazy" alt="The Disk Space tab: Each part says how big it is, what’s in it, and whether it can go." style="--z:1.35; --cx:0.378; --cy:0.325"></div>
-              <p>Each part says how big it is, what’s in it, and whether it can go.</p>
-            </li>
-            <li data-box="0.055,0.497,0.355,0.372" data-z="1.6">
-              <div class="shot"><img src="images/space.webp" width="2360" height="2132" loading="lazy" alt="The Disk Space tab: Click into the ring, folder by folder, until you find what grew." style="--z:2.59; --cx:0.232; --cy:0.683"></div>
+            <li data-box="0.055,0.318,0.39,0.41" data-z="1.5">
+              <div class="shot"><img src="images/space.webp" width="2160" height="1716" loading="lazy" alt="The Disk Space tab: Click into the ring, folder by folder, until you find what grew." style="--z:1.71; --cx:0.250; --cy:0.523"></div>
               <p>Click into the ring, folder by folder, until you find what grew.</p>
+            </li>
+            <li data-box="0.448,0.292,0.518,0.452" data-z="1.3">
+              <div class="shot"><img src="images/space.webp" width="2160" height="1716" loading="lazy" alt="The Disk Space tab: Each part says how big it is, what’s in it, and whether it can go." style="--z:1.55; --cx:0.707; --cy:0.518"></div>
+              <p>Each part says how big it is, what’s in it, and whether it can go.</p>
             </li>
           </ol></div>
         </article>
         <article class="scene" style="--tint:var(--green)">
           <h3><button type="button">What can I safely delete?</button></h3>
           <div class="beats"><ol>
-            <li data-box="0.02,0.313,0.475,0.367" data-z="1.2">
-              <div class="shot"><img src="images/cleanup.webp" width="2360" height="1860" loading="lazy" alt="The Clean Up tab: MacDoc finds caches that rebuild themselves, from Docker and Xcode to everyday apps." style="--z:1.94; --cx:0.258; --cy:0.496"></div>
+            <li data-box="0.037,0.332,0.456,0.294" data-z="1.3">
+              <div class="shot"><img src="images/cleanup.webp" width="2160" height="1716" loading="lazy" alt="The Clean Up tab: MacDoc finds caches that rebuild themselves, from Docker and Xcode to everyday apps." style="--z:2.11; --cx:0.265; --cy:0.479"></div>
               <p>MacDoc finds caches that rebuild themselves, from Docker and Xcode to everyday apps.</p>
             </li>
-            <li data-box="0.506,0.313,0.474,0.12" data-z="1.6">
-              <div class="shot"><img src="images/cleanup.webp" width="2360" height="1860" loading="lazy" alt="The Clean Up tab: Anything you should look at first is kept apart, and Details lists exactly what gets deleted." style="--z:1.94; --cx:0.743; --cy:0.373"></div>
+            <li data-box="0.507,0.332,0.456,0.17" data-z="1.5">
+              <div class="shot"><img src="images/cleanup.webp" width="2160" height="1716" loading="lazy" alt="The Clean Up tab: Anything you should look at first is kept apart, and Details lists exactly what gets deleted." style="--z:2.11; --cx:0.735; --cy:0.417"></div>
               <p>Anything you should look at first is kept apart, and Details lists exactly what gets deleted.</p>
             </li>
-            <li data-box="0.775,0.735,0.207,0.048" data-z="1.6">
-              <div class="shot"><img src="images/cleanup.webp" width="2360" height="1860" loading="lazy" alt="The Clean Up tab: Nothing goes until you’ve reviewed the list and confirmed." style="--z:2.60; --cx:0.879; --cy:0.759"></div>
+            <li data-box="0.765,0.742,0.222,0.046" data-z="1.6">
+              <div class="shot"><img src="images/cleanup.webp" width="2160" height="1716" loading="lazy" alt="The Clean Up tab: Nothing goes until you’ve reviewed the list and confirmed." style="--z:2.60; --cx:0.876; --cy:0.765"></div>
               <p>Nothing goes until you’ve reviewed the list and confirmed.</p>
             </li>
           </ol></div>
         </article>
-        <article class="scene" style="--tint:var(--blue)">
-          <h3><button type="button">What’s using all my memory?</button></h3>
+        <article class="scene" style="--tint:#14C4D6">
+          <h3><button type="button">What have I forgotten about?</button></h3>
           <div class="beats"><ol>
-            <li data-box="0.02,0.127,0.961,0.133" data-z="1">
-              <div class="shot"><img src="images/apps.webp" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: Memory, processor and swap, in words instead of columns." style="--z:1.35; --cx:0.368; --cy:0.194"></div>
-              <p>Memory, processor and swap, in words instead of columns.</p>
+            <li data-box="0.022,0.319,0.314,0.314" data-z="1.6">
+              <div class="shot"><img src="images/review.webp" width="2160" height="1716" loading="lazy" alt="The Check yourself tab: Apps that show no sign of use for three months." style="--z:2.23; --cx:0.179; --cy:0.476"></div>
+              <p>Apps that show no sign of use for three months.</p>
             </li>
-            <li data-box="0.02,0.39,0.961,0.25" data-z="1">
-              <div class="shot"><img src="images/apps.webp" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: Each app is one row, with all its helper processes added together." style="--z:1.35; --cx:0.368; --cy:0.515"></div>
-              <p>Each app is one row, with all its helper processes added together.</p>
+            <li data-box="0.35,0.319,0.614,0.314" data-z="1.2">
+              <div class="shot"><img src="images/review.webp" width="2160" height="1716" loading="lazy" alt="The Check yourself tab: Installers from long ago, and the biggest things in Downloads." style="--z:1.56; --cx:0.657; --cy:0.476"></div>
+              <p>Installers from long ago, and the biggest things in Downloads.</p>
             </li>
-            <li data-box="0.02,0.276,0.961,0.058" data-z="1">
-              <div class="shot"><img src="images/apps.webp" width="2360" height="1800" loading="lazy" alt="The Apps and Memory tab: Quit the apps you haven’t touched for 30 minutes. They can still ask to save your work." style="--z:1.35; --cx:0.368; --cy:0.305"></div>
-              <p>Quit the apps you haven’t touched for 30 minutes. They can still ask to save your work.</p>
+            <li data-box="0.022,0.642,0.942,0.063" data-z="1">
+              <div class="shot"><img src="images/review.webp" width="2160" height="1716" loading="lazy" alt="The Check yourself tab: The Trash and old backups too. MacDoc never deletes any of these by itself." style="--z:1.35; --cx:0.372; --cy:0.673"></div>
+              <p>The Trash and old backups too. MacDoc never deletes any of these by itself.</p>
+            </li>
+          </ol></div>
+        </article>
+        <article class="scene" style="--tint:#9B7BFF">
+          <h3><button type="button">How do I get memory back?</button></h3>
+          <div class="beats"><ol>
+            <li data-box="0.037,0.336,0.456,0.317" data-z="1.3">
+              <div class="shot"><img src="images/memory.webp" width="2160" height="1716" loading="lazy" alt="The Free up memory tab: See which apps hold the most. The ones you left alone for 30 minutes are ticked." style="--z:2.11; --cx:0.265; --cy:0.495"></div>
+              <p>See which apps hold the most. The ones you left alone for 30 minutes are ticked.</p>
+            </li>
+            <li data-box="0.738,0.289,0.231,0.042" data-z="1.6">
+              <div class="shot"><img src="images/memory.webp" width="2160" height="1716" loading="lazy" alt="The Free up memory tab: Quit them together. Each one can still ask you to save your work." style="--z:2.60; --cx:0.854; --cy:0.310"></div>
+              <p>Quit them together. Each one can still ask you to save your work.</p>
+            </li>
+            <li data-box="0.507,0.337,0.457,0.278" data-z="1.4">
+              <div class="shot"><img src="images/memory.webp" width="2160" height="1716" loading="lazy" alt="The Free up memory tab: For big apps, MacDoc shows the settings that make them use less." style="--z:2.10; --cx:0.736; --cy:0.476"></div>
+              <p>For big apps, MacDoc shows the settings that make them use less.</p>
             </li>
           </ol></div>
         </article>
         <article class="scene" style="--tint:var(--orange)">
           <h3><button type="button">How do I remove an app completely?</button></h3>
           <div class="beats"><ol>
-            <li data-box="0.27,0.303,0.46,0.127" data-z="1.5">
-              <div class="shot"><img src="images/uninstall.webp" width="2360" height="1800" loading="lazy" alt="The uninstall window: MacDoc finds the caches, settings and helpers an app would leave behind." style="--z:2.09; --cx:0.500; --cy:0.367"></div>
+            <li data-box="0.252,0.318,0.497,0.155" data-z="1.5">
+              <div class="shot"><img src="images/uninstall.webp" width="2160" height="1716" loading="lazy" alt="The uninstall window: MacDoc finds the caches, settings and helpers an app would leave behind." style="--z:1.93; --cx:0.500; --cy:0.396"></div>
               <p>MacDoc finds the caches, settings and helpers an app would leave behind.</p>
             </li>
-            <li data-box="0.27,0.434,0.46,0.065" data-z="1.6">
-              <div class="shot"><img src="images/uninstall.webp" width="2360" height="1800" loading="lazy" alt="The uninstall window: Files that only share the app’s name are left for you to decide." style="--z:2.09; --cx:0.500; --cy:0.467"></div>
+            <li data-box="0.252,0.478,0.497,0.07" data-z="1.6">
+              <div class="shot"><img src="images/uninstall.webp" width="2160" height="1716" loading="lazy" alt="The uninstall window: Files that only share the app’s name are left for you to decide." style="--z:1.93; --cx:0.500; --cy:0.513"></div>
               <p>Files that only share the app’s name are left for you to decide.</p>
             </li>
-            <li data-box="0.573,0.559,0.148,0.029" data-z="1.6">
-              <div class="shot"><img src="images/uninstall.webp" width="2360" height="1800" loading="lazy" alt="The uninstall window: It all goes to the Trash, so you can still put it back." style="--z:2.60; --cx:0.647; --cy:0.574"></div>
+            <li data-box="0.566,0.554,0.175,0.036" data-z="1.6">
+              <div class="shot"><img src="images/uninstall.webp" width="2160" height="1716" loading="lazy" alt="The uninstall window: It all goes to the Trash, so you can still put it back." style="--z:2.60; --cx:0.653; --cy:0.572"></div>
               <p>It all goes to the Trash, so you can still put it back.</p>
             </li>
           </ol></div>
         </article>
-        <article class="scene" style="--tint:#14C4D6">
-          <h3><button type="button">What happened while I was away?</button></h3>
+        <article class="scene" style="--tint:#FF7EB6">
+          <h3><button type="button">What slowed my Mac down?</button></h3>
           <div class="beats"><ol>
-            <li data-box="0.02,0.142,0.961,0.32" data-z="1">
-              <div class="shot"><img src="images/history.webp" width="2360" height="1800" loading="lazy" alt="The History tab: One reading a minute for 7 days: processor, memory, free space and battery." style="--z:1.35; --cx:0.368; --cy:0.302"></div>
+            <li data-box="0.022,0.139,0.956,0.28" data-z="1">
+              <div class="shot"><img src="images/history.webp" width="2160" height="1716" loading="lazy" alt="The History tab: One reading a minute for 7 days: processor, memory, free space and battery." style="--z:1.35; --cx:0.372; --cy:0.279"></div>
               <p>One reading a minute for 7 days: processor, memory, free space and battery.</p>
             </li>
-            <li data-box="0.02,0.505,0.961,0.222" data-z="1">
-              <div class="shot"><img src="images/history.webp" width="2360" height="1800" loading="lazy" alt="The History tab: Slowdowns, lost space and fast battery drain, told in plain words." style="--z:1.35; --cx:0.368; --cy:0.616"></div>
+            <li data-box="0.022,0.478,0.956,0.226" data-z="1">
+              <div class="shot"><img src="images/history.webp" width="2160" height="1716" loading="lazy" alt="The History tab: Slowdowns, lost space and fast battery drain, told in plain words." style="--z:1.35; --cx:0.372; --cy:0.591"></div>
               <p>Slowdowns, lost space and fast battery drain, told in plain words.</p>
             </li>
-            <li data-box="0.02,0.505,0.5,0.052" data-z="1.6">
-              <div class="shot"><img src="images/history.webp" width="2360" height="1800" loading="lazy" alt="The History tab: And, when it can tell, the app most likely behind it." style="--z:1.84; --cx:0.270; --cy:0.531"></div>
+            <li data-box="0.037,0.49,0.5,0.05" data-z="1.5">
+              <div class="shot"><img src="images/history.webp" width="2160" height="1716" loading="lazy" alt="The History tab: And, when it can tell, the app most likely behind it." style="--z:1.92; --cx:0.287; --cy:0.515"></div>
               <p>And, when it can tell, the app most likely behind it.</p>
             </li>
           </ol></div>
         </article>
         </div>
-        <div class="stage" id="stage" aria-hidden="true"><div class="cam on" data-h="0.9034"><img src="images/space.webp" width="2360" height="2132" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7881"><img src="images/cleanup.webp" width="2360" height="1860" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/apps.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/uninstall.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7627"><img src="images/history.webp" width="2360" height="1800" alt="" loading="lazy" decoding="async"></div></div>
+        <div class="stage" id="stage" aria-hidden="true"><div class="cam on" data-h="0.7944"><img src="images/space.webp" width="2160" height="1716" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7944"><img src="images/cleanup.webp" width="2160" height="1716" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7944"><img src="images/review.webp" width="2160" height="1716" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7944"><img src="images/memory.webp" width="2160" height="1716" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7944"><img src="images/uninstall.webp" width="2160" height="1716" alt="" loading="lazy" decoding="async"></div><div class="cam" data-h="0.7944"><img src="images/history.webp" width="2160" height="1716" alt="" loading="lazy" decoding="async"></div></div>
       </div>
     </div>
   </section>
 
-  <section class="wrap block" id="clipboard">
-    <div class="head reveal">
-      <h2>Copied it an hour ago? It’s still here.</h2>
-      <p class="sub">Text, images and files you copied, one shortcut away. It’s off until you switch it on, it stays on your Mac, and passwords your password manager marks as private are never kept.</p>
+  <section class="wrap block start" id="utilities">
+    <div class="head reveal" style="margin-bottom:70px">
+      <p class="kicker tag" style="--tint:var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>Utilities</p>
+      <h2>The switches you use every day, in one place.</h2>
+      <p class="sub">They have their own tab in the app, and their own icon in the menu bar.</p>
     </div>
-    <div class="clipdemo" id="clipdemo" data-step="1">
-      <div aria-hidden="true"><div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>Mail</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><div class="mail"><div class="bar"><i></i><i></i><i></i></div><div class="f"><span>To:</span> Maya</div><div class="f"><span>Subject:</span> The view from the top</div><div class="b"><p>Hi Maya, we made it! Here’s the photo I promised:</p><img class="pasted" src="images/wallpaper.webp" alt=""><span class="caret"></span></div></div><div class="pop"><img class="c1" src="images/clip-1.webp" width="720" height="880" alt="" loading="lazy"><img class="c3" src="images/clip-3.webp" width="720" height="880" alt="" loading="lazy"><img class="cm" src="images/clip-masked.webp" width="720" height="880" alt="" loading="lazy"></div><img class="big" src="images/viewer.webp" width="1280" height="960" alt="" loading="lazy"><div class="share">Screen is being shared</div></div></div><div class="base"></div></div>
-      <div class="keys" id="keys"></div></div>
-      <ul class="picks"><li><button type="button" data-step="1" aria-pressed="true"><b>Open it anywhere</b>⌘⇧V brings up what you copied, right under your cursor.</button></li><li><button type="button" data-step="2" aria-pressed="false"><b>Pick</b>Arrows to choose, ⌘1 to ⌘9 for one of the first nine, or type to search.</button></li><li><button type="button" data-step="3" aria-pressed="false"><b>Look closer</b>Space opens a copied image bigger. Zoom in and move around.</button></li><li><button type="button" data-step="4" aria-pressed="false"><b>Paste</b>Return puts it where you were typing. Pinned items stay for next time.</button></li><li><button type="button" data-step="5" aria-pressed="false"><b>Share safely</b>While your screen is shared, items hide what they say.</button></li></ul>
+    <div class="corner">
+      <div class="bezel reveal" aria-hidden="true"><div class="in"><div class="mbar"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><span class="sep"></span><svg class="logo" viewBox="0 0 20 20"><path d="M11.07 2.48A7.6 7.6 0 0 1 15.93 14.75" opacity="1"/><path d="M14.37 16.22A7.6 7.6 0 0 1 6.44 16.72" opacity="0.72"/><path d="M4.71 15.46A7.6 7.6 0 0 1 2.42 10.60" opacity="0.5"/><path d="M2.56 8.46A7.6 7.6 0 0 1 3.78 5.63" opacity="0.85"/><path d="M5.25 4.07A7.6 7.6 0 0 1 8.93 2.48" opacity="0.25"/><path class="plus" d="M10 5.9v8.2M5.9 10h8.2"/></svg><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div>
+        <div class="panel tools on"><img src="images/panel-utilities.webp" width="640" height="1386" alt="" loading="lazy"><div class="clip"><div class="lit"></div></div></div>
+        <div class="panel gauges"><img src="images/panel-system.webp" width="640" height="888" alt="" loading="lazy"><div class="clip"><div class="lit"></div></div></div></div></div>
+      <div>
+        <h2 class="reveal">Always one click away.</h2>
+        <p class="sub reveal">Two icons in the menu bar: gauges for your disk and memory, and MacDoc’s own icon for the utilities. Choose in Settings what they show.</p>
+        <ul class="points reveal" id="points">
+          <li><button type="button" data-panel="tools" data-box="0.03,0.099,0.95,0.21" aria-pressed="true"><b>A volume for each app</b>Turn down the music and keep the call. Or send them to different speakers.</button></li>
+          <li><button type="button" data-panel="tools" data-box="0.03,0.334,0.94,0.058" aria-pressed="false"><b>Keep awake</b>No sleeping mid-download or mid-presentation.</button></li>
+          <li><button type="button" data-panel="tools" data-box="0.03,0.415,0.94,0.094" aria-pressed="false"><b>The camera switch</b>Off for every app, and a look at who’s using the microphone.</button></li>
+          <li><button type="button" data-panel="tools" data-box="0.03,0.534,0.94,0.146" aria-pressed="false"><b>A switch for each VPN</b>Connect without opening System Settings.</button></li>
+          <li><button type="button" data-panel="tools" data-box="0.03,0.707,0.94,0.196" aria-pressed="false"><b>Every battery</b>The Mac, your headphones, keyboard and mouse.</button></li>
+          <li><button type="button" data-panel="tools" data-box="0.585,0.02,0.375,0.052" aria-pressed="false"><b>Your clipboard</b>The history, one click away when it’s switched on.</button></li>
+          <li><button type="button" data-panel="gauges" data-box="0.03,0.32,0.94,0.235" aria-pressed="false"><b>Processor, memory and disk</b>Behind the gauges: what’s in use, and what can be cleaned.</button></li>
+        </ul>
+      </div>
     </div>
   </section>
 
-  <section class="wrap block" id="menubar">
-    <div class="corner">
-      <div class="bezel reveal" aria-hidden="true"><div class="in"><div class="mbar"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div>
-        <div class="panel"><img src="images/panel.webp" width="640" height="1684" alt="" loading="lazy"><div class="clip"><div class="lit" id="panelLit"></div></div></div></div></div>
+  <section class="wrap block" id="volume">
+    <div class="mixer">
       <div>
-        <h2 class="reveal">Always one glance away.</h2>
-        <p class="sub reveal">Two small rings in the menu bar show how full your disk and memory are. Click them for the rest.</p>
-        <ul class="points reveal" id="points">
-          <li><button type="button" data-box="0.0219,0.1698,0.9563,0.1306" aria-pressed="true"><b>Processor, memory and disk</b>What’s in use right now, and what needs attention.</button></li>
-          <li><button type="button" data-box="0.0219,0.3206,0.9563,0.1164" aria-pressed="false"><b>A switch for each VPN</b>Connect without opening System Settings.</button></li>
-          <li><button type="button" data-box="0.0219,0.4656,0.9563,0.1425" aria-pressed="false"><b>Every battery</b>The Mac, your headphones, keyboard and mouse.</button></li>
-          <li><button type="button" data-box="0.0219,0.6247,0.9563,0.0855" aria-pressed="false"><b>The camera switch</b>Off for every app, and a look at who’s using the microphone.</button></li>
-          <li><button type="button" data-box="0.0219,0.7244,0.9563,0.0546" aria-pressed="false"><b>Keep awake</b>No sleeping mid-download or mid-presentation.</button></li>
-          <li><button type="button" data-box="0.6000,0.0142,0.3656,0.0404" aria-pressed="false"><b>Your clipboard</b>The history, one click away when it’s switched on.</button></li>
+        <h2 class="reveal">Turn down one app, not your whole Mac.</h2>
+        <p class="sub reveal">macOS has one volume for everything. MacDoc gives each app its own, and its own way out. Try it.</p>
+        <ul class="facts reveal">
+          <li><b>A speaker for each app</b>Keep the call in your headphones and let the music play in the room.</li>
+          <li><b>It remembers</b>An app goes back to the speaker you chose, also when you plug that speaker in again.</li>
+          <li><b>Only what you change</b>macOS asks for your permission the first time. Sound is never saved or sent anywhere, and apps you leave alone aren’t touched.</li>
         </ul>
+      </div>
+      <div class="mix reveal" id="mix" role="group" aria-label="Volume example">
+        <div class="row" data-app="Video call"><span class="tile" style="--c:#23A45C" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="7" width="12" height="10" rx="2.5"/><path d="M16.5 11l4.5-3v8l-4.5-3z"/></svg></span><b>Video call</b><output for="vol0">100%</output><button type="button" aria-pressed="false" aria-label="Mute Video call"><svg class="w" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="x" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <div class="set"><input type="range" id="vol0" min="0" max="100" value="100" aria-label="Volume of Video call"><select aria-label="Where Video call plays"><option selected>Headphones</option><option>Speakers</option></select></div></div>
+        <div class="row" data-app="Music"><span class="tile" style="--c:#E8467C" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 5l11-2v12.5a3 3 0 1 1-2-2.8V6.5l-7 1.3v9.7a3 3 0 1 1-2-2.8z"/></svg></span><b>Music</b><output for="vol1">45%</output><button type="button" aria-pressed="false" aria-label="Mute Music"><svg class="w" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="x" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <div class="set"><input type="range" id="vol1" min="0" max="100" value="45" aria-label="Volume of Music"><select aria-label="Where Music plays"><option>Headphones</option><option selected>Speakers</option></select></div></div>
+        <div class="row" data-app="Browser"><span class="tile" style="--c:#3A86FF" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm4.5 4.5l-2.7 6.3-6.3 2.7 2.7-6.3z"/></svg></span><b>Browser</b><output for="vol2">80%</output><button type="button" aria-pressed="true" aria-label="Mute Browser"><svg class="w" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="x" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <div class="set"><input type="range" id="vol2" min="0" max="100" value="80" aria-label="Volume of Browser"><select aria-label="Where Browser plays"><option selected>Headphones</option><option>Speakers</option></select></div></div>
+        <ul class="ways" aria-live="polite"><li><strong>Headphones</strong><span></span></li><li><strong>Speakers</strong><span></span></li></ul>
       </div>
     </div>
   </section>
@@ -614,9 +707,21 @@
           <li><b>Already on a call?</b>macOS lets a running picture carry on, so MacDoc names the app and offers to quit it.</li>
           <li><b>Back when you want it</b>Switch it on again and open apps find the camera, without reopening them.</li>
           <li><b>Quick or strict</b>One click with no password, or a macOS profile that only an administrator can undo.</li>
-          <li><b>Who’s listening</b>See which apps are using the microphone, and take back access you gave.</li>
+          <li><b>Who’s listening</b>See which apps are using the microphone, and open the settings where you can take access back.</li>
         </ul>
       </div>
+    </div>
+  </section>
+
+  <section class="wrap block" id="clipboard">
+    <div class="head reveal">
+      <h2>Copied it an hour ago? It’s still here.</h2>
+      <p class="sub">Text, images and files you copied, one shortcut away. It’s off until you switch it on, it stays on your Mac, and passwords your password manager marks as private are never kept.</p>
+    </div>
+    <div class="clipdemo" id="clipdemo" data-step="1">
+      <div aria-hidden="true"><div class="laptop "><div class="lid"><div class="scr"><div class="mbar"><b>Mail</b><span>File</span><span>Edit</span><span>View</span><span class="right"><span class="md"><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use disk" cx="10" cy="10" r="8" style="--p:93"/><rect x="6" y="7.5" width="8" height="5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.8 10.9h2" stroke="currentColor" stroke-width="1.1"/></svg><span class="pv">93%</span></span><span class="mr"><svg viewBox="0 0 20 20"><circle class="trk" cx="10" cy="10" r="8"/><circle class="use mem" cx="10" cy="10" r="8" style="--p:66"/><rect x="6" y="8" width="8" height="4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 12v1.2M10 12v1.2M12.5 12v1.2" stroke="currentColor" stroke-width="1"/></svg><span class="pv">66%</span></span><span class="sep"></span><svg class="logo" viewBox="0 0 20 20"><path d="M11.07 2.48A7.6 7.6 0 0 1 15.93 14.75" opacity="1"/><path d="M14.37 16.22A7.6 7.6 0 0 1 6.44 16.72" opacity="0.72"/><path d="M4.71 15.46A7.6 7.6 0 0 1 2.42 10.60" opacity="0.5"/><path d="M2.56 8.46A7.6 7.6 0 0 1 3.78 5.63" opacity="0.85"/><path d="M5.25 4.07A7.6 7.6 0 0 1 8.93 2.48" opacity="0.25"/><path class="plus" d="M10 5.9v8.2M5.9 10h8.2"/></svg><svg class="vpn" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 4.8-3.4 8.6-8 10-4.6-1.4-8-5.2-8-10v-6z" fill="#34D27B" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span><span>Tue 9:41</span></span></div><div class="mail"><div class="bar"><i></i><i></i><i></i></div><div class="f"><span>To:</span> Maya</div><div class="f"><span>Subject:</span> The view from the top</div><div class="b"><p>Hi Maya, we made it! Here’s the photo I promised:</p><img class="pasted" src="images/wallpaper.webp" alt=""><span class="caret"></span></div></div><div class="pop"><img class="c1" src="images/clip-1.webp" width="720" height="880" alt="" loading="lazy"><img class="c3" src="images/clip-3.webp" width="720" height="880" alt="" loading="lazy"><img class="cm" src="images/clip-masked.webp" width="720" height="880" alt="" loading="lazy"></div><img class="big" src="images/viewer.webp" width="1280" height="960" alt="" loading="lazy"><div class="share">Screen is being shared</div></div></div><div class="base"></div></div>
+      <div class="keys" id="keys"></div></div>
+      <ul class="picks"><li><button type="button" data-step="1" aria-pressed="true"><b>Open it anywhere</b>⌘⇧V brings up what you copied, right under your cursor.</button></li><li><button type="button" data-step="2" aria-pressed="false"><b>Pick</b>Arrows to choose, ⌘1 to ⌘9 for one of the first nine, or type to search.</button></li><li><button type="button" data-step="3" aria-pressed="false"><b>Look closer</b>Space opens a copied image bigger. Zoom in and move around.</button></li><li><button type="button" data-step="4" aria-pressed="false"><b>Paste</b>Return puts it where you were typing. Pinned items stay for next time.</button></li><li><button type="button" data-step="5" aria-pressed="false"><b>Share safely</b>While your screen is shared, items hide what they say.</button></li></ul>
     </div>
   </section>
 
@@ -626,7 +731,7 @@
       <p class="sub">Five themes for the whole app. Try one: this page changes with it.</p>
     </div>
     <div class="swatches reveal" role="group" aria-label="Theme"><button class="sw on" type="button" data-t="macdoc" data-a="#D33AF0" data-b="#3A86FF" aria-pressed="true" style="--a:#D33AF0; --b:#3A86FF"><span></span>MacDoc</button><button class="sw" type="button" data-t="sunset" data-a="#F5548C" data-b="#FF9933" aria-pressed="false" style="--a:#F5548C; --b:#FF9933"><span></span>Sunset</button><button class="sw" type="button" data-t="ocean" data-a="#21CCD9" data-b="#3373FF" aria-pressed="false" style="--a:#21CCD9; --b:#3373FF"><span></span>Ocean</button><button class="sw" type="button" data-t="forest" data-a="#4DD973" data-b="#1AA69E" aria-pressed="false" style="--a:#4DD973; --b:#1AA69E"><span></span>Forest</button><button class="sw" type="button" data-t="graphite" data-a="#B8B8B8" data-b="#737373" aria-pressed="false" style="--a:#B8B8B8; --b:#737373"><span></span>Graphite</button></div>
-    <div class="themes reveal"><div class="frame" id="themeFrame"><img class="on" data-t="macdoc" src="images/overview.webp" width="2360" height="2084" loading="lazy" alt="MacDoc’s Overview in the chosen theme."></div></div>
+    <div class="themes reveal"><div class="frame" id="themeFrame"><img class="on" data-t="macdoc" src="images/overview.webp" width="2160" height="1716" loading="lazy" alt="MacDoc’s Overview in the chosen theme."></div></div>
   </section>
 
   <section class="private" id="privacy">
@@ -635,7 +740,7 @@
       <h2 class="reveal" style="text-align:center">Your Mac stays yours.</h2>
       <p class="sub reveal" style="text-align:center; margin-inline:auto">MacDoc has no account and no analytics. It reads your disk and your system on your Mac, and that is where everything stays.</p>
       <div class="promises">
-        <div class="card reveal" style="--c:var(--green)"><h3>Nothing sent anywhere</h3><p>No tracking, no telemetry. Once a day it asks GitHub if there's a new version, and you can turn that off. Your history and clipboard stay on your Mac, and you can switch both off. The source is there for anyone to check.</p></div>
+        <div class="card reveal" style="--c:var(--green)"><h3>Nothing sent anywhere</h3><p>No tracking, no telemetry. Once a day it asks GitHub if there's a new version, and you can turn that off. Your history, clipboard and sound stay on your Mac, and you can switch them off. The source is there for anyone to check.</p></div>
         <div class="card reveal" style="--c:var(--blue); --d:.1s"><h3>You decide what goes</h3><p>You review a list before cleaning. Automatic cleaning only clears caches, build leftovers and old logs, and you can switch it off. Your own files go to the Trash, so you can put them back.</p></div>
         <div class="card reveal" style="--c:var(--magenta); --d:.2s"><h3>Free, for good</h3><p>No subscription and no locked features. MIT licensed: read it, build it, change it.</p></div>
       </div>
@@ -962,10 +1067,32 @@
     $('#camQuit').addEventListener('click', () => { show('off'); flip.focus(); });
   }
 
-  play($('#menubar'), $$('#points button'), (b) => {
+  play($('#utilities'), $$('#points button'), (b) => {
     const [x, y, w, h] = b.dataset.box.split(',').map((v) => v * 100 + '%');
-    Object.assign($('#panelLit').style, { left: x, top: y, width: w, height: h });
+    $$('.panel').forEach((p) => p.classList.toggle('on', p.classList.contains(b.dataset.panel)));
+    Object.assign($('.panel.on .lit').style, { left: x, top: y, width: w, height: h });
   }, 3000);
+
+  // Volume: an app at its own level, on its own speaker, as in the Utilities tab.
+  {
+    const rows = $$('#mix .row'), ways = $$('#mix .ways span');
+    const show = () => {
+      const heard = [[], []];
+      rows.forEach((r) => {
+        const level = r.querySelector('input'), muted = r.querySelector('button').getAttribute('aria-pressed') === 'true' || level.value === '0';
+        r.querySelector('output').textContent = muted ? 'Muted' : level.value + '%'; level.style.opacity = muted ? .45 : 1;
+        if (!muted) heard[r.querySelector('select').selectedIndex].push(`${r.dataset.app} ${level.value}%`);
+      });
+      ways.forEach((w, i) => { w.textContent = heard[i].join(', ') || 'Silent'; });
+    };
+    rows.forEach((r) => {
+      const mute = r.querySelector('button');
+      mute.addEventListener('click', () => { mute.setAttribute('aria-pressed', mute.getAttribute('aria-pressed') !== 'true'); show(); });
+      r.querySelector('input').addEventListener('input', () => { mute.setAttribute('aria-pressed', 'false'); show(); });
+      r.querySelector('select').addEventListener('change', show);
+    });
+    show();
+  }
 
   // Themes: the page takes the theme's two colours and shows the app in it.
   $$('.sw').forEach((b) => b.addEventListener('click', () => {
